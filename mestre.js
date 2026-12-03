@@ -644,6 +644,14 @@ const ROTA_IMAGEM = "https://openrouter.ai/api/v1/images";
 const ROTA_IMAGEM_ANTIGA = "https://openrouter.ai/api/v1/images/generations";
 let rotaImagem = ROTA_IMAGEM;
 
+// Lista de modelos de imagem (ordem = ordem das tentativas). Configurável por .env sem editar
+// código: MODELOS_IMAGEM="google/gemini-2.5-flash-image,google/gemini-3.1-flash-image".
+// Default = comportamento atual (gemini-2.5-flash-image → gemini-3.1-flash-image).
+const MODELOS_IMAGEM = (() => {
+  const env = (process.env.MODELOS_IMAGEM || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return env.length ? env : ["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-image"];
+})();
+
 /** `extra`: campos a mais no pedido (ex.: `{ aspect_ratio: "3:4" }` no mapa). */
 async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "img", extra = {}) {
   if (tentativa > 3) { console.error(`[imagem] ${prefixo}: sem imagem depois de 3 tentativas; fica a ilustração reserva`); return _fallbackImage(prompt, baseUrl); }
@@ -651,7 +659,7 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
   const controller = new AbortController();
   const limiteMs = prefixo === "mapa" ? 45_000 : 25_000;      // o mapa chega em segundo plano: pode esperar mais
   const timeout = setTimeout(() => controller.abort(), limiteMs);
-  const modelos = ["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-image"];
+  const modelos = MODELOS_IMAGEM;
   const modelo = modelos[Math.min(tentativa - 1, modelos.length - 1)];
   let falha = "", espera = 0;
   try {
