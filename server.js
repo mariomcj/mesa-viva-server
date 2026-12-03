@@ -1068,9 +1068,18 @@ app.post("/api/ideias", authMw, limiteIA, async (req, res) => {
     const tema = T.temaPorId(ctx.mesa.tema);
     const arco = M.arcoEfetivo(ctx.mesa);
     const rumo = arco && !Number(ctx.mesa.arcoConcluido) ? ` Pelo menos uma delas deve aproximar o grupo do objetivo do ato atual ("${arco.atos[M.numAto(ctx.mesa.ato) - 1]?.objetivo || ""}"), sem revelar segredos.` : "";
-    const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nO jogador de ${f.nome} pediu ajuda: sugira 3 ações úteis e diferentes para ${f.nome} agora, usando as habilidades e o jeito do personagem, no clima do tema ${tema.nome}.${rumo} Cada uma em primeira pessoa, até 15 palavras, pronta para ser dita.\nResponda SOMENTE com um array JSON de 3 strings.`;
+    // semFormato: o bloco FORMATO do sistema exige "um objeto JSON" e briga com o pedido de array
+    // abaixo — alguns modelos (ex.: qwen) obedeciam o FORMATO e devolviam o objeto de narração,
+    // resultando em {ideias: []} (tela vazia). Sem ele, o modelo segue só o pedido de array.
+    const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes, { semFormato: true })}\n\nO jogador de ${f.nome} pediu ajuda: sugira 3 ações úteis e diferentes para ${f.nome} agora, usando as habilidades e o jeito do personagem, no clima do tema ${tema.nome}.${rumo} Cada uma em primeira pessoa, até 15 palavras, pronta para ser dita.\nResponda SOMENTE com um array JSON de 3 strings.`;
     const r = await M.perguntar(OPENROUTER_KEY, prompt, "rapido", 2000);
-    const lista = Array.isArray(r) ? r : Array.isArray(r?.ideias) ? r.ideias : [];
+    // Tolerância a formato: aceita array direto, chaves conhecidas e, por fim, qualquer array de strings do objeto.
+    const bruto = Array.isArray(r) ? r
+      : Array.isArray(r?.ideias) ? r.ideias
+      : Array.isArray(r?.acoes) ? r.acoes
+      : Array.isArray(r?.opcoes) ? r.opcoes
+      : (r && typeof r === "object" ? Object.values(r).find((v) => Array.isArray(v)) || [] : []);
+    const lista = bruto.filter((s) => typeof s === "string");
     res.json({ ideias: lista.slice(0, 3).map((s) => texto(s, 160)).filter(Boolean) });
   } catch (e) { erro(res, 502, msgErro(e)); }
 });

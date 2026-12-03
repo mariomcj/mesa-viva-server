@@ -524,7 +524,7 @@ function blocoExtra(mesa, fichas) {
   return saida;
 }
 
-function contexto(mesa, fichas, recentes) {
+function contexto(mesa, fichas, recentes, opcoes = {}) {
   const c = campoJson(mesa.combate);
   const ini = c ? c.inimigos.filter((i) => i.pv > 0).map((i) => `- ${i.nome} [id ${i.id}]: PV ${i.pv}/${i.pvMax}, CA ${i.ca}${c.mapa ? `, ${i.alcance === "distancia" ? "ataca à distância" : "corpo a corpo"}` : ""}`).join("\n") : "";
   const situacao = c?.mapa ? `\n${MP.descreverSituacao(c, fichas)}\nNarre de acordo com o mapa: quem está longe precisa se aproximar para lutar corpo a corpo, e obstáculos bloqueiam a visão.` : "";
@@ -559,7 +559,7 @@ ${c ? `\nEM COMBATE (rodada ${c.rodada}). Inimigos vivos:\n${ini}${situacao}` : 
 ÚLTIMOS ACONTECIMENTOS:
 ${log || "(nenhum ainda)"}
 
-${FORMATO}${blocoExtra(mesa, fichas)}${blocoIdioma(mesa.idioma)}`;
+${opcoes.semFormato ? "" : FORMATO}${blocoExtra(mesa, fichas)}${blocoIdioma(mesa.idioma)}`;
 }
 
 class ErroMestre extends Error {
