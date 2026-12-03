@@ -590,8 +590,10 @@ async function perguntar(apiKey, prompt, qualidade = "rapido", maxTokens = 3000,
 
   const url = "https://openrouter.ai/api/v1/chat/completions";
   const body = { model, messages: [{ role: "system", content: prompt }], max_tokens: maxTokens, temperature: temperatura };
-  // Só desliga reasoning em modelos que suportam (Claude)
+  // Reasoning por modelo: Claude usa modo padrão; Qwen é reasoning-first e precisa ser
+  // desligado (senão gasta todos os tokens "pensando" e devolve conteúdo vazio — testado 03/dez/2026).
   if (model.includes("anthropic/")) body.reasoning = { mode: "standard" };
+  else if (model.includes("qwen/")) body.reasoning = { enabled: false };
 
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), TEMPO_LIMITE_IA_MS);
