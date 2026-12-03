@@ -644,13 +644,22 @@ const ROTA_IMAGEM = "https://openrouter.ai/api/v1/images";
 const ROTA_IMAGEM_ANTIGA = "https://openrouter.ai/api/v1/images/generations";
 let rotaImagem = ROTA_IMAGEM;
 
-// Lista de modelos de imagem (ordem = ordem das tentativas). Configurável por .env sem editar
-// código: MODELOS_IMAGEM="google/gemini-2.5-flash-image,google/gemini-3.1-flash-image".
-// Default = comportamento atual (gemini-2.5-flash-image → gemini-3.1-flash-image).
-const MODELOS_IMAGEM = (() => {
-  const env = (process.env.MODELOS_IMAGEM || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return env.length ? env : ["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-image"];
-})();
+// Lista de modelos de imagem (ordem = ordem das tentativas). Configurável por .env sem editar código.
+// Há dois usos distintos e podem ter listas separadas:
+//   - MAPA de combate   → precisa de planta top-down limpa, SEM texto  → MODELOS_IMAGEM_MAPA
+//   - ILUSTRAÇÃO de cena → arte livre, aceita estilo ilustrado          → MODELOS_IMAGEM_ILUSTRACAO
+// Cada uma cai para MODELOS_IMAGEM e, por fim, no default. Tudo DESLIGADO por padrão (default = atual).
+// Ex.: MODELOS_IMAGEM_ILUSTRACAO=google/gemini-3.1-flash-lite-image  (ilustração ~13% mais barata)
+const _listaModelos = (v) => (v || "").split(",").map((s) => s.trim()).filter(Boolean);
+const _IMG_PADRAO = ["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-image"];
+const MODELOS_IMAGEM = _listaModelos(process.env.MODELOS_IMAGEM);
+const MODELOS_IMAGEM_MAPA = _listaModelos(process.env.MODELOS_IMAGEM_MAPA);
+const MODELOS_IMAGEM_ILUSTRACAO = _listaModelos(process.env.MODELOS_IMAGEM_ILUSTRACAO);
+const listaImagem = (prefixo) => {
+  const especifica = prefixo === "mapa" ? MODELOS_IMAGEM_MAPA : MODELOS_IMAGEM_ILUSTRACAO;
+  const escolhida = especifica.length ? especifica : MODELOS_IMAGEM;
+  return escolhida.length ? escolhida : _IMG_PADRAO;
+};
 
 /** `extra`: campos a mais no pedido (ex.: `{ aspect_ratio: "3:4" }` no mapa). */
 async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "img", extra = {}) {
@@ -659,7 +668,7 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
   const controller = new AbortController();
   const limiteMs = prefixo === "mapa" ? 45_000 : 25_000;      // o mapa chega em segundo plano: pode esperar mais
   const timeout = setTimeout(() => controller.abort(), limiteMs);
-  const modelos = MODELOS_IMAGEM;
+  const modelos = listaImagem(prefixo);
   const modelo = modelos[Math.min(tentativa - 1, modelos.length - 1)];
   let falha = "", espera = 0;
   try {
