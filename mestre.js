@@ -687,6 +687,9 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
     clearTimeout(timeout);
     if (!res.ok) {
       const e = await res.text().catch(() => "");
+      // Algumas respostas de erro ainda trazem `usage` (a geração pode ter sido cobrada apesar do erro):
+      // registrar para o log bater com a OpenRouter.
+      try { const u = JSON.parse(e)?.usage; if (u) medir("imagem", modelo, u); } catch {}
       if (res.status === 401) throw new ErroMestre(`Imagem: 401 ${e.slice(0, 200)}`);   // chave recusada: repetir não adianta
       if ((res.status === 404 || res.status === 405) && rota === ROTA_IMAGEM) {
         console.error(`[imagem] a rota ${ROTA_IMAGEM} respondeu ${res.status}; usando ${ROTA_IMAGEM_ANTIGA}`);
