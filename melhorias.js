@@ -266,15 +266,15 @@ function seloDaRolagem(rol, r, selElemento = "") {
 
 // ── Reaproveitamento de fundos ──
 const TIPOS_DE_LUGAR = {
-  taverna: ["taverna", "estalagem", "bar", "cantina", "saloon", "pub", "boteco"], floresta: ["floresta", "mata", "bosque", "selva"],
+  taverna: ["taverna", "taberna", "tavern", "estalagem", "pousada", "bar", "cantina", "saloon", "pub", "boteco"], floresta: ["floresta", "mata", "bosque", "selva"],
   caverna: ["caverna", "gruta", "tunel", "mina", "galeria"], masmorra: ["masmorra", "calabouco", "cripta", "catacumba", "porao"],
   cidade: ["cidade", "rua", "beco", "praca", "mercado", "vila", "aldeia", "bairro"], castelo: ["castelo", "fortaleza", "palacio", "torre", "muralha", "salao"],
   estrada: ["estrada", "trilha", "caminho", "ponte", "encruzilhada"], templo: ["templo", "igreja", "santuario", "capela", "mosteiro"],
   porto: ["porto", "cais", "doca", "praia", "costa"], navio: ["navio", "barco", "conves", "galeao"],
   deserto: ["deserto", "duna", "oasis"], montanha: ["montanha", "penhasco", "desfiladeiro", "pico", "serra"],
   pantano: ["pantano", "brejo", "charco"], cemiterio: ["cemiterio", "tumulo", "mausoleu"],
-  acampamento: ["acampamento", "fogueira", "clareira"], laboratorio: ["laboratorio", "oficina", "forja"],
-  nave: ["nave", "estacao", "hangar", "ponte de comando"], escola: ["escola", "academia", "biblioteca", "sala de aula"],
+  acampamento: ["acampamento", "fogueira", "clareira"], laboratorio: ["laboratorio", "oficina", "forja", "posto", "garagem"],
+  nave: ["nave", "estacao", "hangar", "ponte de comando", "lancadeira"], escola: ["escola", "academia", "biblioteca", "sala de aula", "estudo", "estudos"],
   casa: ["casa", "mansao", "quarto", "cabana", "apartamento"], rio: ["rio", "lago", "riacho", "cachoeira"],
 };
 const slug = (s) => R.chave(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -288,8 +288,8 @@ function tipoDeLugar(cena) {
   return "";
 }
 const EXTENSOES_DE_IMAGEM = [".webp", ".jpg", ".jpeg", ".png"];
-/** Fundos do mesmo tipo de lugar guardados antes de começar a repetir (no mesmo tema). */
-const VARIANTES_POR_TIPO = 2;
+/** Fundos do mesmo tipo de lugar guardados antes de começar a repetir (no mesmo tema). Configurável por .env. */
+const VARIANTES_POR_TIPO = Math.max(1, Number(process.env.VARIANTES_POR_TIPO) || 2);
 
 /**
  * Liga as melhorias ao servidor. `d` traz o que o server.js já tem. Devolve os ganchos usados por ele.
