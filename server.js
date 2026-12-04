@@ -1510,7 +1510,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
   if (inimigosIA.length && !combate) {
     const jogadores = Object.values(ctx.fichas).filter((f) => f.pv > 0);
     if (jogadores.length) {
-      const lista = inimigosIA.slice(0, 8).map((i) => ({ ...i, nome: texto(i.nome, 40) || "Inimigo" }));
+      const lista = R.escalarEncontro(inimigosIA.map((i) => ({ ...i, nome: texto(i.nome, 40) || "Inimigo" })), jogadores.length);
       combate = R.iniciarCombate(jogadores, lista);
       combate.id = uid();                                   // a imagem do mapa só vale para este combate
       MP.prepararCombate(combate, r.combate, { cena: campos.cena || ctx.mesa.cena, inimigosIA: lista });

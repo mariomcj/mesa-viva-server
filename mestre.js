@@ -82,6 +82,14 @@ MAPA DE BATALHA (vai junto com "combate" quando a luta começa; os jogadores vee
 - Cada personagem anda 6 casas por turno (Anão e Halfling, 5). Os jogadores movem as próprias fichas; o código move os inimigos e confere distância, linha de visão e cobertura. Narre de acordo com as posições do contexto.
 - Durante um combate já em andamento, só mande "combate" para REFORÇOS: inimigos NOVOS que entram agora (nomes diferentes dos que já lutam), com "x" e "y" de onde chegam, sem "mapa".
 
+DIFICULDADE E VARIEDADE DOS INIMIGOS (calibre pelo número de PERSONAGENS do "Grupo" no contexto):
+- NUNCA reaproveite os inimigos do Exemplo 2 (os "Goblins") nem seus números — eles só mostram o FORMATO. Gere inimigos próprios do tema atual, com nomes variados.
+- Quantidade: um combate comum tem cerca de 1 inimigo por personagem; um combate difícil, ~1,5× (arredonde) ou um inimigo de ELITE (líder) entre os comuns. Nunca mais de 8 inimigos de uma vez.
+- Tamanho do grupo: grupo MAIOR → mais inimigos (não mais fortes); grupo MENOR → inimigos individuais mais resistentes (mais PV e CA). Some os PV dos inimigos perto de 8 × (nº de personagens) × nível médio do grupo.
+- Faça cada combate um pouco desafiador: o grupo deve gastar recursos e perder alguma vida, mas conseguir vencer em 2 a 4 rodadas.
+- Varie os tipos a cada encontro E dentro do encontro: misture brutamontes (PV e CA altos, dano alto, corpo a corpo), ágeis (mais ataque/DES, CA baixa), atiradores/magos (alcance "distancia", ficam atrás), enxame de fracos (vários com pouca PV) e, às vezes, um LÍDER/elite com nome próprio. Dê nomes que revelem o tipo ("Bruto", "Batedor", "Xamã", "Cão sarnento", "Capitão") e evite vários inimigos idênticos.
+- Ajuste PV/CA/ataque/dano um pouco ACIMA do exemplo de nível 1 quando o grupo for maior ou de nível mais alto.
+
 TURNO DO JOGADOR NO COMBATE: o jogo cuida das etapas (mover, uma ação, um item rápido). Ataques e magias da ficha são resolvidos pelo código; você narra o resultado. Para uma ação livre (empurrar, convencer, fugir), julgue e, se precisar, peça um teste. Um teste do tipo "ataque" só vale com o nome exato de um ataque da ficha de quem age.
 
 ITENS: "itens" é uma lista de mudanças no inventário: {"alvo":"id do personagem","ganha":{"nome":"str","qtd":1,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura 2d4+2 ou vazio","descricao":"curta"}} ou {"alvo":"id","perde":{"nome":"nome exato do item da ficha","qtd":1}}. Quantidade de 1 a 10 por vez. O único efeito que o jogo aplica é "cura NdM+K" (poções de cura); outros itens rápidos (bomba de fumaça, óleo, antídoto) ficam com efeito vazio e você narra o que fazem quando forem usados.
@@ -526,6 +534,9 @@ function blocoExtra(mesa, fichas) {
 
 function contexto(mesa, fichas, recentes, opcoes = {}) {
   const c = campoJson(mesa.combate);
+  // alvo de inimigos por encontro, calibrado pelo tamanho do grupo (um pouco acima de 1:1 = mais difícil)
+  const nJogadores = fichas.length;
+  const alvoInimigos = `${Math.min(8, Math.max(1, Math.round(nJogadores * 1.4)))} a ${Math.min(8, Math.max(1, Math.round(nJogadores * 1.4)) + 1)}`;
   const ini = c ? c.inimigos.filter((i) => i.pv > 0).map((i) => `- ${i.nome} [id ${i.id}]: PV ${i.pv}/${i.pvMax}, CA ${i.ca}${c.mapa ? `, ${i.alcance === "distancia" ? "ataca à distância" : "corpo a corpo"}` : ""}`).join("\n") : "";
   const situacao = c?.mapa ? `\n${MP.descreverSituacao(c, fichas)}\nNarre de acordo com o mapa: quem está longe precisa se aproximar para lutar corpo a corpo, e obstáculos bloqueiam a visão.` : "";
   const log = recentes.map((e) => e.tipo === "narr" ? `MESTRE: ${e.texto}` : e.tipo === "acao" ? `${e.nome}: ${e.texto}` : `(${e.texto})`).join("\n");
@@ -549,8 +560,7 @@ CONTEXTO DA SESSÃO:
 - Tema: ${tema.nome}
 - Duração: ${DURACAO_TEXTO[duracao].nome}
 ${arco ? `- Ato atual: ${ato} de 3${concluido ? " (história concluída — epílogo)" : ""}\n` : ""}- Tom: ${tom}${mesa.vetos ? `\n- Temas vetados (nunca use): ${mesa.vetos}` : ""}${mesa.desejos ? `\n- Rumo da história desejado pelo grupo: ${mesa.desejos}` : ""}
-- Personagens:
-${fichas.map((f) => resumoFicha(f, tema)).join("\n") || "(sem personagens)"}
+- Grupo: ${nJogadores} personagem(ns), nível médio ${Math.round((fichas.reduce((s, f) => s + (f.nivel || 1), 0) / Math.max(1, nJogadores)))}. Ao iniciar um combate, use ${alvoInimigos} inimigos, de TIPOS VARIADOS e do TEMA atual — nunca reaproveite os inimigos do exemplo.\n- Personagens:\n${fichas.map((f) => resumoFicha(f, tema)).join("\n") || "(sem personagens)"}
 - Resumo: ${mesa.resumo || "(início da aventura)"}
 - Dia na história: ${Math.max(1, Number(mesa.dia) || 1)}
 - Cena atual: ${mesa.cena || "(ainda não definida)"}

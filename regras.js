@@ -440,6 +440,38 @@ function iniciarCombate(jogadores, inimigosDados) {
   return { rodada: 1, vez: 0, ordem, inimigos, inicioVez: Date.now() };
 }
 
+/**
+ * Calibra a lista de inimigos ao tamanho do grupo: garante uma contagem de ~1,3× o número de
+ * jogadores (combate "um pouco difícil"). Se o Mestre mandou poucos, completa com variações de um
+ * inimigo comum (nomes numerados, para não repetir literalmente); se mandou muitos, corta o
+ * excedente mantendo os mais fortes. A variedade de nomes/tema continua sendo do Mestre — aqui só
+ * se garante a QUANTIDADE calibrada pelo grupo (rede de segurança, pois o modelo às vezes ignora).
+ */
+function escalarEncontro(inimigos, nJogadores) {
+  const lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
+  if (!lista.length || !(nJogadores > 0)) return lista;
+  const alvo = Math.min(8, Math.max(1, Math.round(nJogadores * 1.3)));
+  if (lista.length > alvo) {
+    const forca = (i) => (Number(i.pv) || 7) + (Number(i.ca) || 13);
+    return [...lista].sort((a, b) => forca(b) - forca(a)).slice(0, alvo);
+  }
+  const base = [...lista];
+  const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+  const limpo = (s) => String(s || "Inimigo").replace(/\s+[IVX]+$/i, "").trim();
+  const cont = {};
+  for (const i of base) { const k = limpo(i.nome); cont[k] = 1; }
+  let guarda = 0;
+  while (lista.length < alvo && guarda++ < 16) {
+    const src = base[(lista.length - base.length) % base.length];
+    const k = limpo(src.nome);
+    cont[k] = (cont[k] || 1) + 1;
+    const clone = { ...src };
+    clone.nome = `${k} ${romanos[cont[k] - 2] || cont[k]}`;
+    lista.push(clone);
+  }
+  return lista;
+}
+
 function vezAtual(combate) {
   if (!combate || !combate.ordem?.length) return null;
   return combate.ordem[combate.vez % combate.ordem.length];
@@ -618,7 +650,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
 module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
   mod, sinal, d, rolar, resumoDano, bonusPericia, normalizarFicha, inicio: iniciativa,
-  criarInimigo, iniciarCombate, vezAtual, combateAcabou,
+  criarInimigo, iniciarCombate, escalarEncontro, vezAtual, combateAcabou,
   montarRolagem, resolverRolagem, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
