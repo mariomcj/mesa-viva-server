@@ -440,36 +440,61 @@ function iniciarCombate(jogadores, inimigosDados) {
   return { rodada: 1, vez: 0, ordem, inimigos, inicioVez: Date.now() };
 }
 
+/** Multiplicador de dificuldade por nível médio do grupo (garantido no código, não só no prompt). */
+function fatorNivel(nv) {
+  const n = Math.max(1, Number(nv) || 1);
+  if (n >= 8) return { pv: 2.0, ca: 5, atk: 3, dano: 4 };
+  if (n >= 6) return { pv: 1.8, ca: 4, atk: 2, dano: 3 };
+  if (n >= 4) return { pv: 1.5, ca: 3, atk: 2, dano: 2 };
+  if (n >= 2) return { pv: 1.25, ca: 2, atk: 1, dano: 1 };
+  return { pv: 1, ca: 0, atk: 0, dano: 0 };
+}
+
+/** Escala a expressão de dano "NdM[+K]": soma bônus fixo e, se pedido, um dado extra. */
+function escalarDano(dano, bonusFixo, dadoExtra) {
+  const m = String(dano == null ? "" : dano).match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
+  if (!m) return dano;
+  const n = Math.max(1, parseInt(m[1] || "1", 10)) + (dadoExtra ? 1 : 0);
+  const faces = m[2];
+  const k = (m[3] ? parseInt(m[3].replace(/\s+/g, ""), 10) : 0) + (bonusFixo || 0);
+  return `${n}d${faces}${k > 0 ? "+" + k : k < 0 ? String(k) : ""}`;
+}
+
 /**
- * Calibra a lista de inimigos ao tamanho do grupo: garante uma contagem de ~1,3× o número de
- * jogadores (combate "um pouco difícil"). Se o Mestre mandou poucos, completa com variações de um
- * inimigo comum (nomes numerados, para não repetir literalmente); se mandou muitos, corta o
- * excedente mantendo os mais fortes. A variedade de nomes/tema continua sendo do Mestre — aqui só
- * se garante a QUANTIDADE calibrada pelo grupo (rede de segurança, pois o modelo às vezes ignora).
+ * Calibra a lista de inimigos ao grupo: garante a QUANTIDADE (~1,3× o nº de jogadores) e escala a
+ * FORÇA (PV/CA/ataque/dano) pelo NÍVEL MÉDIO do grupo. Rede de segurança determinística: o modelo
+ * (qwen) tende a copiar o exemplo de nível 1 e a ignorar o tamanho/nível do grupo.
  */
-function escalarEncontro(inimigos, nJogadores) {
-  const lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
+function escalarEncontro(inimigos, nJogadores, nivelMedio = 1) {
+  let lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
   if (!lista.length || !(nJogadores > 0)) return lista;
   const alvo = Math.min(8, Math.max(1, Math.round(nJogadores * 1.3)));
   if (lista.length > alvo) {
     const forca = (i) => (Number(i.pv) || 7) + (Number(i.ca) || 13);
-    return [...lista].sort((a, b) => forca(b) - forca(a)).slice(0, alvo);
+    lista = [...lista].sort((a, b) => forca(b) - forca(a)).slice(0, alvo);
+  } else if (lista.length < alvo) {
+    const base = [...lista];
+    const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+    const limpo = (s) => String(s || "Inimigo").replace(/\s+[IVX]+$/i, "").trim();
+    const cont = {};
+    for (const i of base) { const k = limpo(i.nome); cont[k] = 1; }
+    let guarda = 0;
+    while (lista.length < alvo && guarda++ < 16) {
+      const src = base[(lista.length - base.length) % base.length];
+      const k = limpo(src.nome);
+      cont[k] = (cont[k] || 1) + 1;
+      lista.push({ ...src, nome: `${k} ${romanos[cont[k] - 2] || cont[k]}` });
+    }
   }
-  const base = [...lista];
-  const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
-  const limpo = (s) => String(s || "Inimigo").replace(/\s+[IVX]+$/i, "").trim();
-  const cont = {};
-  for (const i of base) { const k = limpo(i.nome); cont[k] = 1; }
-  let guarda = 0;
-  while (lista.length < alvo && guarda++ < 16) {
-    const src = base[(lista.length - base.length) % base.length];
-    const k = limpo(src.nome);
-    cont[k] = (cont[k] || 1) + 1;
-    const clone = { ...src };
-    clone.nome = `${k} ${romanos[cont[k] - 2] || cont[k]}`;
-    lista.push(clone);
-  }
-  return lista;
+  const f = fatorNivel(nivelMedio);
+  if (f.pv === 1 && !f.ca && !f.atk && !f.dano) return lista;
+  return lista.map((i) => ({
+    ...i,
+    pv: Math.max(1, Math.round((Number(i.pv) || 7) * f.pv)),
+    ca: Math.max(10, Math.round((Number(i.ca) || 13) + f.ca)),
+    ataque: Math.round((Number(i.ataque) || 4) + f.atk),
+    dano: escalarDano(i.dano || "1d6", f.dano, f.pv >= 1.5),
+  }));
 }
 
 function vezAtual(combate) {
@@ -650,7 +675,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
 module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
   mod, sinal, d, rolar, resumoDano, bonusPericia, normalizarFicha, inicio: iniciativa,
-  criarInimigo, iniciarCombate, escalarEncontro, vezAtual, combateAcabou,
+  criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou,
   montarRolagem, resolverRolagem, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
