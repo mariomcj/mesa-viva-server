@@ -8,6 +8,10 @@
  *   - dano de magia não soma atributo; a cura já traz o bônus fixo na expressão.
  * Técnica: { nome, classe, nivelMinimo, atributo: "for"|"des", dano (sem o atributo), bonusExtra, alcance, descricao }
  *   - vira um ataque da ficha: bônus = proficiência + mod(atributo) + bonusExtra; dano = dano + mod(atributo).
+ * Magia de teleporte (campo teleporte: { casas, visao, bonus }): depois de conjurar, o personagem escolhe a casa no mapa
+ *   (até `casas` de distância, livre; com `visao`, só onde enxerga). `bonus`: é ação bônus (não gasta a ação do turno).
+ * Arma (SRD 5.1): { nome, categoria: "simples"|"marcial", dano, alcance, props } — props: acuidade, leve, duasMaos,
+ *   versatil (dado com as duas mãos), arremesso, pesada. Proficiência por classe em PROFICIENCIA_ARMAS.
  *
  * Equilíbrio (nível 1–20): dano médio por círculo perto do D&D 5e para um alvo (1º ~10, 2º ~14, 3º ~28,
  * 4º ~31, 5º ~36); técnicas crescem com o nível mínimo, sem passar o dano de uma magia do círculo equivalente.
@@ -25,13 +29,13 @@ const MAGIAS = [
   { nome: "Sono", classes: ["Mago"], circulo: 1, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Uma névoa sonolenta que derruba criaturas fracas." },
   { nome: "Passos Longos", classes: ["Mago"], circulo: 1, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Os passos ficam leves e rápidos por uma hora." },
   { nome: "Raio Ardente", classes: ["Mago"], circulo: 2, tipo: "dano", efeito: "4d6", alcance: "distancia", descricao: "Três feixes de fogo disparados de uma vez." },
-  { nome: "Passo Nebuloso", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Some numa névoa prateada e reaparece a alguns metros." },
+  { nome: "Passo Nebuloso", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", teleporte: { casas: 6, visao: true, bonus: true }, descricao: "Some numa névoa prateada e reaparece até 6 casas adiante, num lugar que enxerga. Ação bônus." },
   { nome: "Visão das Sombras", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Enxerga no escuro como se fosse dia." },
   { nome: "Bola de Fogo", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", descricao: "Uma esfera de fogo que explode no alvo." },
   { nome: "Relâmpago", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", descricao: "Um raio que atravessa o ar com um estrondo." },
   { nome: "Contramágica", classes: ["Mago"], circulo: 3, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Desfaz uma magia que está sendo lançada." },
   { nome: "Tempestade de Gelo", classes: ["Mago"], circulo: 4, tipo: "dano", efeito: "2d8+4d6", alcance: "distancia", descricao: "Granizo pesado despenca sobre o alvo." },
-  { nome: "Porta Dimensional", classes: ["Mago"], circulo: 4, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Abre uma passagem para um lugar que se vê ou conhece." },
+  { nome: "Porta Dimensional", classes: ["Mago"], circulo: 4, tipo: "utilidade", efeito: "", alcance: "pessoal", teleporte: { casas: 99, visao: false, bonus: false }, descricao: "Abre uma passagem para um lugar que se vê ou conhece: qualquer casa livre do mapa." },
   { nome: "Cone de Frio", classes: ["Mago"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", descricao: "Um sopro de frio cortante que congela tudo à frente." },
   { nome: "Muralha de Pedra", classes: ["Mago"], circulo: 5, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Ergue uma parede de pedra sólida." },
 
@@ -71,6 +75,66 @@ const TECNICAS = [
   { nome: "Lâmina na sombra", classe: "Ladino", nivelMinimo: 15, atributo: "des", dano: "1d6+8d6", bonusExtra: 2, alcance: "corpo", descricao: "Some na sombra e reaparece com a lâmina no alvo." },
 ];
 
+/**
+ * Armas do SRD 5.1 (dano sem o atributo). Arremesso não muda o alcance aqui: azagaia, lança e machadinha
+ * ficam como corpo a corpo; dardo, funda, arcos e bestas são à distância.
+ */
+const ARMAS = [
+  // ── Simples, corpo a corpo ──
+  { nome: "Adaga", categoria: "simples", dano: "1d4", alcance: "corpo", props: ["acuidade", "leve", "arremesso"] },
+  { nome: "Azagaia", categoria: "simples", dano: "1d6", alcance: "corpo", props: ["arremesso"] },
+  { nome: "Bordão", categoria: "simples", dano: "1d6", alcance: "corpo", props: ["versatil"], versatil: "1d8" },
+  { nome: "Clava", categoria: "simples", dano: "1d4", alcance: "corpo", props: ["leve"] },
+  { nome: "Clava grande", categoria: "simples", dano: "1d8", alcance: "corpo", props: ["duasMaos"] },
+  { nome: "Foice curta", categoria: "simples", dano: "1d4", alcance: "corpo", props: ["leve"] },
+  { nome: "Lança", categoria: "simples", dano: "1d6", alcance: "corpo", props: ["arremesso", "versatil"], versatil: "1d8" },
+  { nome: "Maça", categoria: "simples", dano: "1d6", alcance: "corpo", props: [] },
+  { nome: "Machadinha", categoria: "simples", dano: "1d6", alcance: "corpo", props: ["leve", "arremesso"] },
+  { nome: "Martelo leve", categoria: "simples", dano: "1d4", alcance: "corpo", props: ["leve", "arremesso"] },
+  // ── Simples, à distância ──
+  { nome: "Arco curto", categoria: "simples", dano: "1d6", alcance: "distancia", props: ["duasMaos"] },
+  { nome: "Besta leve", categoria: "simples", dano: "1d8", alcance: "distancia", props: ["duasMaos"] },
+  { nome: "Dardo", categoria: "simples", dano: "1d4", alcance: "distancia", props: ["acuidade", "arremesso"] },
+  { nome: "Funda", categoria: "simples", dano: "1d4", alcance: "distancia", props: [] },
+  // ── Marciais, corpo a corpo ──
+  { nome: "Alabarda", categoria: "marcial", dano: "1d10", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Chicote", categoria: "marcial", dano: "1d4", alcance: "corpo", props: ["acuidade"] },
+  { nome: "Cimitarra", categoria: "marcial", dano: "1d6", alcance: "corpo", props: ["acuidade", "leve"] },
+  { nome: "Espada curta", categoria: "marcial", dano: "1d6", alcance: "corpo", props: ["acuidade", "leve"] },
+  { nome: "Espada grande", categoria: "marcial", dano: "2d6", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Espada longa", categoria: "marcial", dano: "1d8", alcance: "corpo", props: ["versatil"], versatil: "1d10" },
+  { nome: "Glaive", categoria: "marcial", dano: "1d10", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Maça estrela", categoria: "marcial", dano: "1d8", alcance: "corpo", props: [] },
+  { nome: "Machado de batalha", categoria: "marcial", dano: "1d8", alcance: "corpo", props: ["versatil"], versatil: "1d10" },
+  { nome: "Machado grande", categoria: "marcial", dano: "1d12", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Malho", categoria: "marcial", dano: "2d6", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Mangual", categoria: "marcial", dano: "1d8", alcance: "corpo", props: [] },
+  { nome: "Martelo de guerra", categoria: "marcial", dano: "1d8", alcance: "corpo", props: ["versatil"], versatil: "1d10" },
+  { nome: "Picareta de guerra", categoria: "marcial", dano: "1d8", alcance: "corpo", props: [] },
+  { nome: "Pique", categoria: "marcial", dano: "1d10", alcance: "corpo", props: ["pesada", "duasMaos"] },
+  { nome: "Rapieira", categoria: "marcial", dano: "1d8", alcance: "corpo", props: ["acuidade"] },
+  { nome: "Tridente", categoria: "marcial", dano: "1d6", alcance: "corpo", props: ["arremesso", "versatil"], versatil: "1d8" },
+  // ── Marciais, à distância ──
+  { nome: "Arco longo", categoria: "marcial", dano: "1d8", alcance: "distancia", props: ["pesada", "duasMaos"] },
+  { nome: "Besta de mão", categoria: "marcial", dano: "1d6", alcance: "distancia", props: ["leve"] },
+  { nome: "Besta pesada", categoria: "marcial", dano: "1d10", alcance: "distancia", props: ["pesada", "duasMaos"] },
+];
+
+/** Proficiência em armas por classe (SRD 5.1): categorias inteiras e armas avulsas. */
+const PROFICIENCIA_ARMAS = {
+  Guerreiro: { categorias: ["simples", "marcial"], armas: [] },
+  Clérigo: { categorias: ["simples"], armas: [] },
+  Ladino: { categorias: ["simples"], armas: ["Besta de mão", "Espada longa", "Rapieira", "Espada curta"] },
+  Mago: { categorias: [], armas: ["Adaga", "Dardo", "Funda", "Bordão", "Besta leve"] },
+};
+
+/** Nomes comuns que as fichas já usam para as armas do catálogo (o Mestre e o ataque padrão da classe). */
+const APELIDOS_ARMAS = {
+  cajado: "Bordão", "bastao": "Bordão", martelo: "Martelo leve", arco: "Arco curto", besta: "Besta leve", espada: "Espada longa",
+  machado: "Machado de batalha", faca: "Adaga", punhal: "Adaga", "lanca curta": "Lança", "machado de mao": "Machadinha",
+  "espada bastarda": "Espada longa", "montante": "Espada grande", "estilingue": "Funda", "arco composto": "Arco longo",
+};
+
 /** Compara nomes sem diferenciar maiúsculas, acentos e espaços extras (igual a regras.chave). */
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -94,10 +158,32 @@ function tecnicaDoCatalogo(nome) {
 
 /** A magia como fica na ficha (formato do contrato), no nível do personagem. */
 function magiaParaFicha(m, nivel = 1, descricao = "") {
-  return { nome: m.nome, circulo: m.circulo, tipo: m.tipo, efeito: efeitoNoNivel(m, nivel), alcance: m.alcance, custo: custoDe(m.circulo), descricao: descricao || m.descricao };
+  return { nome: m.nome, circulo: m.circulo, tipo: m.tipo, efeito: efeitoNoNivel(m, nivel), alcance: m.alcance, custo: custoDe(m.circulo), descricao: descricao || m.descricao,
+    ...(m.teleporte ? { teleporte: { ...m.teleporte } } : {}) };
 }
+
+function armaDoCatalogo(nome) {
+  const k = chave(nome);
+  return k ? ARMAS.find((a) => chave(a.nome) === k) || null : null;
+}
+/** A arma do catálogo que um ataque da ficha representa (nome exato ou apelido comum), ou null (técnica, magia, golpe de escudo...). */
+function armaDoAtaque(nome) {
+  const exata = armaDoCatalogo(nome);
+  if (exata) return exata;
+  const apelido = APELIDOS_ARMAS[chave(nome)];
+  return apelido ? armaDoCatalogo(apelido) : null;
+}
+function proficienteEmArma(classe, arma) {
+  const p = PROFICIENCIA_ARMAS[classe];
+  if (!p || !arma) return false;
+  return p.categorias.includes(arma.categoria) || p.armas.some((n) => chave(n) === chave(arma.nome));
+}
+const armasDaClasse = (classe) => ARMAS.filter((a) => proficienteEmArma(classe, a));
 
 const magiasDaClasse = (classe, circuloMax) => MAGIAS.filter((m) => m.classes.includes(classe) && m.circulo <= circuloMax);
 const tecnicasDaClasse = (classe, nivel) => TECNICAS.filter((t) => t.classe === classe && t.nivelMinimo <= nivel);
 
-module.exports = { MAGIAS, TECNICAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse };
+module.exports = {
+  MAGIAS, TECNICAS, ARMAS, PROFICIENCIA_ARMAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse,
+  armaDoCatalogo, armaDoAtaque, proficienteEmArma, armasDaClasse,
+};

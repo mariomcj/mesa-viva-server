@@ -208,6 +208,21 @@ function alcancaveis(mapa, ocup, quemId, origem, limite) {
  * Pedido de movimento de `quemId` até `destino` com `restante` casas. Devolve
  * { ok: true, custo, caminho } ou { ok: false, motivo: "fora"|"bloqueada"|"ocupada"|"sem-caminho"|"longe", custo? }.
  */
+/**
+ * Teleporte (Passo Nebuloso, Porta Dimensional): vai direto à casa, sem caminho nem custo de deslocamento.
+ * tp = { casas, visao }. Destino dentro do mapa, transitável, livre, até `casas` (Chebyshev) e, com `visao`, à vista.
+ * Devolve { ok: true } ou { ok: false, motivo: "fora"|"mesma"|"bloqueada"|"ocupada"|"longe"|"sem-visao" }.
+ */
+function planejarTeleporte(mapa, ocup, quemId, origem, destino, tp) {
+  if (!dentro(mapa, destino.x, destino.y)) return { ok: false, motivo: "fora" };
+  if (origem.x === destino.x && origem.y === destino.y) return { ok: false, motivo: "mesma" };
+  if (bloqueia(tipoEm(mapa, destino.x, destino.y))) return { ok: false, motivo: "bloqueada" };
+  if (restricoes(ocup, quemId).ocupadas.has(chave(destino.x, destino.y))) return { ok: false, motivo: "ocupada" };
+  if (distancia(origem, destino) > (Number(tp?.casas) || 0)) return { ok: false, motivo: "longe" };
+  if (tp?.visao && !linhaDeVisao(mapa, origem, destino)) return { ok: false, motivo: "sem-visao" };
+  return { ok: true };
+}
+
 function planejarMovimento(mapa, ocup, quemId, origem, destino, restante) {
   if (!dentro(mapa, destino.x, destino.y)) return { ok: false, motivo: "fora" };
   if (origem.x === destino.x && origem.y === destino.y) return { ok: true, custo: 0, caminho: [origem] };
@@ -599,7 +614,7 @@ module.exports = {
   TIPOS, NOME_TIPO,
   letra, rotulo, distancia, dentro, casas, deslocamentoBase, alcanceDoAtaque,
   celulas, tipoEm, bloqueia, custoEntrar, passavel, pecaEm, casasNaLinha, linhaDeVisao, temCobertura,
-  ocupantes, restricoes, explorar, podeParar, caminho, alcancaveis, planejarMovimento, aproximar, proporcaoDaImagem,
+  ocupantes, restricoes, explorar, podeParar, caminho, alcancaveis, planejarMovimento, planejarTeleporte, aproximar, proporcaoDaImagem,
   normalizarMapa, mapaPadrao, rngComSemente, casaLivre, posicionarNovos, conectado, garantirConexao, prepararCombate, completarPosicoes,
   turnoInimigo, criarTatica, descreverSituacao, terrenoEmIngles,
 };

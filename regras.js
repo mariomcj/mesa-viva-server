@@ -61,6 +61,71 @@ function _ataquesPorClasse(classe, fornecidos, at, prof) {
   return lista.slice(0, MAX_ATAQUES);
 }
 
+/**
+ * Arma do catálogo como ataque da ficha (SRD 5.1): bônus = proficiência + modificador; dano = dado + modificador.
+ * À distância usa Destreza; acuidade usa o maior entre Força e Destreza; o resto, Força. Versátil vale com uma mão.
+ */
+function ataqueDaArma(arma, at, prof) {
+  const atributo = arma.alcance === "distancia" ? "des"
+    : arma.props.includes("acuidade") ? (mod(at?.des) > mod(at?.for) ? "des" : "for") : "for";
+  const m = mod(at?.[atributo]);
+  return { nome: arma.nome, bonus: Math.max(-5, Math.min(15, (Number(prof) || 2) + m)), dano: m ? `${arma.dano}${sinal(m)}` : arma.dano, alcance: arma.alcance };
+}
+
+/** Quantas armas o personagem leva em mãos (ataques que são armas do catálogo). */
+const MAX_ARMAS_EQUIPADAS = 2;
+
+/** Os ataques da ficha que são armas do catálogo: [{ indice, ataque, arma }]. */
+function armasEquipadas(f) {
+  const lista = [];
+  (f.ataques || []).forEach((ataque, indice) => {
+    if (C.tecnicaDoCatalogo(ataque?.nome)) return;
+    const arma = C.armaDoAtaque(ataque?.nome);
+    if (arma) lista.push({ indice, ataque, arma });
+  });
+  return lista;
+}
+
+/** O que a ficha pode empunhar: as armas equipadas e as armas com proficiência da classe, já com bônus e dano do personagem. */
+function opcoesDeArmas(f) {
+  const eq = armasEquipadas(f);
+  return {
+    classe: f.classe,
+    equipadas: eq.map((e) => ({ nome: e.ataque.nome, arma: e.arma.nome })),
+    podeEquiparNova: eq.length < MAX_ARMAS_EQUIPADAS && (f.ataques || []).length < MAX_ATAQUES,
+    opcoes: C.armasDaClasse(f.classe).map((a) => ({
+      ...ataqueDaArma(a, f.atributos, f.proficiencia),
+      categoria: a.categoria, props: [...a.props], ...(a.versatil ? { versatil: a.versatil } : {}),
+      equipada: eq.some((e) => e.arma.nome === a.nome),
+    })),
+  };
+}
+
+/**
+ * Troca a arma `de` (nome do ataque na ficha) pela arma `para` do catálogo; sem `de`, empunha mais uma (até 2).
+ * Respeita a proficiência da classe. Muda f.ataques e devolve { ok, antes, depois } ou { erro }.
+ */
+function trocarArma(f, de, para) {
+  const nova = C.armaDoCatalogo(para);
+  if (!nova) return { erro: "Essa arma não existe nas regras." };
+  if (!C.proficienteEmArma(f.classe, nova)) return { erro: `${nova.nome} não serve para a sua classe: falta a proficiência com essa arma.` };
+  const eq = armasEquipadas(f);
+  if (eq.some((e) => e.arma.nome === nova.nome)) return { erro: `Você já está com ${nova.nome}.` };
+  const ataque = ataqueDaArma(nova, f.atributos, f.proficiencia);
+  if (chave(ataque.nome) !== chave(de) && (f.ataques || []).some((a) => chave(a.nome) === chave(ataque.nome))) return { erro: `Você já tem um ataque chamado ${nova.nome}.` };
+  f.ataques = Array.isArray(f.ataques) ? f.ataques : [];
+  if (de) {
+    const e = eq.find((x) => chave(x.ataque.nome) === chave(de));
+    if (!e) return { erro: "Esse ataque não é uma arma que dá para trocar." };
+    f.ataques[e.indice] = ataque;
+    return { ok: true, antes: e.ataque.nome, depois: nova.nome };
+  }
+  if (eq.length >= MAX_ARMAS_EQUIPADAS) return { erro: `Você já leva ${MAX_ARMAS_EQUIPADAS} armas: escolha qual trocar.` };
+  if (f.ataques.length >= MAX_ATAQUES) return { erro: "Sua ficha já tem ataques demais." };
+  f.ataques.splice(eq.length ? eq[eq.length - 1].indice + 1 : 0, 0, ataque);
+  return { ok: true, antes: null, depois: nova.nome };
+}
+
 /** Técnica do catálogo como ataque da ficha. */
 function ataqueDaTecnica(t, at, prof) {
   const m = mod(at?.[t.atributo]);
@@ -679,6 +744,7 @@ module.exports = {
   montarRolagem, resolverRolagem, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
+  ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS,
   RARIDADES_ITEM, OURO_INICIAL,
   ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos,
   ganhosDoNivel, somarPendencias, qtdPendencia, ataqueDaTecnica, ataqueDaFicha, magiaDaFicha, itemDaFicha, temItemRapido,

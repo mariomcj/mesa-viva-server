@@ -1086,10 +1086,14 @@ app.post("/api/ideias", authMw, limiteIA, async (req, res) => {
 
 // ── API: Mapa de batalha ──
 
-/** Move a ficha de quem chama no mapa do combate (só na própria vez, até o deslocamento restante). */
-app.post("/api/mover", authMw, (req, res) => {
+/**
+ * Move a ficha de quem chama no mapa do combate (só na própria vez, até o deslocamento restante).
+ * Com `teleporte: true`, usa o teleporte pendente do turno (Passo Nebuloso, Porta Dimensional): vai direto à casa,
+ * sem gastar deslocamento, mesmo depois da ação.
+ */
+app.post("/api/mover", authMw, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
-  const x = req.body?.x, y = req.body?.y;
+  const x = req.body?.x, y = req.body?.y, teleporte = req.body?.teleporte === true;
   if (!Number.isInteger(x) || !Number.isInteger(y)) return erro(res, 400, "Casa inválida.");
   const ctx = carregar(codigo, req.uid);
   const c = ctx.mesa.combate;
@@ -1099,7 +1103,9 @@ app.post("/api/mover", authMw, (req, res) => {
   const vez = R.vezAtual(c);
   if (!vez || vez.id !== req.uid) return erro(res, 409, "Não é a sua vez.");
   if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente: role o dado antes de se mover.");
-  if (turnoDe(c)?.acaoUsada) return erro(res, 409, "Você já fez sua ação: não dá mais para se mover neste turno.");
+  const turno = turnoDe(c);
+  if (teleporte && !turno?.teleporte) return erro(res, 409, "Você não tem um teleporte para usar agora.");
+  if (!teleporte && turno?.acaoUsada) return erro(res, 409, "Você já fez sua ação: não dá mais para se mover neste turno.");
   const p = ctx.mesa.processando;
   if (p && agora() - p.desde < TRAVA_MS) return erro(res, 409, "O Mestre está narrando. Espere um pouco.");
   const f = ctx.fichas[req.uid];
@@ -1108,6 +1114,7 @@ app.post("/api/mover", authMw, (req, res) => {
   MP.completarPosicoes(c);
   const origem = c.posicoes[req.uid];
   if (!origem) return erro(res, 409, "Seu personagem não está no mapa.");
+  if (teleporte) return teleportar(ctx, f, turno, origem, { x, y }, res);
   const d = deslocamentoDe(c, f);
   const restante = Math.max(0, d.total - d.usado);
   const plano = MP.planejarMovimento(c.mapa, MP.ocupantes(c), req.uid, origem, { x, y }, restante);
@@ -1128,6 +1135,79 @@ app.post("/api/mover", authMw, (req, res) => {
     broadcast(codigo, "atualizar", {});
   }
   res.json({ ok: true, posicao: { x, y }, restante: Math.max(0, d.total - d.usado) });
+});
+
+/** Resolve o teleporte pendente do turno: valida a casa, move, registra e, se a ação já foi feita, encerra o turno. */
+async function teleportar(ctx, f, turno, origem, destino, res) {
+  const codigo = ctx.codigo, c = ctx.mesa.combate, tp = turno.teleporte;
+  const plano = MP.planejarTeleporte(c.mapa, MP.ocupantes(c), f.uid, origem, destino, tp);
+  if (!plano.ok) {
+    const msg = {
+      fora: "Essa casa fica fora do mapa.",
+      mesma: "Escolha outra casa para reaparecer.",
+      bloqueada: "Não dá para reaparecer ali.",
+      ocupada: "Essa casa está ocupada.",
+      longe: `Longe demais: o teleporte alcança até ${MP.casas(tp.casas)}.`,
+      "sem-visao": "Você precisa enxergar a casa de destino.",
+    }[plano.motivo] || "Não dá para reaparecer ali.";
+    return erro(res, 409, msg);
+  }
+  const encerrar = turno.acaoUsada;
+  if (encerrar && !travarOuRecusar(ctx, f, res)) return;
+  try {
+    c.posicoes[f.uid] = { x: destino.x, y: destino.y };
+    delete turno.teleporte;
+    salvarMesa(codigo, { combate: c });
+    registrar(codigo, { tipo: "sys", texto: `${f.nome} reaparece em ${MP.rotulo(destino)}.` });
+    broadcast(codigo, "atualizar", {});
+    if (encerrar) await talvezEncerrarTurno(ctx, f.uid);
+    const d = deslocamentoDe(c, f);
+    res.json({ ok: true, posicao: { x: destino.x, y: destino.y }, restante: Math.max(0, d.total - d.usado), teleporte: true });
+  } catch (e) { console.error("[teleporte]", e); erro(res, 502, msgErro(e)); }
+  finally { if (encerrar) destravar(codigo); }
+}
+
+// ── API: Troca de arma ──
+
+/** As armas em mãos e as que a classe pode empunhar (SRD 5.1), com bônus e dano do personagem. */
+app.get("/api/mesa/:codigo/armas", authMw, (req, res) => {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const row = db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, req.uid);
+  if (!row) return erro(res, 400, "Crie seu personagem.");
+  const f = R.normalizarFicha(json(row.dados), req.uid);
+  res.json(R.opcoesDeArmas(f));
+});
+
+/**
+ * Troca uma arma da ficha por outra do catálogo, respeitando a proficiência da classe ({ de, para }; sem `de`,
+ * empunha mais uma). Fora de combate, à vontade; em combate, só na sua vez e uma vez por turno (não gasta a ação).
+ */
+app.post("/api/trocar-arma", authMw, async (req, res) => {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const de = texto(req.body?.de, 40), para = texto(req.body?.para, 40);
+  if (!para) return erro(res, 400, "Escolha a arma.");
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx.fichas[req.uid];
+  if (!f) return erro(res, 400, "Crie seu personagem.");
+  const c = ctx.mesa.combate;
+  let turno = null;
+  if (c) {
+    if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
+    if (!(await conferirVez(ctx, req.uid, res))) return;
+    turno = turnoDe(c);
+    if (turno?.armaTrocada) return erro(res, 409, "Você já trocou de arma neste turno.");
+    if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
+  }
+  const p = ctx.mesa.processando;
+  if (p && agora() - p.desde < TRAVA_MS) return erro(res, 409, "O Mestre está narrando. Espere um pouco.");
+  const r = R.trocarArma(f, de, para);
+  if (r.erro) return erro(res, 409, r.erro);
+  salvarFicha(codigo, R.normalizarFicha(f, f.uid));
+  if (turno) marcarTurno(codigo, f.uid, "armaTrocada");
+  registrar(codigo, { tipo: "sys", texto: r.antes ? `${f.nome} troca ${r.antes} por ${r.depois}.` : `${f.nome} empunha ${r.depois}.` });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  broadcast(codigo, "atualizar", {});
+  res.json({ ok: true, antes: r.antes, depois: r.depois, ataques: f.ataques });
 });
 
 // ── API: Turno em etapas, magias, itens e evolução ──
@@ -1159,7 +1239,6 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
   if (!(await conferirVez(ctx, req.uid, res))) return;
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
   const turno = turnoDe(c);
-  if (turno.acaoUsada) return erro(res, 409, "Você já fez sua ação neste turno.");
 
   const tema = ctx.mesa.tema;
   let arma = null, magia = null;
@@ -1169,6 +1248,18 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
   } else {
     magia = magiaPorNome(f, nome, tema);
     if (!magia) return erro(res, 409, "Essa magia não está na sua ficha.");
+  }
+  // Magia de ação bônus (Passo Nebuloso) não gasta a ação; como no D&D, no mesmo turno só um truque como ação.
+  const tp = magia && C.magiaDoCatalogo(magia.nome)?.teleporte;
+  const bonus = !!tp?.bonus;
+  if (bonus) {
+    if (turno.bonusUsada) return erro(res, 409, "Você já usou sua ação bônus neste turno.");
+    if (turno.magiaNivelada && magia.circulo > 0) return erro(res, 409, "Depois de conjurar uma magia com a ação, só um truque como ação bônus.");
+  } else {
+    if (turno.acaoUsada) return erro(res, 409, "Você já fez sua ação neste turno.");
+    if (magia && turno.bonusMagia && magia.circulo > 0) return erro(res, 409, "Depois de uma magia de ação bônus, só um truque como ação neste turno.");
+  }
+  if (magia) {
     if (magia.custo > f.mana) return erro(res, 409, msgSemMana(magia, f, tema));
     if (magia.tipo === "dano") arma = armaDaMagia(f, magia);
   }
@@ -1178,6 +1269,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
       const p = prepararAtaque(c, f, arma, alvoPedido, true, tema);
       if (p.erro) return erro(res, 409, p.erro);
       turno.acaoUsada = true;
+      if (magia && magia.circulo > 0) turno.magiaNivelada = true;
       const alvo = c.inimigos.find((i) => i.id === p.rolagem.alvo);
       registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: magia ? `Conjura ${noTema(tema, magia.nome)} em ${alvo.nome}.` : `Ataca ${alvo.nome} com ${noTema(tema, arma.nome)}.` });
       if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
@@ -1190,11 +1282,16 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
       return res.json({ ok: true, rolagem: p.rolagem });
     }
     // cura ou utilidade: sem rolagem
-    const r = await conjurarSemRolagem(ctx, f, magia, alvoPedido);
+    // Teleporte só vale com mapa; sem mapa, fica a narração do Mestre.
+    const comMapa = tp && c.mapa && c.posicoes?.[f.uid];
+    const r = await conjurarSemRolagem(ctx, f, magia, alvoPedido, comMapa ? tp : null);
     if (r.erro) return erro(res, 409, r.erro);
-    marcarTurno(codigo, f.uid, "acaoUsada");
+    marcarTurno(codigo, f.uid, {
+      ...(bonus ? { bonusUsada: true, bonusMagia: magia.circulo > 0 } : { acaoUsada: true, ...(magia.circulo > 0 ? { magiaNivelada: true } : {}) }),
+      ...(comMapa ? { teleporte: { casas: tp.casas, visao: !!tp.visao } } : {}),
+    });
     await talvezEncerrarTurno(ctx, f.uid);
-    res.json({ ok: true, ...(r.cura != null ? { cura: r.cura } : {}) });
+    res.json({ ok: true, ...(r.cura != null ? { cura: r.cura } : {}), ...(comMapa ? { teleporte: { casas: tp.casas, visao: !!tp.visao } } : {}) });
   } catch (e) { console.error("[acao-combate]", e); erro(res, 502, msgErro(e)); }
   finally { destravar(codigo); }
 });
@@ -1652,17 +1749,20 @@ function turnoDe(c) {
   return c.turno;
 }
 
-/** Marca a etapa ("acaoUsada" | "itemUsado") no turno de `uidJogador`, se ainda for a vez dele. */
+/** Marca a etapa ("acaoUsada" | "itemUsado" | ... ou um objeto de campos) no turno de `uidJogador`, se ainda for a vez dele. */
 function marcarTurno(codigo, uidJogador, etapa) {
   const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
   if (!c) return;
   const t = turnoDe(c);
   if (!t || t.id !== uidJogador) return;
-  t[etapa] = true;
+  if (typeof etapa === "object") Object.assign(t, etapa); else t[etapa] = true;
   salvarMesa(codigo, { combate: c });
 }
 
-/** Fim automático do turno: ação feita e (item usado ou nenhum item rápido sobrando); ou o personagem caiu; ou o combate acabou. */
+/**
+ * Fim automático do turno: ação feita e (item usado ou nenhum item rápido sobrando), sem teleporte pendente;
+ * ou o personagem caiu; ou o combate acabou.
+ */
 async function talvezEncerrarTurno(ctx, uidJogador) {
   const codigo = ctx.codigo;
   const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
@@ -1673,7 +1773,7 @@ async function talvezEncerrarTurno(ctx, uidJogador) {
   const v = R.vezAtual(c);
   if (!v || v.id !== uidJogador) return;
   const t = turnoDe(c), f = fichas[uidJogador];
-  if (!f || f.pv <= 0 || (t.acaoUsada && (t.itemUsado || !R.temItemRapido(f)))) await avancarCombate(ctx, uidJogador);
+  if (!f || f.pv <= 0 || (t.acaoUsada && !t.teleporte && (t.itemUsado || !R.temItemRapido(f)))) await avancarCombate(ctx, uidJogador);
 }
 
 /**
@@ -1806,7 +1906,7 @@ async function narrarCurto(ctx, uidJogador, evento) {
  * Conjura uma magia de cura ou de utilidade (no combate como ação, ou fora dele). Gasta a mana, aplica a cura
  * e pede ao Mestre uma frase. Devolve { erro } ou { ok, cura? }.
  */
-async function conjurarSemRolagem(ctx, f, m, alvoPedido) {
+async function conjurarSemRolagem(ctx, f, m, alvoPedido, teleporte = null) {
   const codigo = ctx.codigo;
   let alvo = f, cura = null;
   if (m.tipo === "cura") {
@@ -1831,7 +1931,9 @@ async function conjurarSemRolagem(ctx, f, m, alvoPedido) {
   ganharXp(ctx, f, xpPorAcao());
   await narrarCurto(ctx, f.uid, m.tipo === "cura"
     ? `${f.nome} (id ${f.uid}) conjura ${nomeM} (${m.descricao || "magia de cura"}) e ${alvo.uid === f.uid ? "recupera" : `${alvo.nome} recupera`} ${cura} PV (já aplicado pelo código).`
-    : `${f.nome} (id ${f.uid}) conjura ${nomeM}${sobre}: ${m.descricao || "magia de utilidade"}. Diga o efeito na cena, sem dano nem cura.`);
+    : teleporte
+      ? `${f.nome} (id ${f.uid}) conjura ${nomeM}: ${m.descricao || "teleporte"}. Quem joga vai escolher no mapa a casa onde reaparece (até ${MP.casas(teleporte.casas)}). Narre só o sumiço, sem dizer para onde vai, sem dano nem cura.`
+      : `${f.nome} (id ${f.uid}) conjura ${nomeM}${sobre}: ${m.descricao || "magia de utilidade"}. Diga o efeito na cena, sem dano nem cura.`);
   return { ok: true, cura };
 }
 
