@@ -115,14 +115,18 @@ test("ataque da arma: Força no corpo a corpo, Destreza à distância, o maior d
   assert.equal(R.ataqueDaArma(C.armaDoCatalogo("Clava"), { for: 6 }, 2).dano, "1d4-2");
 });
 
-test("trocarArma: troca no mesmo lugar, recusa sem proficiência, repetida e a terceira arma", () => {
-  const f = R.normalizarFicha({ classe: "Mago", atributos: { for: 8, des: 14, int: 16 } }, "m");
+const inventario = (...nomes) => nomes.map((nome) => ({ nome, qtd: 1, tipo: "equipamento" }));
+
+test("trocarArma: só armas do inventário; troca no mesmo lugar, recusa sem proficiência, repetida e a terceira arma", () => {
+  const f = R.normalizarFicha({ classe: "Mago", atributos: { for: 8, des: 14, int: 16 }, inventario: inventario("Espada longa", "Bordão", "Besta leve", "Adaga", "Dardo") }, "m");
   assert.deepEqual(R.armasEquipadas(f).map((e) => e.arma.nome), ["Bordão"], "o cajado padrão é um bordão; Centelha Arcana não é arma");
   assert.match(R.trocarArma(f, "Cajado", "Espada longa").erro, /falta a proficiência/);
+  assert.equal(R.trocarArma(f, "Cajado", "Funda").erro, "Você não tem Funda no inventário.");
   assert.equal(R.trocarArma(f, "Cajado", "Bordão").erro, "Você já está com Bordão.");
   assert.equal(R.trocarArma(f, "Centelha Arcana", "Adaga").erro, "Esse ataque não é uma arma que dá para trocar.");
   assert.deepEqual(R.trocarArma(f, "Cajado", "Besta leve"), { ok: true, antes: "Cajado", depois: "Besta leve" });
   assert.deepEqual(f.ataques.map((a) => a.nome), ["Besta leve", "Centelha Arcana"]);
+  assert.ok(R.itemDaFicha(f, "Cajado"), "o cajado que saiu das mãos fica no inventário");
   assert.deepEqual(f.ataques[0], { nome: "Besta leve", bonus: 4, dano: "1d8+2", alcance: "distancia" });
   assert.deepEqual(R.trocarArma(f, "", "Adaga"), { ok: true, antes: null, depois: "Adaga" });
   assert.deepEqual(f.ataques.map((a) => a.nome), ["Besta leve", "Adaga", "Centelha Arcana"]);
@@ -130,20 +134,24 @@ test("trocarArma: troca no mesmo lugar, recusa sem proficiência, repetida e a t
   const o = R.opcoesDeArmas(R.normalizarFicha(f, "m"));
   assert.equal(o.podeEquiparNova, false);
   assert.deepEqual(o.equipadas, [{ nome: "Besta leve", arma: "Besta leve" }, { nome: "Adaga", arma: "Adaga" }]);
-  assert.deepEqual(o.opcoes.filter((a) => a.equipada).map((a) => a.nome), ["Adaga", "Besta leve"]);
+  assert.deepEqual(o.opcoes.filter((a) => a.equipada).map((a) => a.nome), ["Besta leve", "Adaga"]);
+  assert.deepEqual(o.opcoes.map((a) => a.nome), ["Bordão", "Besta leve", "Adaga", "Dardo", "Cajado"], "só o que está no inventário");
+  assert.deepEqual(o.semProficiencia.map((a) => a.nome), ["Espada longa"]);
 });
 
 // ── API: troca de arma ──
 
-test("troca de arma fora de combate: lista da classe, troca à vontade e registra no diário", async () => {
-  const codigo = await mesaEmJogo([mario]);
+test("troca de arma fora de combate: lista do inventário, troca à vontade e registra no diário", async () => {
+  const codigo = await mesaEmJogo([mario], { "Mário": { inventario: inventario("Lança", "Arco longo", "Machado grande") } });
   let r = await get(`/api/mesa/${codigo}/armas`, mario);
   assert.equal(r.st, 200);
   assert.equal(r.d.classe, "Guerreiro");
   assert.deepEqual(r.d.equipadas, [{ nome: "Machado de batalha", arma: "Machado de batalha" }]);
   assert.equal(r.d.podeEquiparNova, true);
   const md = R.mod(lerFicha(codigo, mario).atributos.des);          // arco: Destreza (a ficha salva ajusta os atributos)
-  assert.deepEqual(r.d.opcoes.find((a) => a.nome === "Arco longo"), { nome: "Arco longo", bonus: 2 + md, dano: `1d8${R.sinal(md)}`, alcance: "distancia", categoria: "marcial", props: ["pesada", "duasMaos"], equipada: false });
+  assert.deepEqual(r.d.opcoes.find((a) => a.nome === "Arco longo"), { nome: "Arco longo", bonus: 2 + md, dano: `1d8${R.sinal(md)}`, alcance: "distancia", categoria: "marcial",
+    props: ["pesada", "duasMaos"], equipada: false, base: "Arco longo", raridade: "comum", especial: "", qtd: 1, proficiente: true, noInventario: true });
+  assert.deepEqual(r.d.opcoes.map((a) => [a.nome, a.equipada]), [["Lança", false], ["Arco longo", false], ["Machado grande", false], ["Machado de batalha", true]]);
 
   r = await post("/api/trocar-arma", { codigo, de: "Machado de batalha", para: "Lança" }, mario);
   assert.equal(r.st, 200, JSON.stringify(r.d));
@@ -161,11 +169,14 @@ test("troca de arma fora de combate: lista da classe, troca à vontade e registr
   const d = await diario(codigo, mario);
   assert.ok(d.some((e) => e.tipo === "sys" && e.texto === "Mário troca Machado de batalha por Lança."));
   assert.ok(d.some((e) => e.tipo === "sys" && e.texto === "Mário empunha Arco longo."));
-  assert.equal((await post("/api/trocar-arma", { codigo, para: "Espada mágica" }, mario)).d.error, "Essa arma não existe nas regras.");
+  assert.equal((await post("/api/trocar-arma", { codigo, para: "Espada mágica" }, mario)).d.error, "Essa arma não está no seu inventário.");
+  assert.equal((await post("/api/trocar-arma", { codigo, de: "Arco longo", para: "Glaive" }, mario)).d.error, "Você não tem Glaive no inventário.");
 });
 
 test("Mago não pega arma marcial; Clérigo pega maça mas não espada longa", async () => {
-  const codigo = await mesaEmJogo([mario, lucia], { "Mário": { classe: "Mago", ataques: [{ nome: "Cajado", bonus: 1, dano: "1d4" }] }, "Lúcia": { classe: "Clérigo", ataques: [{ nome: "Martelo", bonus: 2, dano: "1d6+1" }] } });
+  const codigo = await mesaEmJogo([mario, lucia], {
+    "Mário": { classe: "Mago", ataques: [{ nome: "Cajado", bonus: 1, dano: "1d4" }], inventario: inventario("Espada longa", "Adaga") },
+    "Lúcia": { classe: "Clérigo", ataques: [{ nome: "Martelo", bonus: 2, dano: "1d6+1" }], inventario: inventario("Espada longa", "Maça") } });
   let r = await post("/api/trocar-arma", { codigo, de: "Cajado", para: "Espada longa" }, mario);
   assert.deepEqual([r.st, r.d.error], [409, "Espada longa não serve para a sua classe: falta a proficiência com essa arma."]);
   assert.equal((await post("/api/trocar-arma", { codigo, de: "Cajado", para: "Adaga" }, mario)).st, 200);
@@ -175,7 +186,7 @@ test("Mago não pega arma marcial; Clérigo pega maça mas não espada longa", a
 });
 
 test("troca de arma em combate: só na sua vez, uma vez por turno, sem gastar a ação", async () => {
-  const codigo = await mesaEmJogo([mario, lucia]);
+  const codigo = await mesaEmJogo([mario, lucia], { "Mário": { inventario: inventario("Arco longo") }, "Lúcia": { inventario: inventario("Arco longo") } });
   injetar(codigo, combateFixo({ pjs: [mario, lucia], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 12], [lucia.id]: [5, 12], ini_0: [4, 2] } }));
   let r = await post("/api/trocar-arma", { codigo, de: "Machado de batalha", para: "Arco longo" }, lucia);
   assert.deepEqual([r.st, /vez/i.test(r.d.error)], [409, true], JSON.stringify(r.d));

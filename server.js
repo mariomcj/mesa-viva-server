@@ -126,6 +126,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN diaNarr INTEGER DEFAULT 0"); } catch
 try { db.exec("ALTER TABLE mesas ADD COLUMN saque TEXT"); } catch (e) {}                         // opções de saque por jogador, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN bestiario TEXT"); } catch (e) {}                     // criaturas encontradas, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN epilogo TEXT"); } catch (e) {}                       // epílogo depois do fim, JSON
+try { db.exec("ALTER TABLE mesas ADD COLUMN trocas TEXT"); } catch (e) {}                        // propostas de troca de arma entre jogadores, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN aventura TEXT DEFAULT ''"); } catch (e) {}             // id da aventura escolhida ("" = o Mestre sorteia)
 try { db.exec("ALTER TABLE mesas ADD COLUMN idioma TEXT DEFAULT 'pt'"); } catch (e) {}              // idioma em que o Mestre narra: pt | en
 try { db.exec("ALTER TABLE mesas ADD COLUMN elementos TEXT DEFAULT '[]'"); } catch (e) {}          // JSON, privado
@@ -300,7 +301,7 @@ function carregar(codigo, uid) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas"]);
 function salvarMesa(codigo, campos) {
   // A imagem do mapa chega em segundo plano: quem grava um combate lido antes dela não pode apagá-la
   const c = campos.combate;
@@ -1171,13 +1172,125 @@ async function teleportar(ctx, f, turno, origem, destino, res) {
 
 // ── API: Troca de arma ──
 
-/** As armas em mãos e as que a classe pode empunhar (SRD 5.1), com bônus e dano do personagem. */
+/**
+ * As armas do inventário (as que a classe usa em `opcoes`, as outras em `semProficiencia`), com bônus e dano do
+ * personagem; as armas de cada um do grupo (para enviar ou trocar) e as propostas de troca que envolvem o jogador.
+ */
 app.get("/api/mesa/:codigo/armas", authMw, (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
-  const row = db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, req.uid);
-  if (!row) return erro(res, 400, "Crie seu personagem.");
-  const f = R.normalizarFicha(json(row.dados), req.uid);
-  res.json(R.opcoesDeArmas(f));
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx?.fichas[req.uid];
+  if (!f) return erro(res, 400, "Crie seu personagem.");
+  const idioma = M.idiomaValido(req.get("x-idioma"));
+  const grupo = Object.values(ctx.fichas).filter((o) => o.uid !== req.uid).map((o) => {
+    const emMaos = R.armasEquipadas(o).map((e) => R.chave(e.ataque.nome));
+    return {
+      uid: o.uid, nome: o.nome, classe: o.classe,
+      armas: R.armasDoInventario(o).map((x) => ({ item: x.item.nome, base: x.arma.nome, raridade: x.item.raridade || "comum",
+        especial: R.textoDaArmaEspecial(x.especial, idioma), qtd: x.item.qtd, emMaos: emMaos.includes(R.chave(x.item.nome)),
+        serveParaMim: C.proficienteEmArma(f.classe, x.arma) })),
+    };
+  });
+  res.json({ ...R.opcoesDeArmas(f, idioma), grupo, trocas: trocasPublicas(ctx.mesa, req.uid, ctx.fichas), entregar: motivoSemEntrega(ctx.mesa) });
+});
+
+// ── API: Entregar e trocar armas entre jogadores (fora de combate) ──
+
+/** Propostas de troca valem por 1 hora; cada jogador tem no máximo uma em aberto. */
+const TROCA_VALIDADE_MS = 60 * 60 * 1000;
+function trocasDaMesa(mesa) {
+  const lista = Array.isArray(mesa?.trocas) ? mesa.trocas : json(mesa?.trocas);
+  return (Array.isArray(lista) ? lista : []).filter((t) => t && agora() - (Number(t.em) || 0) < TROCA_VALIDADE_MS);
+}
+/** As propostas que envolvem `uid`, com os nomes dos personagens. */
+function trocasPublicas(mesa, uid, fichas) {
+  const nome = (u) => fichas?.[u]?.nome || "";
+  return trocasDaMesa(mesa).filter((t) => t.de === uid || t.para === uid)
+    .map((t) => ({ id: t.id, de: t.de, deNome: nome(t.de), para: t.para, paraNome: nome(t.para), oferece: t.oferece, pede: t.pede, minha: t.de === uid }));
+}
+/** Por que não dá para entregar ou trocar armas agora ("" = dá). */
+function motivoSemEntrega(mesa) {
+  if (mesa.fase !== "jogo") return "A aventura ainda não começou.";
+  if (mesa.combate) return "Em combate não dá: entregue ou troque armas depois da luta.";
+  if (mesa.rolagem) return "Há uma rolagem pendente.";
+  const p = mesa.processando;
+  if (p && agora() - p.desde < TRAVA_MS) return "Espere o Mestre terminar de narrar.";
+  return "";
+}
+/** Mesa carregada, ficha do jogador e a do outro personagem; responde o erro e devolve null se algo não vale. */
+function prepararEntrega(req, res, outroUid) {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return null;
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx?.fichas[req.uid];
+  if (!f) { erro(res, 400, "Crie seu personagem."); return null; }
+  const motivo = motivoSemEntrega(ctx.mesa);
+  if (motivo) { erro(res, 409, motivo); return null; }
+  if (outroUid === undefined) return { codigo, ctx, f };
+  const outro = ctx.fichas[texto(outroUid, 80)];
+  if (!outro || outro.uid === f.uid) { erro(res, 400, "Escolha alguém do grupo."); return null; }
+  return { codigo, ctx, f, outro };
+}
+
+/** Envia uma arma do inventário para outro personagem do grupo ({ para: uid, item }). */
+app.post("/api/enviar-arma", authMw, (req, res) => {
+  const p = prepararEntrega(req, res, req.body?.para); if (!p) return;
+  const { codigo, f, outro } = p;
+  const r = R.entregarArma(f, outro, texto(req.body?.item, 40));
+  if (r.erro) return erro(res, 409, r.erro);
+  salvarFicha(codigo, R.normalizarFicha(f, f.uid));
+  salvarFicha(codigo, R.normalizarFicha(outro, outro.uid));
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} entrega ${r.item} a ${outro.nome}.`, ok: true });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  broadcast(codigo, "ficha", { uid: outro.uid });
+  broadcast(codigo, "atualizar", {});
+  res.json({ ok: true, item: r.item, desarmou: r.desarmou });
+});
+
+/** Propõe trocar uma arma sua por uma do outro ({ para: uid, oferece, pede }); o outro aceita ou recusa. */
+app.post("/api/propor-troca", authMw, (req, res) => {
+  const p = prepararEntrega(req, res, req.body?.para); if (!p) return;
+  const { codigo, ctx, f, outro } = p;
+  const meu = R.armasDoInventario(f).find((x) => R.chave(x.item.nome) === R.chave(req.body?.oferece));
+  if (!meu) return erro(res, 409, "Você não tem essa arma no inventário.");
+  const dele = R.armasDoInventario(outro).find((x) => R.chave(x.item.nome) === R.chave(req.body?.pede));
+  if (!dele) return erro(res, 409, `${outro.nome} não tem essa arma.`);
+  const t = { id: `t${agora().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, de: f.uid, para: outro.uid, oferece: meu.item.nome, pede: dele.item.nome, em: agora() };
+  const lista = trocasDaMesa(ctx.mesa).filter((x) => x.de !== f.uid);        // a nova substitui a anterior do mesmo jogador
+  salvarMesa(codigo, { trocas: [...lista, t].slice(-20) });
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} propõe a ${outro.nome}: ${t.oferece} por ${t.pede}.` });
+  broadcast(codigo, "atualizar", {});
+  res.json({ ok: true, troca: trocasPublicas({ trocas: [t] }, f.uid, ctx.fichas)[0] });
+});
+
+/** Responde a uma proposta ({ id, aceitar }). Quem propôs pode desistir mandando aceitar: false. */
+app.post("/api/responder-troca", authMw, (req, res) => {
+  const p = prepararEntrega(req, res); if (!p) return;
+  const { codigo, ctx, f } = p;
+  const lista = trocasDaMesa(ctx.mesa);
+  const t = lista.find((x) => x.id === texto(req.body?.id, 40) && (x.para === f.uid || x.de === f.uid));
+  if (!t) return erro(res, 409, "Essa proposta não vale mais.");
+  const restantes = lista.filter((x) => x !== t);
+  const a = ctx.fichas[t.de], b = ctx.fichas[t.para];
+  if (req.body?.aceitar !== true || t.de === f.uid || !a || !b) {
+    salvarMesa(codigo, { trocas: restantes });
+    if (a && b) registrar(codigo, { tipo: "sys", texto: t.de === f.uid ? `${a.nome} desiste da troca com ${b.nome}.` : `${b.nome} recusa a troca com ${a.nome}.` });
+    broadcast(codigo, "atualizar", {});
+    return res.json({ ok: true, trocou: false });
+  }
+  const r = R.trocarArmasEntre(a, t.oferece, b, t.pede);
+  if (r.erro) {
+    salvarMesa(codigo, { trocas: restantes });
+    broadcast(codigo, "atualizar", {});
+    return erro(res, 409, r.erro);
+  }
+  salvarFicha(codigo, R.normalizarFicha(a, a.uid));
+  salvarFicha(codigo, R.normalizarFicha(b, b.uid));
+  salvarMesa(codigo, { trocas: restantes });
+  registrar(codigo, { tipo: "sys", texto: `${a.nome} e ${b.nome} trocam: ${t.oferece} por ${t.pede}.`, ok: true });
+  broadcast(codigo, "ficha", { uid: a.uid });
+  broadcast(codigo, "ficha", { uid: b.uid });
+  broadcast(codigo, "atualizar", {});
+  res.json({ ok: true, trocou: true });
 });
 
 /**
@@ -1204,7 +1317,7 @@ app.post("/api/trocar-arma", authMw, async (req, res) => {
   if (p && agora() - p.desde < TRAVA_MS) return erro(res, 409, "O Mestre está narrando. Espere um pouco.");
   const r = R.trocarArma(f, de, para);
   if (r.erro) return erro(res, 409, r.erro);
-  salvarFicha(codigo, R.normalizarFicha(f, f.uid));
+  salvarFicha(codigo, R.normalizarFicha(f, f.uid));     // a arma que saiu das mãos fica no inventário
   if (turno) marcarTurno(codigo, f.uid, "armaTrocada");
   registrar(codigo, { tipo: "sys", texto: r.antes ? `${f.nome} troca ${r.antes} por ${r.depois}.` : `${f.nome} empunha ${r.depois}.` });
   broadcast(codigo, "ficha", { uid: f.uid });
@@ -1277,6 +1390,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
       if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
       if (magia) f.mana -= magia.custo;
       PG.aoMontarRolagem(f, p.rolagem, { magia: !!magia });          // talentos e subclasse
+      if (!magia) R.aoMontarRolagemDaArma(f, p.rolagem);              // arma lendária: crítico com 19
       MH.aoMontarRolagem(ctx, p.rolagem);
       salvarMesa(codigo, { combate: c, rolagem: p.rolagem });
       ganharXp(ctx, f, xpPorAcao());
@@ -1493,6 +1607,8 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
     duracao: T.duracaoValida(mesa.duracao), desejos: mesa.desejos || "", arco, nomes: tema.nomes });
   const av = AV.aventuraDoTema(mesa.aventura, tema.id) ? AV.aventuraPorId(mesa.aventura) : null;
   NV.mesaPublica(mesa, req.uid, M.idiomaValido(req.get("x-idioma")));
+  // propostas de troca de arma: só as do jogador, com os nomes dos personagens
+  mesa.trocas = trocasPublicas(mesa, req.uid, Object.fromEntries(db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((r) => [r.uid, { nome: json(r.dados)?.nome || "" }])));
   MH.mesaPublica(mesa);
   try { VT.mesaPublica(mesa, codigo, { uid: req.uid, versao: req.get("x-app-versao") }); } catch (e) { delete mesa.votacaoGrupo; }
   try { PJ.mesaPublica(mesa, codigo); } catch (e) {}
@@ -1647,6 +1763,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     } else rolagem = R.montarRolagem(minha, r.teste, combate, String(agora()));
     if (rolagem) {
       PG.aoMontarRolagem(minha, rolagem, { magia: rolagem.tipo === "ataque" && !!R.magiaDaFicha(minha, T.nomeMecanico(ctx.mesa.tema, r.teste.ataque)) });   // talentos e subclasse
+      R.aoMontarRolagemDaArma(minha, rolagem);                               // arma lendária: crítico com 19
       MG.aoMontarRolagem(rolagem);                                           // minigame opcional antes do dado
       campos.rolagem = MH.aoMontarRolagem(ctx, rolagem);                     // clima, elemento e chance de sucesso
     }

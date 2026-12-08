@@ -155,7 +155,9 @@ test("regras: raridade, saque e venda", () => {
   assert.equal(NV.sortearRaridade(1, () => 0.999), "raro");        // nível 1 nunca passa de raro
   assert.equal(NV.sortearRaridade(8, () => 0.999), "lendario");
   const guerreiro = NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0);
-  assert.deepEqual(guerreiro.map((x) => x.tipo), ["item", "ouro", "item"]);
+  assert.deepEqual(guerreiro.map((x) => x.tipo), ["item", "ouro", "item", "item"]);     // rng 0: também cai uma arma
+  assert.equal(guerreiro[3].item.arma.base, guerreiro[3].item.nome);
+  assert.deepEqual(NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0.5).map((x) => x.tipo), ["item", "ouro", "item"]);
   assert.equal(guerreiro[0].item.nome, "Poção de cura");
   assert.equal(guerreiro[2].item.tipo, "outro");                     // relíquia para vender
   assert.match(NV.gerarSaque({ nivel: 1, classe: "Mago" }, () => 0)[2].item.efeito, /^mana /);
@@ -198,7 +200,7 @@ test("vitória: ouro, saque para escolher uma opção e bestiário", async () =>
 
   // cada um só vê o próprio saque; o bestiário não vai na mesa
   const m = (await get(`/api/mesa/${codigo}`, o)).d;
-  assert.equal(m.saque.length, 3);
+  assert.ok([3, 4].includes(m.saque.length), `saque com ${m.saque.length} opções`);     // a 4ª, às vezes, é uma arma
   assert.equal(m.bestiario, undefined);
   assert.equal((await get(`/api/mesa/${codigo}`, { token: beto.token })).d.saque, null);
   assert.equal((await post("/api/saque", { codigo, indice: 0 }, { token: beto.token })).st, 409);
@@ -215,7 +217,7 @@ test("vitória: ouro, saque para escolher uma opção e bestiário", async () =>
   assert.equal((await post("/api/saque", { codigo, indice: 1 }, o)).st, 409);   // só uma escolha
 
   const cr = (await get(`/api/mesa/${codigo}/cronica`, o)).d;
-  assert.deepEqual(cr.bestiario.map((b) => [b.nome, b.vistos, b.derrotados]), [["Goblin", 2, 2]]);
+  assert.deepEqual(cr.bestiario.map((b) => [b.nome, b.vistos, b.derrotados]), [["Goblin", 1, 1]]);   // 1 de pé: a escala do encontro deixa 1 goblin
   assert.ok(cr.bestiario[0].pvMax > 0 && cr.bestiario[0].ca > 0);
   assert.ok(cr.marcos.some((x) => x.tipo === "combate"));
   assert.ok(cr.marcos.some((x) => x.tipo === "historia" && /^Ato 1/.test(x.texto)));

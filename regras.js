@@ -52,7 +52,7 @@ function _ataquesPorClasse(classe, fornecidos, at, prof) {
   const validos = [];
   for (const a of fornecidos) {
     if (!a || typeof a !== "object") continue;
-    const nome = safeStr(a.nome, "", 30).trim();
+    const nome = safeStr(a.nome, "", 40).trim();          // 40: o nome das armas especiais ("Machado de batalha de sombra +3")
     if (!nome || vistos.has(chave(nome))) continue;
     vistos.add(chave(nome));
     const tec = C.tecnicaDoCatalogo(nome);
@@ -67,65 +67,183 @@ function _ataquesPorClasse(classe, fornecidos, at, prof) {
  * Arma do catálogo como ataque da ficha (SRD 5.1): bônus = proficiência + modificador; dano = dado + modificador.
  * À distância usa Destreza; acuidade usa o maior entre Força e Destreza; o resto, Força. Versátil vale com uma mão.
  */
-function ataqueDaArma(arma, at, prof) {
+function ataqueDaArma(arma, at, prof, item = null) {
   const atributo = arma.alcance === "distancia" ? "des"
     : arma.props.includes("acuidade") ? (mod(at?.des) > mod(at?.for) ? "des" : "for") : "for";
-  const m = mod(at?.[atributo]);
-  return { nome: arma.nome, bonus: Math.max(-5, Math.min(15, (Number(prof) || 2) + m)), dano: m ? `${arma.dano}${sinal(m)}` : arma.dano, alcance: arma.alcance };
+  const e = item?.arma || null;                                    // arma especial: +N no acerto e no dano, dado extra
+  const m = mod(at?.[atributo]) + (e?.bonus || 0);
+  const dano = `${arma.dano}${m ? sinal(m) : ""}${e?.extra ? `+${e.extra}` : ""}`;
+  return { nome: item ? item.nome : arma.nome, bonus: Math.max(-5, Math.min(15, (Number(prof) || 2) + m)), dano, alcance: arma.alcance };
 }
 
 /** Quantas armas o personagem leva em mãos (ataques que são armas do catálogo). */
 const MAX_ARMAS_EQUIPADAS = 2;
 
-/** Os ataques da ficha que são armas do catálogo: [{ indice, ataque, arma }]. */
+/**
+ * Os ataques da ficha que são armas: [{ indice, ataque, arma, item }]. A arma vem do item do inventário com o mesmo
+ * nome (armas especiais) ou, nas fichas de antes do inventário de armas, do catálogo (nome exato ou apelido).
+ */
 function armasEquipadas(f) {
   const lista = [];
   (f.ataques || []).forEach((ataque, indice) => {
     if (C.tecnicaDoCatalogo(ataque?.nome)) return;
-    const arma = C.armaDoAtaque(ataque?.nome);
-    if (arma) lista.push({ indice, ataque, arma });
+    const item = itemDaFicha(f, ataque?.nome);
+    const doItem = armaDoItem(item);
+    const arma = doItem ? doItem.arma : C.armaDoAtaque(ataque?.nome);
+    if (arma) lista.push({ indice, ataque, arma, item: doItem ? item : null });
   });
   return lista;
 }
 
-/** O que a ficha pode empunhar: as armas equipadas e as armas com proficiência da classe, já com bônus e dano do personagem. */
-function opcoesDeArmas(f) {
-  const eq = armasEquipadas(f);
+/** As armas do inventário: [{ item, arma, especial }]. */
+function armasDoInventario(f) {
+  const lista = [];
+  for (const item of f.inventario || []) {
+    const a = armaDoItem(item);
+    if (a) lista.push({ item, ...a });
+  }
+  return lista;
+}
+
+/** Uma arma como o personagem a usaria: acerto e dano dele, propriedades, raridade e bônus. */
+function linhaDeArma(f, arma, item, eq, idioma) {
+  const e = item?.arma || null;
   return {
-    classe: f.classe,
-    equipadas: eq.map((e) => ({ nome: e.ataque.nome, arma: e.arma.nome })),
-    podeEquiparNova: eq.length < MAX_ARMAS_EQUIPADAS && (f.ataques || []).length < MAX_ATAQUES,
-    opcoes: C.armasDaClasse(f.classe).map((a) => ({
-      ...ataqueDaArma(a, f.atributos, f.proficiencia),
-      categoria: a.categoria, props: [...a.props], ...(a.versatil ? { versatil: a.versatil } : {}),
-      equipada: eq.some((e) => e.arma.nome === a.nome),
-    })),
+    ...ataqueDaArma(arma, f.atributos, f.proficiencia, item),
+    categoria: arma.categoria, props: [...arma.props], ...(arma.versatil ? { versatil: arma.versatil } : {}),
+    equipada: eq.some((x) => chave(x.ataque.nome) === chave(item ? item.nome : arma.nome)),
+    base: arma.nome, raridade: item?.raridade || "comum", especial: textoDaArmaEspecial(e, idioma), ...(e?.elemento ? { elemento: e.elemento } : {}),
+    qtd: item ? item.qtd : 1, proficiente: C.proficienteEmArma(f.classe, arma), noInventario: !!item,
   };
 }
 
 /**
- * Troca a arma `de` (nome do ataque na ficha) pela arma `para` do catálogo; sem `de`, empunha mais uma (até 2).
- * Respeita a proficiência da classe. Muda f.ataques e devolve { ok, antes, depois } ou { erro }.
+ * O que a ficha pode empunhar: só as armas do inventário (e as que já estão em mãos), com bônus e dano do personagem.
+ * `opcoes` traz as que a classe sabe usar; `semProficiencia`, as outras (dá para vender, enviar ou trocar com o grupo).
+ */
+function opcoesDeArmas(f, idioma = "pt") {
+  const eq = armasEquipadas(f);
+  const linhas = armasDoInventario(f).map((x) => linhaDeArma(f, x.arma, x.item, eq, idioma));
+  // arma em mãos que não está no inventário (fichas antigas): aparece como equipada
+  for (const e of eq) {
+    if (!linhas.some((l) => chave(l.nome) === chave(e.ataque.nome))) linhas.push({ ...linhaDeArma(f, e.arma, null, eq, idioma), nome: e.ataque.nome, equipada: true });
+  }
+  return {
+    classe: f.classe,
+    equipadas: eq.map((e) => ({ nome: e.ataque.nome, arma: e.arma.nome })),
+    podeEquiparNova: eq.length < MAX_ARMAS_EQUIPADAS && (f.ataques || []).length < MAX_ATAQUES,
+    opcoes: linhas.filter((l) => l.proficiente),
+    semProficiencia: linhas.filter((l) => !l.proficiente),
+  };
+}
+
+/** A arma do inventário pelo nome do item (ou pelo nome da arma do catálogo, se houver um item comum dela). */
+function armaDoInventario(f, nome) {
+  const k = chave(nome);
+  if (!k) return null;
+  const lista = armasDoInventario(f);
+  return lista.find((x) => chave(x.item.nome) === k) || lista.find((x) => !x.especial && chave(x.arma.nome) === k) || null;
+}
+
+/** Arma em mãos que não está no inventário (fichas antigas): vai para o inventário antes de sair das mãos. false se não cabe. */
+function guardarArmaEmMaos(f, e) {
+  if (e.item || itemDaFicha(f, e.ataque.nome)) return true;
+  f.inventario = Array.isArray(f.inventario) ? f.inventario : [];
+  if (f.inventario.length >= MAX_ITENS) return false;
+  f.inventario.push({ nome: e.ataque.nome, qtd: 1, tipo: "equipamento", efeito: "", descricao: "" });
+  f.equipamento = equipamentoDerivado(f.inventario);
+  return true;
+}
+
+/**
+ * Troca a arma `de` (nome do ataque na ficha) pela arma `para`, que tem de estar no inventário; sem `de`, empunha
+ * mais uma (até 2). Respeita a proficiência da classe. Muda f.ataques e devolve { ok, antes, depois } ou { erro }.
  */
 function trocarArma(f, de, para) {
-  const nova = C.armaDoCatalogo(para);
-  if (!nova) return { erro: "Essa arma não existe nas regras." };
-  if (!C.proficienteEmArma(f.classe, nova)) return { erro: `${nova.nome} não serve para a sua classe: falta a proficiência com essa arma.` };
+  const achada = armaDoInventario(f, para);
+  if (!achada) return { erro: C.armaDoCatalogo(para) ? `Você não tem ${C.armaDoCatalogo(para).nome} no inventário.` : "Essa arma não está no seu inventário." };
+  const { arma: nova, item } = achada;
+  if (!C.proficienteEmArma(f.classe, nova)) {
+    return { erro: `${item.nome} não serve para a sua classe: falta a proficiência com ${chave(item.nome) === chave(nova.nome) ? "essa arma" : nova.nome}.` };
+  }
   const eq = armasEquipadas(f);
-  if (eq.some((e) => e.arma.nome === nova.nome)) return { erro: `Você já está com ${nova.nome}.` };
-  const ataque = ataqueDaArma(nova, f.atributos, f.proficiencia);
-  if (chave(ataque.nome) !== chave(de) && (f.ataques || []).some((a) => chave(a.nome) === chave(ataque.nome))) return { erro: `Você já tem um ataque chamado ${nova.nome}.` };
+  // a mesma arma já em mãos (pelo nome; ou, numa ficha antiga, a mesma arma comum com outro nome, como Cajado e Bordão)
+  if (eq.some((e) => chave(e.ataque.nome) === chave(item.nome) || (!e.item && !achada.especial && e.arma.nome === nova.nome))) return { erro: `Você já está com ${item.nome}.` };
+  const ataque = ataqueDaArma(nova, f.atributos, f.proficiencia, item);
+  if (chave(ataque.nome) !== chave(de) && (f.ataques || []).some((a) => chave(a.nome) === chave(ataque.nome))) return { erro: `Você já tem um ataque chamado ${item.nome}.` };
   f.ataques = Array.isArray(f.ataques) ? f.ataques : [];
   if (de) {
     const e = eq.find((x) => chave(x.ataque.nome) === chave(de));
     if (!e) return { erro: "Esse ataque não é uma arma que dá para trocar." };
+    if (!guardarArmaEmMaos(f, e)) return { erro: `Seu inventário está cheio: libere espaço para guardar ${e.ataque.nome}.` };
     f.ataques[e.indice] = ataque;
-    return { ok: true, antes: e.ataque.nome, depois: nova.nome };
+    return { ok: true, antes: e.ataque.nome, depois: item.nome };
   }
   if (eq.length >= MAX_ARMAS_EQUIPADAS) return { erro: `Você já leva ${MAX_ARMAS_EQUIPADAS} armas: escolha qual trocar.` };
   if (f.ataques.length >= MAX_ATAQUES) return { erro: "Sua ficha já tem ataques demais." };
   f.ataques.splice(eq.length ? eq[eq.length - 1].indice + 1 : 0, 0, ataque);
-  return { ok: true, antes: null, depois: nova.nome };
+  return { ok: true, antes: null, depois: item.nome };
+}
+
+/**
+ * Entrega uma unidade da arma `nome` do inventário de `de` para o de `para` (fora de combate; o servidor confere isso).
+ * Se a arma estava em mãos e não sobra outra igual, ela sai das mãos; a única arma em mãos não pode ser entregue,
+ * a não ser que `recebe` (numa troca) seja uma arma que a classe usa: aí ela entra no lugar.
+ * Muda as duas fichas e devolve { ok, item, desarmou } ou { erro }.
+ */
+function entregarArma(de, para, nome, recebe = null) {
+  const achada = armasDoInventario(de).find((x) => chave(x.item.nome) === chave(nome));
+  if (!achada) return { erro: "Você não tem essa arma no inventário." };
+  const { item } = achada;
+  para.inventario = Array.isArray(para.inventario) ? para.inventario : [];
+  const igual = itemDaFicha(para, item.nome);
+  if (igual ? igual.qtd >= MAX_QTD : para.inventario.length >= MAX_ITENS) return { erro: `O inventário de ${para.nome} está cheio.` };
+  const emMaos = armasEquipadas(de).find((e) => chave(e.ataque.nome) === chave(item.nome));
+  let desarmou = false, substituta = null;
+  if (emMaos && item.qtd <= 1) {
+    if ((de.ataques || []).length <= 1) {
+      const r = recebe ? armaDoItem(recebe) : null;
+      if (!r || !C.proficienteEmArma(de.classe, r.arma)) return { erro: `${item.nome} é a sua única arma em mãos: pegue outra antes de entregar.` };
+      substituta = ataqueDaArma(r.arma, de.atributos, de.proficiencia, recebe);
+    }
+    if (substituta) de.ataques[emMaos.indice] = substituta;
+    else de.ataques.splice(emMaos.indice, 1);
+    desarmou = true;
+  }
+  const copia = { ...item, qtd: 1, ...(item.arma ? { arma: { ...item.arma } } : {}) };
+  item.qtd -= 1;
+  if (item.qtd <= 0) de.inventario = de.inventario.filter((x) => x !== item);
+  de.equipamento = equipamentoDerivado(de.inventario);
+  if (igual) igual.qtd += 1;
+  else para.inventario.push(copia);
+  para.equipamento = equipamentoDerivado(para.inventario);
+  return { ok: true, item: item.nome, desarmou };
+}
+
+/** Troca de armas entre duas fichas (A dá `deA`, B dá `deB`): tudo ou nada. Devolve { ok } ou { erro }. */
+function trocarArmasEntre(a, deA, b, deB) {
+  const ca = JSON.parse(JSON.stringify(a)), cb = JSON.parse(JSON.stringify(b));
+  const itemA = armasDoInventario(ca).find((x) => chave(x.item.nome) === chave(deA))?.item;
+  const itemB = armasDoInventario(cb).find((x) => chave(x.item.nome) === chave(deB))?.item;
+  if (!itemA) return { erro: `${a.nome} não tem mais ${deA}.` };
+  if (!itemB) return { erro: `${b.nome} não tem mais ${deB}.` };
+  const copiaA = JSON.parse(JSON.stringify(itemA)), copiaB = JSON.parse(JSON.stringify(itemB));
+  const r1 = entregarArma(ca, cb, deA, copiaB);
+  if (r1.erro) return { erro: r1.erro.replace("Você não tem", `${a.nome} não tem`).replace("a sua única arma", `a única arma de ${a.nome}`).replace(/: pegue outra antes de entregar\./, ".") };
+  const r2 = entregarArma(cb, ca, deB, copiaA);
+  if (r2.erro) return { erro: r2.erro.replace("Você não tem", `${b.nome} não tem`).replace("a sua única arma", `a única arma de ${b.nome}`).replace(/: pegue outra antes de entregar\./, ".") };
+  Object.assign(a, ca);
+  Object.assign(b, cb);
+  return { ok: true };
+}
+
+/** Crítico com 19 numa arma especial: ajusta a rolagem de ataque montada com ela. */
+function aoMontarRolagemDaArma(f, rol) {
+  if (!f || rol?.tipo !== "ataque") return rol;
+  const nome = String(rol.rotulo || "").split(" vs ")[0];
+  const e = armaDoItem(itemDaFicha(f, nome))?.especial;
+  if (e?.critMin === 19) rol.critMin = Math.min(Number(rol.critMin) || 20, 19);
+  return rol;
 }
 
 /** Técnica do catálogo como ataque da ficha. */
@@ -261,7 +379,49 @@ function normalizarItem(it) {
   const efeito = TIPOS_RAPIDOS.includes(tipo) ? efeitoDeItem(it.efeito) || "" : "";   // só poção e item rápido têm efeito
   // raridade (itens do saque e da loja): só entra quando existe, para os itens antigos ficarem como eram
   const raridade = RARIDADES_ITEM.includes(it.raridade) ? it.raridade : null;
-  return { nome, qtd, tipo, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}) };
+  // arma especial (só o servidor cria, no saque): a arma do catálogo e os bônus dela
+  const arma = tipo === "equipamento" ? armaEspecialValida(it.arma) : null;
+  return { nome, qtd, tipo, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}) };
+}
+
+/** Dados extras de dano que uma arma especial pode ter. */
+const DADOS_EXTRAS_ARMA = ["1d4", "1d6", "1d8"];
+/**
+ * Campo `arma` de um item: { base (arma do catálogo), bonus 0–3 no acerto e no dano, extra (dado a mais),
+ * elemento, critMin 19 (crítico com 19 ou 20) }. null se não vale.
+ */
+function armaEspecialValida(a) {
+  if (!a || typeof a !== "object") return null;
+  const base = C.armaDoCatalogo(a.base);
+  if (!base) return null;
+  const bonus = Math.max(0, Math.min(3, Math.floor(Number(a.bonus)) || 0));
+  const extra = DADOS_EXTRAS_ARMA.includes(a.extra) ? a.extra : "";
+  const elemento = ELEMENTOS.includes(a.elemento) ? a.elemento : "";
+  return { base: base.nome, bonus, ...(extra ? { extra } : {}), ...(elemento ? { elemento } : {}), ...(Number(a.critMin) === 19 ? { critMin: 19 } : {}) };
+}
+
+/** A arma que um item do inventário representa: { arma (do catálogo), especial (bônus) ou null }; null se não é arma. */
+function armaDoItem(it) {
+  if (!it || typeof it !== "object" || !(Number(it.qtd) > 0)) return null;
+  if (it.arma) {
+    const arma = C.armaDoCatalogo(it.arma.base);
+    return arma ? { arma, especial: it.arma } : null;
+  }
+  if (TIPOS_RAPIDOS.includes(it.tipo) || it.tipo === "municao") return null;
+  const arma = C.armaDoAtaque(it.nome);
+  return arma ? { arma, especial: null } : null;
+}
+
+/** "+2 no acerto e no dano · +1d6 de fogo · crítico com 19 ou 20" ("" numa arma comum). */
+function textoDaArmaEspecial(e, idioma = "pt") {
+  if (!e) return "";
+  const en = idioma === "en";
+  const NOMES_EN = { fogo: "fire", gelo: "ice", raio: "lightning", veneno: "poison", luz: "radiant", sombra: "shadow" };
+  return [
+    e.bonus ? (en ? `+${e.bonus} to hit and damage` : `+${e.bonus} no acerto e no dano`) : "",
+    e.extra ? (en ? `+${e.extra} ${NOMES_EN[e.elemento] || ""} damage`.replace("  ", " ") : `+${e.extra} de ${e.elemento || "dano"}`) : "",
+    e.critMin === 19 ? (en ? "critical on 19 or 20" : "crítico com 19 ou 20") : "",
+  ].filter(Boolean).join(" · ");
 }
 
 /** Junta itens de mesmo nome (soma as quantidades) e limita a 30. */
@@ -747,6 +907,7 @@ module.exports = {
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
   ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS, MAX_INIMIGOS,
+  armaEspecialValida, armaDoItem, armasDoInventario, textoDaArmaEspecial, entregarArma, trocarArmasEntre, aoMontarRolagemDaArma, DADOS_EXTRAS_ARMA,
   RARIDADES_ITEM, OURO_INICIAL,
   ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos,
   ganhosDoNivel, somarPendencias, qtdPendencia, ataqueDaTecnica, ataqueDaFicha, magiaDaFicha, itemDaFicha, temItemRapido,
