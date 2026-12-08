@@ -392,7 +392,8 @@ app.use(CR.contextoMw);
 app.get(["/admin", "/admin/"], (req, res) => res.redirect(301, "/admin.html"));
 app.use(express.static("public", {
   setHeaders(res, path) {
-    if (path.endsWith(".apk")) {
+    // o APK do site e a versão dele (mesa-viva-latest.json, lido pelo aviso de versão nova do app): nunca em cache
+    if (path.endsWith(".apk") || path.endsWith("mesa-viva-latest.json")) {
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
