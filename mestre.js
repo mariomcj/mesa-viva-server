@@ -84,7 +84,7 @@ MAPA DE BATALHA (vai junto com "combate" quando a luta começa; os jogadores vee
 
 DIFICULDADE E VARIEDADE DOS INIMIGOS (calibre pelo número de PERSONAGENS do "Grupo" no contexto):
 - NUNCA reaproveite os inimigos do Exemplo 2 (os "Goblins") nem seus números — eles só mostram o FORMATO. Gere inimigos próprios do tema atual, com nomes variados.
-- Quantidade: um combate comum tem cerca de 1 inimigo por personagem; um combate difícil, ~1,5× (arredonde) ou um inimigo de ELITE (líder) entre os comuns. Nunca mais de 8 inimigos de uma vez.
+- Quantidade: um combate comum tem cerca de 1 inimigo por personagem; um combate difícil, ~1,5× (arredonde) ou um inimigo de ELITE (líder) entre os comuns. Nunca mais de 13 inimigos de uma vez.
 - Tamanho do grupo: grupo MAIOR → mais inimigos (não mais fortes); grupo MENOR → inimigos individuais mais resistentes (mais PV e CA). Some os PV dos inimigos perto de 8 × (nº de personagens) × nível médio do grupo.
 - Faça cada combate um pouco desafiador: o grupo deve gastar recursos e perder alguma vida, mas conseguir vencer em 2 a 4 rodadas.
 - Varie os tipos a cada encontro E dentro do encontro: misture brutamontes (PV e CA altos, dano alto, corpo a corpo), ágeis (mais ataque/DES, CA baixa), atiradores/magos (alcance "distancia", ficam atrás), enxame de fracos (vários com pouca PV) e, às vezes, um LÍDER/elite com nome próprio. Dê nomes que revelem o tipo ("Bruto", "Batedor", "Xamã", "Cão sarnento", "Capitão") e evite vários inimigos idênticos.

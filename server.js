@@ -499,6 +499,8 @@ function criarMesa(req, res) {
   }
   erro(res, 503, "Não consegui criar a mesa.");
 }
+/** Lugares numa mesa (o app só mostra a recusa que vem daqui). */
+const MAX_JOGADORES = 10;
 function entrarMesa(codigoBruto, req, res) {
   const codigo = codigoValido(codigoBruto);
   if (!codigo) return erro(res, 400, "Código inválido.");
@@ -506,7 +508,7 @@ function entrarMesa(codigoBruto, req, res) {
   if (!db.prepare("SELECT 1 FROM mesas WHERE codigo = ?").get(codigo)) return erro(res, 404, "Mesa não encontrada.");
   if (!ehMembro(codigo, req.uid)) {
     const total = db.prepare("SELECT COUNT(*) as c FROM membros WHERE codigo = ?").get(codigo).c;
-    if (total >= 6) return erro(res, 409, "Mesa cheia (6 jogadores).");
+    if (total >= MAX_JOGADORES) return erro(res, 409, `Mesa cheia (${MAX_JOGADORES} jogadores).`);
     db.prepare("INSERT INTO membros (codigo, uid, nome, ultimaAtividade) VALUES (?, ?, ?, ?)").run(codigo, req.uid, nome, agora());
   } else {
     db.prepare("UPDATE membros SET nome = ? WHERE codigo = ? AND uid = ?").run(nome, codigo, req.uid);

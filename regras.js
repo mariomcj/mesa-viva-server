@@ -40,6 +40,8 @@ const PADRAO_ATAQUES = {
   ],
 };
 const MAX_ATAQUES = 16;
+/** Teto de inimigos num combate: ~1,3 por jogador, com mesa de até 10 jogadores. */
+const MAX_INIMIGOS = 13;
 
 /**
  * Ataques da ficha, sempre com "alcance" (corpo|distancia): o campo, se válido; senão a regra das palavras do nome.
@@ -533,18 +535,18 @@ function escalarDano(dano, bonusFixo, dadoExtra) {
 function escalarEncontro(inimigos, nJogadores, nivelMedio = 1) {
   let lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
   if (!lista.length || !(nJogadores > 0)) return lista;
-  const alvo = Math.min(8, Math.max(1, Math.round(nJogadores * 1.3)));
+  const alvo = Math.min(MAX_INIMIGOS, Math.max(1, Math.round(nJogadores * 1.3)));
   if (lista.length > alvo) {
     const forca = (i) => (Number(i.pv) || 7) + (Number(i.ca) || 13);
     lista = [...lista].sort((a, b) => forca(b) - forca(a)).slice(0, alvo);
   } else if (lista.length < alvo) {
     const base = [...lista];
-    const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+    const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII"];
     const limpo = (s) => String(s || "Inimigo").replace(/\s+[IVX]+$/i, "").trim();
     const cont = {};
     for (const i of base) { const k = limpo(i.nome); cont[k] = 1; }
     let guarda = 0;
-    while (lista.length < alvo && guarda++ < 16) {
+    while (lista.length < alvo && guarda++ < MAX_INIMIGOS * 2) {
       const src = base[(lista.length - base.length) % base.length];
       const k = limpo(src.nome);
       cont[k] = (cont[k] || 1) + 1;
@@ -744,7 +746,7 @@ module.exports = {
   montarRolagem, resolverRolagem, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
-  ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS,
+  ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS, MAX_INIMIGOS,
   RARIDADES_ITEM, OURO_INICIAL,
   ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos,
   ganhosDoNivel, somarPendencias, qtdPendencia, ataqueDaTecnica, ataqueDaFicha, magiaDaFicha, itemDaFicha, temItemRapido,
