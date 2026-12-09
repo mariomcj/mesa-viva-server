@@ -23,6 +23,7 @@ const MP = require("./mapa");
 const PG = require("./progressao");
 const MG = require("./minigames");
 const CR = require("./creditos");
+const AVV = require("./aviso-versao");
 
 // ── Config ──
 // .env primeiro, para as variáveis valerem abaixo
@@ -1633,7 +1634,8 @@ app.get("/api/mesa/:codigo/log", authMw, (req, res) => {
     e.ok = e.ok == null ? null : e.ok === 1;
     if (e.dados) { try { e.dados = JSON.parse(e.dados); } catch { delete e.dados; } } else delete e.dados;
   }
-  res.json(log);
+  // app desatualizado: uma linha "sys" avisa da versão nova (não vai para o banco)
+  res.json(AVV.comAviso(log, { codigo, uid: req.uid, build: AVV.buildDoApp(req.get("x-app-build")), idioma: M.idiomaValido(req.get("x-idioma")) }));
 });
 
 // ── API: Online / Digitando / Reações / Pausa ──
