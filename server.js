@@ -304,17 +304,20 @@ function carregar(codigo, uid) {
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
   "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas"]);
 function salvarMesa(codigo, campos) {
-  // A imagem do mapa chega em segundo plano: quem grava um combate lido antes dela não pode apagá-la
   const c = campos.combate;
+  const gravaCombate = "combate" in campos;
+  const antes = gravaCombate ? json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate) : null;
+  // A imagem do mapa chega em segundo plano: quem grava um combate lido antes dela não pode apagá-la
   if (c && typeof c === "object" && c.id && c.mapa && !c.mapa.imagem) {
-    const atual = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
-    if (atual?.id === c.id && atual.mapa?.imagem) c.mapa.imagem = atual.mapa.imagem;
+    if (antes?.id === c.id && antes.mapa?.imagem) c.mapa.imagem = antes.mapa.imagem;
   }
   const pares = Object.entries(campos).filter(([k]) => COLUNAS_MESA.has(k));
   if (!pares.length) return;
   const sets = pares.map(([k]) => `${k} = ?`).join(", ");
   const vals = pares.map(([, v]) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v));
   db.prepare(`UPDATE mesas SET ${sets} WHERE codigo = ?`).run(...vals, codigo);
+  // a vez passou para um jogador: aviso "Sua vez" por push (não espera a resposta do Google)
+  if (gravaCombate && PUSH) { try { PUSH.aoGravarCombate(codigo, antes, json(c)); } catch (e) { console.log(`[push] ${e.message}`); } }
 }
 function salvarFicha(codigo, f) {
   db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(JSON.stringify(f), codigo, f.uid);
@@ -360,7 +363,7 @@ let NV = null;
 // Melhorias só de servidor (memória, clima, elementos, condições, fundos, uso): ligadas mais abaixo
 let MH = null;
 // Votação do grupo e projeção da mesa (TV): ligadas mais abaixo
-let VT = null, PJ = null;
+let VT = null, PJ = null, PUSH = null;
 // Créditos da mesa (só o líder gasta): ligados mais abaixo
 let CRA = null;
 // Ritmo da mesa (empurrão quando a história empaca e evento de mesa parada): ligado mais abaixo
@@ -2308,6 +2311,7 @@ require("./painel").instalar({ app, db, adminMw, erro, json, T });
 // ── Progressão (talentos, subclasses, redistribuir), votação do grupo, minigames e projeção da mesa ──
 const idiomaDe = (req) => M.idiomaValido(req.get("x-idioma"));
 PG.instalar({ app, db, authMw, mesaDoMembro, salvarFicha, registrar, broadcast, erro, json, R, idiomaDe });
+PUSH = require("./push").instalar({ app, db, authMw, erro, json, R });
 VT = require("./votacao").instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json, texto, agora, M, janelaOnlineMs: ONLINE_WINDOW_MS });
 MG.instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json,
   // a chance mostrada no rótulo (CHANCE_VISIVEL=1) acompanha o bônus do minigame
