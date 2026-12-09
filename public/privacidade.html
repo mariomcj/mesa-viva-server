@@ -28,7 +28,7 @@
 <div class="container">
 
 <h1>Política de Privacidade – Mesa Viva</h1>
-<p class="data">Última atualização: 5 de novembro de 2026</p>
+<p class="data">Última atualização: 9 de dezembro de 2026</p>
 
 <p>
   Esta Política de Privacidade descreve como o aplicativo <strong>Mesa Viva</strong>
@@ -59,6 +59,7 @@
   <li><strong>Identificador do dispositivo:</strong> um código anônimo gerado localmente para associar a sessão.</li>
   <li><strong>Dados de uso:</strong> estatísticas agregadas de partidas (número de mesas criadas, combates realizados) para melhoria do serviço.</li>
   <li><strong>Cookies e tokens de sessão:</strong> para manter a autenticação durante o uso.</li>
+  <li><strong>Código de notificação:</strong> se o aviso "Sua vez" estiver ligado, um código gerado pelo Firebase Cloud Messaging (Google) para entregar o aviso neste aparelho. Ele é apagado quando você desliga o aviso nos Ajustes do app ou sai da conta.</li>
 </ul>
 
 <h3>2.3 Informações de pagamento</h3>
@@ -82,6 +83,7 @@
 </p>
 <ul>
   <li><strong>OpenRouter / provedores de IA:</strong> as mensagens e descrições de cena são enviadas para geração de texto narrativo. Nenhum dado pessoal identificável (e-mail, nome real) é enviado para a IA.</li>
+  <li><strong>Google (Firebase Cloud Messaging):</strong> para entregar o aviso "Sua vez" no combate, o servidor envia ao Google o código de notificação do aparelho, o nome do personagem e o texto do aviso. Dá para desligar nos Ajustes do app.</li>
   <li><strong>Google (login social):</strong> se você optar por login com Google, seu nome e e-mail são compartilhados conforme a política do Google. Isso é opcional — você pode usar apenas e-mail e senha.</li>
   <li><strong>Supabase (banco de dados):</strong> os dados de conta, mesas e fichas são armazenados no Supabase, que segue padrões de segurança da indústria (SOC2, GDPR).</li>
 </ul>
