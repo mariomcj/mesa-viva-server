@@ -154,13 +154,14 @@ test("regras: raridade, saque e venda", () => {
   assert.equal(NV.sortearRaridade(1, () => 0), "comum");
   assert.equal(NV.sortearRaridade(1, () => 0.999), "raro");        // nível 1 nunca passa de raro
   assert.equal(NV.sortearRaridade(8, () => 0.999), "lendario");
+  // 0.2.9: sempre 3 opções: consumível, arma e peça de equipamento
   const guerreiro = NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0);
-  assert.deepEqual(guerreiro.map((x) => x.tipo), ["item", "ouro", "item", "item"]);     // rng 0: também cai uma arma
-  assert.equal(guerreiro[3].item.arma.base, guerreiro[3].item.nome);
-  assert.deepEqual(NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0.5).map((x) => x.tipo), ["item", "ouro", "item"]);
+  assert.deepEqual(guerreiro.map((x) => x.tipo), ["item", "item", "item"]);
   assert.equal(guerreiro[0].item.nome, "Poção de cura");
-  assert.equal(guerreiro[2].item.tipo, "outro");                     // relíquia para vender
-  assert.match(NV.gerarSaque({ nivel: 1, classe: "Mago" }, () => 0)[2].item.efeito, /^mana /);
+  assert.equal(guerreiro[1].item.arma.base, guerreiro[1].item.nome);
+  assert.ok(guerreiro[2].item.peca);
+  assert.deepEqual(NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0.5).map((x) => x.tipo), ["ouro", "item", "item"]);
+  assert.match(NV.gerarSaque({ nivel: 1, classe: "Mago" }, () => 0.5)[0].item.efeito, /^mana /);   // tônico só para conjuradores
   // todo item do saque e da loja passa pela validação de item do jogo sem perder nada
   for (const it of [...Object.values(NV.POCOES), ...Object.values(NV.TONICOS), ...NV.LOJA.map((l) => l.item)]) {
     const n = R.normalizarItem({ ...it, qtd: 1, raridade: "raro" });
@@ -200,18 +201,18 @@ test("vitória: ouro, saque para escolher uma opção e bestiário", async () =>
 
   // cada um só vê o próprio saque; o bestiário não vai na mesa
   const m = (await get(`/api/mesa/${codigo}`, o)).d;
-  assert.ok([3, 4].includes(m.saque.length), `saque com ${m.saque.length} opções`);     // a 4ª, às vezes, é uma arma
+  assert.equal(m.saque.length, 3, `saque com ${m.saque.length} opções`);     // consumível, arma e peça
   assert.equal(m.bestiario, undefined);
   assert.equal((await get(`/api/mesa/${codigo}`, { token: beto.token })).d.saque, null);
   assert.equal((await post("/api/saque", { codigo, indice: 0 }, { token: beto.token })).st, 409);
   assert.equal((await post("/api/saque", { codigo, indice: 7 }, o)).st, 400);
 
   const ouroAntes = lerFicha(codigo, ana.id).ouro;
-  const r = await post("/api/saque", { codigo, indice: 0 }, o);        // a poção
+  const r = await post("/api/saque", { codigo, indice: 2 }, o);        // a peça de equipamento
   assert.equal(r.st, 200, JSON.stringify(r.d));
   const f = lerFicha(codigo, ana.id);
-  const pocao = f.inventario.find((i) => i.tipo === "pocao");
-  assert.ok(pocao && NV.RARIDADES.includes(pocao.raridade));
+  const peca = f.inventario.find((i) => i.peca);
+  assert.ok(peca && NV.RARIDADES.includes(peca.raridade) && peca.nome === m.saque[2].item.nome);
   assert.equal(f.ouro, ouroAntes);
   assert.equal((await get(`/api/mesa/${codigo}`, o)).d.saque, null);
   assert.equal((await post("/api/saque", { codigo, indice: 1 }, o)).st, 409);   // só uma escolha

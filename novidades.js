@@ -11,6 +11,7 @@
 const R = require("./regras");
 const PG = require("./progressao");
 const C = require("./catalogo");
+const EQ = require("./equipamentos");
 
 // ── Raridade ──
 const RARIDADES = ["comum", "incomum", "raro", "epico", "lendario"];
@@ -57,8 +58,8 @@ const RELIQUIAS = {
 const OURO_DA_BOLSA = { comum: 15, incomum: 30, raro: 60, epico: 120, lendario: 280 };
 
 // ── Armas do saque ──
-/** Chance de uma vitória trazer uma arma como opção a mais no saque de cada personagem. */
-const CHANCE_ARMA = 0.35;
+/** Antigo: chance de arma no saque. Desde a 0.2.9 o saque sempre traz uma arma e uma peça de equipamento. */
+const CHANCE_ARMA = 1;
 /** O que cada raridade dá a uma arma: bônus no acerto e no dano, dado extra do elemento e crítico com 19. */
 const BONUS_DA_RARIDADE = {
   comum: { bonus: 0 },
@@ -70,7 +71,7 @@ const BONUS_DA_RARIDADE = {
 /** Quanto a loja paga por uma arma do saque. */
 const VALOR_DA_ARMA = { comum: 5, incomum: 40, raro: 90, epico: 180, lendario: 400 };
 /** Chance de a arma sorteada ser uma que a classe do personagem sabe usar (o resto serve para trocar com o grupo). */
-const CHANCE_ARMA_DA_CLASSE = 0.75;
+const CHANCE_ARMA_DA_CLASSE = 0.9;
 
 /**
  * Uma arma do saque: arma do catálogo (de preferência uma que a classe usa) com os bônus da raridade.
@@ -82,6 +83,12 @@ function gerarArma(ficha, raridade, rng = Math.random) {
   const base = lista[Math.min(lista.length - 1, Math.floor(rng() * lista.length))];
   const b = BONUS_DA_RARIDADE[raridade] || BONUS_DA_RARIDADE.comum;
   const elemento = b.elemental ? R.ELEMENTOS[Math.min(R.ELEMENTOS.length - 1, Math.floor(rng() * R.ELEMENTOS.length))] : "";
+  return itemDaArma(ficha, base, raridade, elemento);
+}
+
+/** Item de uma arma do catálogo com os bônus da raridade (saque e loja). */
+function itemDaArma(ficha, base, raridade, elemento = "") {
+  const b = BONUS_DA_RARIDADE[raridade] || BONUS_DA_RARIDADE.comum;
   const arma = R.armaEspecialValida({ base: base.nome, bonus: b.bonus, extra: b.extra, elemento, critMin: b.critMin });
   const nome = `${base.nome}${elemento ? ` de ${elemento}` : ""}${b.bonus ? ` +${b.bonus}` : ""}`;
   const especial = R.textoDaArmaEspecial(arma);
@@ -93,26 +100,24 @@ function gerarArma(ficha, raridade, rng = Math.random) {
 const itemDe = (base, raridade, qtd = 1) => ({ nome: base.nome, qtd, tipo: base.tipo || "outro", efeito: base.efeito || "", descricao: base.descricao, raridade });
 
 /**
- * As 3 opções de saque de um personagem: uma poção, uma bolsa de ouro e, para conjuradores, um tônico de mana
- * (para os outros, uma relíquia para vender). O jogador fica com uma.
+ * As 3 opções de saque de um personagem (ele fica com uma), cada uma com a raridade sorteada pelo nível:
+ *   1. um consumível: poção de cura, bolsa de ouro ou, para conjuradores, tônico de mana;
+ *   2. uma arma (quase sempre uma que a classe usa);
+ *   3. uma peça de equipamento (quase sempre uma que a classe veste).
+ * A arma e a peça aparecem com nome e bônus antes da escolha.
  */
 function gerarSaque(ficha, rng = Math.random) {
   const nivel = ficha?.nivel || 1;
   const r1 = sortearRaridade(nivel, rng), r2 = sortearRaridade(nivel, rng), r3 = sortearRaridade(nivel, rng);
-  const terceira = R.ehConjurador(ficha?.classe)
-    ? { tipo: "item", raridade: r3, item: itemDe(TONICOS[r3], r3) }
-    : { tipo: "item", raridade: r3, item: itemDe({ ...RELIQUIAS[r3], descricao: `${RELIQUIAS[r3].descricao} Vale ${RELIQUIAS[r3].valor} de ouro na loja.` }, r3) };
-  const opcoes = [
-    { tipo: "item", raridade: r1, item: itemDe(POCOES[r1], r1) },
-    { tipo: "ouro", raridade: r2, ouro: OURO_DA_BOLSA[r2] },
-    terceira,
+  const tipos = R.ehConjurador(ficha?.classe) ? ["pocao", "tonico", "ouro"] : ["pocao", "ouro"];
+  const qual = tipos[Math.min(tipos.length - 1, Math.floor(rng() * tipos.length))];
+  const consumivel = qual === "ouro" ? { tipo: "ouro", raridade: r1, ouro: OURO_DA_BOLSA[r1] }
+    : { tipo: "item", raridade: r1, item: itemDe((qual === "tonico" ? TONICOS : POCOES)[r1], r1) };
+  return [
+    consumivel,
+    { tipo: "item", raridade: r2, item: gerarArma(ficha, r2, rng) },
+    { tipo: "item", raridade: r3, item: EQ.gerarPeca(ficha, r3, rng) },
   ];
-  // às vezes, uma arma: a raridade segue a mesma tabela (as lendárias só aparecem em níveis altos)
-  if (rng() < CHANCE_ARMA) {
-    const r4 = sortearRaridade(nivel, rng);
-    opcoes.push({ tipo: "item", raridade: r4, item: gerarArma(ficha, r4, rng) });
-  }
-  return opcoes;
 }
 
 /** Ouro que cada personagem de pé ganha numa vitória. */
@@ -130,6 +135,32 @@ const LOJA = [
   { id: "tonico", preco: 45, item: itemDe(TONICOS.incomum, "incomum") },
   { id: "essencia", preco: 110, item: itemDe(TONICOS.raro, "raro") },
 ];
+/** Armas que a loja vende para cada classe, sempre na versão incomum (+1): a comum o personagem já tem. */
+const ARMAS_DA_LOJA = {
+  Guerreiro: ["Espada longa", "Machado de batalha", "Espada grande", "Lança", "Arco longo", "Besta pesada"],
+  Ladino: ["Adaga", "Espada curta", "Rapieira", "Arco curto", "Besta de mão"],
+  Mago: ["Adaga", "Bordão", "Besta leve"],
+  Clérigo: ["Maça", "Martelo leve", "Lança", "Besta leve"],
+};
+/** Preço na loja das armas e peças incomuns (a loja não vende do raro para cima: essas só no saque). */
+const PRECO_ARMA_LOJA = 130;
+const PRECO_PECA_LOJA = 120;
+/** Raridade do que a loja vende de armas e equipamentos. */
+const RARIDADE_DA_LOJA = "incomum";
+
+/**
+ * Tudo o que a loja vende para essa ficha: os consumíveis de sempre e, para a classe dela, armas e peças incomuns.
+ * Ids: "pocao", "arma:Espada longa", "peca:Botas de couro".
+ */
+function lojaDaFicha(f) {
+  const classe = f?.classe;
+  const armas = (ARMAS_DA_LOJA[classe] || []).map((n) => C.armaDoCatalogo(n)).filter(Boolean)
+    .map((a) => ({ id: `arma:${a.nome}`, preco: PRECO_ARMA_LOJA, item: itemDaArma(f, a, RARIDADE_DA_LOJA) }));
+  const pecas = EQ.PECAS.filter((p) => EQ.veste(classe, p))
+    .map((p) => ({ id: `peca:${p.base}`, preco: PRECO_PECA_LOJA, item: EQ.itemDaPeca(p, RARIDADE_DA_LOJA, classe) }));
+  return [...LOJA, ...(classe ? [...armas, ...pecas] : [])];
+}
+
 /** Serviço: uma noite na estalagem recupera toda a vida e a mana de quem paga. */
 const precoDaEstalagem = (ficha) => 15 + 5 * (ficha?.nivel || 1);
 const NOMES_EN = {
@@ -147,6 +178,7 @@ const PRECO_TONICO = { comum: 15, incomum: 45, raro: 110, epico: 240, lendario: 
 /** Quanto a loja paga por um item da ficha: relíquias pelo valor cheio, poções e tônicos por 40% do preço. 0 = não compra. */
 function valorDeVenda(item) {
   if (item?.arma) return VALOR_DA_ARMA[item.raridade] || VALOR_DA_ARMA.comum;     // arma do saque
+  if (item?.peca) return EQ.VALOR_DA_PECA[item.raridade] || EQ.VALOR_DA_PECA.comum; // peça de equipamento
   const k = R.chave(item?.nome || "");
   const igual = (b) => R.chave(b.nome) === k;
   const rel = Object.values(RELIQUIAS).find(igual);
@@ -378,7 +410,10 @@ function instalar(d) {
     res.json({
       ouro: f?.ouro || 0,
       aberta: !!f && ctx.mesa.fase === "jogo" && !ctx.mesa.combate,
-      itens: LOJA.map((l) => ({ id: l.id, preco: l.preco, nome: nomeNoIdioma(l.item.nome, idioma), tipo: l.item.tipo, efeito: l.item.efeito, raridade: l.item.raridade })),
+      // armas e peças vêm depois dos consumíveis (o app antigo mostra todas na mesma lista)
+      itens: lojaDaFicha(f).map((l) => ({ id: l.id, preco: l.preco, nome: nomeNoIdioma(l.item.nome, idioma), tipo: l.item.tipo, efeito: l.item.efeito,
+        raridade: l.item.raridade, ...(l.item.arma ? { categoria: "arma", descricao: l.item.descricao } : {}),
+        ...(l.item.peca ? { categoria: "peca", espaco: l.item.peca.espaco, descricao: l.item.descricao, texto: EQ.textoDaPeca(l.item.peca, idioma) } : {}) })),
       estalagem: { preco: precoDaEstalagem(f) },
       vender: (f?.inventario || []).map((it) => ({ item: it.nome, nome: nomeNoIdioma(it.nome, idioma), qtd: it.qtd, valor: valorDeVenda(it), raridade: it.raridade || "comum" })).filter((v) => v.valor > 0),
     });
@@ -395,7 +430,7 @@ function instalar(d) {
       salvarFicha(codigo, f);
       registrar(codigo, { tipo: "sys", texto: `${f.nome} passa a noite na estalagem e acorda inteiro (−${preco} de ouro).`, ok: true });
     } else {
-      const l = LOJA.find((x) => x.id === id);
+      const l = lojaDaFicha(f).find((x) => x.id === id);
       if (!l) return erro(res, 400, "A loja não tem isso.");
       if ((f.ouro || 0) < l.preco) return erro(res, 409, `Falta ouro: ${l.item.nome} custa ${l.preco}.`);
       if (!guardarItem(f, l.item, 1)) return erro(res, 409, "Seu inventário está cheio.");
@@ -414,6 +449,7 @@ function instalar(d) {
     const valor = valorDeVenda(it);
     if (!valor) return erro(res, 409, `A loja não compra ${it.nome}.`);
     if (it.qtd <= 1 && R.armasEquipadas(f).some((e) => R.chave(e.ataque.nome) === R.chave(it.nome))) return erro(res, 409, `${it.nome} está em suas mãos: troque de arma antes de vender.`);
+    if (it.qtd <= 1 && Object.values(f.equipados || {}).some((n) => R.chave(n) === R.chave(it.nome))) return erro(res, 409, `Você está vestindo ${it.nome}: tire antes de vender.`);
     const nome = it.nome;
     it.qtd -= 1;
     if (it.qtd <= 0) f.inventario = f.inventario.filter((x) => x !== it);
@@ -520,7 +556,7 @@ function instalar(d) {
 
 module.exports = {
   RARIDADES, NOME_RARIDADE, POCOES, TONICOS, RELIQUIAS, LOJA, chancesDeRaridade, sortearRaridade, gerarSaque, ouroDaVitoria,
-  CHANCE_ARMA, BONUS_DA_RARIDADE, VALOR_DA_ARMA, gerarArma,
+  CHANCE_ARMA, BONUS_DA_RARIDADE, VALOR_DA_ARMA, gerarArma, itemDaArma, ARMAS_DA_LOJA, PRECO_ARMA_LOJA, PRECO_PECA_LOJA, lojaDaFicha,
   precoDaEstalagem, valorDeVenda, guardarItem, descansoCurto, especie, anotarEncontro, anotarDerrotas, bestiarioPublico,
   ehMarco, tipoDoMarco, promptEpilogo, normalizarEpilogo, nomeNoIdioma, instalar,
 };

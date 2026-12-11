@@ -132,13 +132,17 @@ test("saque: armas por raridade, nome com o bônus, e a lendária só em nível 
   assert.match(mago.descricao, /Sua classe não usa/);
   // nomes cabem no ataque da ficha (40), mesmo os maiores
   for (const a of require("../catalogo").ARMAS) assert.ok(`${a.nome} de sombra +3`.length <= 40, a.nome);
-  // nível 1 nunca tira lendária; a chance de arma fica perto de 35%
-  let armas = 0;
+  // desde a 0.2.9 toda vitória traz uma arma (a 2ª opção); nível 1 nunca tira lendária; ~90% são da classe
+  let daClasse = 0;
   for (let i = 0; i < 3000; i++) {
     const s = NV.gerarSaque({ nivel: 1, classe: "Ladino" });
-    if (s[3]) { armas++; assert.notEqual(s[3].raridade, "lendario"); assert.ok(R.armaDoItem(R.normalizarItem(s[3].item))); }
+    assert.equal(s.length, 3);
+    assert.notEqual(s[1].raridade, "lendario");
+    const a = R.armaDoItem(R.normalizarItem(s[1].item));
+    assert.ok(a);
+    if (require("../catalogo").proficienteEmArma("Ladino", a.arma)) daClasse++;
   }
-  assert.ok(armas > 3000 * 0.28 && armas < 3000 * 0.42, `armas: ${armas}`);
+  assert.ok(daClasse > 3000 * 0.88, `da classe: ${daClasse}`);
   assert.equal(NV.valorDeVenda(R.normalizarItem(FLAMEJANTE)), 180);
   assert.equal(NV.valorDeVenda({ nome: "Espada longa", qtd: 1, tipo: "equipamento" }), 0, "a arma comum da criação a loja não compra");
 });

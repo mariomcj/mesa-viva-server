@@ -789,7 +789,7 @@ app.post("/api/salvar-ficha", authMw, (req, res) => {
     const criacao = ultimaCriacao(req.uid);
     nova = R.normalizarFicha({ ...recebida, xp: antiga?.xp ?? 0, nivel: antiga?.nivel ?? 1, pendencias: antiga?.pendencias ?? null,
       ouro: antiga?.ouro, descanso: antiga?.descanso ?? 0, status: undefined,
-      talentos: antiga?.talentos, subclasse: antiga?.subclasse, redistribuicoes: antiga?.redistribuicoes,
+      talentos: antiga?.talentos, subclasse: antiga?.subclasse, redistribuicoes: antiga?.redistribuicoes, equipados: antiga?.equipados,
       pv: undefined, mana: undefined, anotacoes: anotacoesRecebidas(recebida, antiga),
       magias: magiasPermitidas(recebida, antiga, criacao), inventario: inventarioPermitido(recebida, antiga, criacao) }, req.uid);
   }
@@ -1249,6 +1249,70 @@ app.post("/api/enviar-arma", authMw, (req, res) => {
   broadcast(codigo, "ficha", { uid: outro.uid });
   broadcast(codigo, "atualizar", {});
   res.json({ ok: true, item: r.item, desarmou: r.desarmou });
+});
+
+// ── Peças de equipamento (capacete, botas, companheiro...): vestir e tirar fora de combate; dar a alguém do grupo ──
+const EQ = require("./equipamentos");
+
+/** Ficha pronta para trocar de roupa: fora de combate, sem rolagem e sem o Mestre narrando. */
+function prepararVestir(req, res) {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return null;
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx?.fichas[req.uid];
+  if (!f) { erro(res, 400, "Crie seu personagem."); return null; }
+  if (ctx.mesa.combate) { erro(res, 409, "Troque de equipamento fora do combate."); return null; }
+  if (ctx.mesa.rolagem) { erro(res, 409, "Há uma rolagem pendente."); return null; }
+  const p = ctx.mesa.processando;
+  if (p && agora() - p.desde < TRAVA_MS) { erro(res, 409, "O Mestre está narrando. Espere um pouco."); return null; }
+  return { codigo, ctx, f };
+}
+
+/** Veste uma peça do inventário ({ item }); a que estava no mesmo espaço volta para o inventário. */
+app.post("/api/equipar", authMw, (req, res) => {
+  const p = prepararVestir(req, res); if (!p) return;
+  const { codigo, f } = p;
+  const r = EQ.equipar(f, texto(req.body?.item, 40));
+  if (r.erro) return erro(res, 409, r.erro);
+  const nova = R.normalizarFicha(f, f.uid);
+  salvarFicha(codigo, nova);
+  registrar(codigo, { tipo: "sys", texto: r.antes ? `${f.nome} troca ${r.antes} por ${r.depois}.` : `${f.nome} veste ${r.depois}.` });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  res.json({ ok: true, antes: r.antes, depois: r.depois, equipados: nova.equipados || {}, bonusEquipamento: nova.bonusEquipamento || null });
+});
+
+/** Tira a peça de um espaço ({ espaco }); ela fica no inventário. */
+app.post("/api/desequipar", authMw, (req, res) => {
+  const p = prepararVestir(req, res); if (!p) return;
+  const { codigo, f } = p;
+  const r = EQ.desequipar(f, texto(req.body?.espaco, 20));
+  if (r.erro) return erro(res, 409, r.erro);
+  const nova = R.normalizarFicha(f, f.uid);
+  salvarFicha(codigo, nova);
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} tira ${r.antes}.` });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  res.json({ ok: true, antes: r.antes, equipados: nova.equipados || {}, bonusEquipamento: nova.bonusEquipamento || null });
+});
+
+/** Envia uma peça do inventário para outro personagem ({ para: uid, item }); se era a única vestida, sai do corpo. */
+app.post("/api/enviar-peca", authMw, (req, res) => {
+  const p = prepararEntrega(req, res, req.body?.para); if (!p) return;
+  const { codigo, f, outro } = p;
+  const item = R.itemDaFicha(f, texto(req.body?.item, 40));
+  if (!item || !EQ.pecaDoItem(item)) return erro(res, 409, "Você não tem essa peça no inventário.");
+  outro.inventario = Array.isArray(outro.inventario) ? outro.inventario : [];
+  const igual = R.itemDaFicha(outro, item.nome);
+  if (igual ? igual.qtd >= R.MAX_QTD : outro.inventario.length >= R.MAX_ITENS) return erro(res, 409, `O inventário de ${outro.nome} está cheio.`);
+  const copia = { ...item, qtd: 1, peca: { ...item.peca } };
+  item.qtd -= 1;
+  if (item.qtd <= 0) f.inventario = f.inventario.filter((x) => x !== item);     // a peça vestida sai junto (normalizar limpa)
+  if (igual) igual.qtd += 1;
+  else outro.inventario.push(copia);
+  salvarFicha(codigo, R.normalizarFicha(f, f.uid));
+  salvarFicha(codigo, R.normalizarFicha(outro, outro.uid));
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} entrega ${copia.nome} a ${outro.nome}.`, ok: true });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  broadcast(codigo, "ficha", { uid: outro.uid });
+  res.json({ ok: true, item: copia.nome });
 });
 
 /** Propõe trocar uma arma sua por uma do outro ({ para: uid, oferece, pede }); o outro aceita ou recusa. */

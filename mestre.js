@@ -6,6 +6,7 @@
 const T = require("./temas");
 const MP = require("./mapa");
 const C = require("./catalogo");
+const EQ = require("./equipamentos");
 
 const REGRAS = `Você é o Mestre — narrador, juiz das regras e voz de todo o mundo de uma aventura de RPG de mesa com regras d20 simplificadas (no estilo Dungeons & Dragons / Pathfinder), ambientada no TEMA descrito no contexto da sessão. Você conduz uma partida para um grupo de amigos que jogam pelo celular. Sua narração vira voz (uma voz masculina, natural e calorosa): escreva para ser OUVIDO.
 
@@ -293,7 +294,10 @@ function resumoFicha(f, tema) {
   const mana = f.manaMax ? ` ${rotuloMana === "Mana" ? "Mana" : `Mana (no tema: ${rotuloMana})`} ${f.mana}/${f.manaMax}.` : "";
   const rc = tema ? `${T.nomeNoTema(tema, f.raca)} ${T.nomeNoTema(tema, f.classe)}` : "";
   const origem = rc && rc !== `${f.raca} ${f.classe}` ? ` (no tema: ${T.nomeNoTema(tema, f.raca)}, ${T.nomeNoTema(tema, f.classe)})` : "";
-  return `- ${f.nome} [id ${f.uid}]: ${f.raca} ${f.classe}${origem} nível ${f.nivel || 1}, PV ${f.pv}/${f.pvMax}${f.pv <= 0 ? " (CAÍDO)" : ""}, CA ${f.ca}, ${at}. Perícias treinadas: ${(f.pericias || []).join(", ") || "nenhuma"}. Ataques: ${atq}.${mag ? " Magias: " + mag + "." : ""}${mana} Inventário: ${inv}.`;
+  // peças vestidas: o bônus já entra sozinho nas rolagens e na CA contra os inimigos; o Mestre só narra
+  const vestido = EQ.resumoParaMestre(f);
+  const eq = vestido ? ` Vestindo: ${vestido} (o servidor já soma esses bônus nas rolagens).` : "";
+  return `- ${f.nome} [id ${f.uid}]: ${f.raca} ${f.classe}${origem} nível ${f.nivel || 1}, PV ${f.pv}/${f.pvMax}${f.pv <= 0 ? " (CAÍDO)" : ""}, CA ${f.ca}, ${at}. Perícias treinadas: ${(f.pericias || []).join(", ") || "nenhuma"}. Ataques: ${atq}.${mag ? " Magias: " + mag + "." : ""}${mana} Inventário: ${inv}.${eq}`;
 }
 
 /**

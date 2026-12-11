@@ -7,6 +7,7 @@
 const C = require("./catalogo");
 const MP = require("./mapa");
 const PG = require("./progressao");
+const EQ = require("./equipamentos");
 
 const ATRIBUTOS = ["for", "des", "con", "int", "sab", "car"];
 const NOME_ATRIBUTO = { for: "Força", des: "Destreza", con: "Constituição", int: "Inteligência", sab: "Sabedoria", car: "Carisma" };
@@ -381,7 +382,9 @@ function normalizarItem(it) {
   const raridade = RARIDADES_ITEM.includes(it.raridade) ? it.raridade : null;
   // arma especial (só o servidor cria, no saque): a arma do catálogo e os bônus dela
   const arma = tipo === "equipamento" ? armaEspecialValida(it.arma) : null;
-  return { nome, qtd, tipo, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}) };
+  // peça de equipamento (capacete, botas, companheiro...): também só o servidor cria
+  const peca = tipo === "equipamento" && !arma ? EQ.pecaValida(it.peca) : null;
+  return { nome, qtd, tipo, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}) };
 }
 
 /** Dados extras de dano que uma arma especial pode ter. */
@@ -590,6 +593,16 @@ function normalizarFicha(dados, uid, conceito) {
   if (prog.redistribuicoes) f.redistribuicoes = prog.redistribuicoes;
   if (prog.escolhas) f.escolhas = prog.escolhas;
   if (prog.bonus) f.bonus = prog.bonus;
+  // Peças vestidas (capacete, botas...): só entram quando há alguma
+  const equipados = EQ.equipadosValidos(v.equipados, inventario);
+  if (equipados) {
+    f.equipados = equipados;
+    // bônus somado (com teto) para o app mostrar; as rolagens recalculam pelo progressao.efeitos
+    const b = EQ.bonusDoEquipamento(f);
+    const soma = {};
+    for (const k of EQ.CATEGORIAS) if (b[k]) soma[k] = b[k];
+    if (Object.keys(soma).length) f.bonusEquipamento = { ...soma, fontes: b.fontes };
+  }
   f.pendencias = pendenciasDe(v.pendencias, f);
   return f;
 }
@@ -619,7 +632,7 @@ const temItemRapido = (ficha) => (ficha.inventario || []).some((i) => TIPOS_RAPI
  * Rolagem de iniciativa (d20 + DES).
  */
 function iniciativa(ficha) {
-  return d(20) + mod(ficha.atributos.des);
+  return d(20) + mod(ficha.atributos.des) + PG.efeitos(ficha).iniciativa;
 }
 
 // ── Elementos e condições (as regras ficam em melhorias.js; aqui só o que a ficha e o inimigo guardam) ──
@@ -780,6 +793,9 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   const total = natural + (rol.bonus || 0);
   const sucesso = natural === 20 || (natural !== 1 && total >= (rol.cd || 13));
   let dano, descricao, ajuste = null, rolado = null;
+  // bônus de equipamento já está em rol.bonus; aqui só explica a conta
+  const fontes = Array.isArray(rol.fontes) ? rol.fontes.filter((x) => x && x.nome && Number(x.valor)) : [];
+  const conta = `${natural}${sinal(rol.bonus)}${fontes.length ? ` (${fontes.map((x) => `${sinal(x.valor)} de ${x.nome}`).join(", ")})` : ""}`;
   if (rol.tipo === "ataque") {
     if (sucesso) {
       // crítico no 20; talentos e subclasse podem baixar para 19 (rol.critMin), desde que o golpe acerte
@@ -794,16 +810,17 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
       }
       if (alvo) alvo.pv = Math.max(0, alvo.pv - dano);
       if (ajuste?.depois) ajuste.depois();
-      descricao = `${rol.rotulo}: ${natural}${sinal(rol.bonus)} = ${total} vs CA ${rol.cd} — ${critico ? "CRÍTICO! " : ""}${dano} de dano.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
+      descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — ${critico ? "CRÍTICO! " : ""}${dano} de dano.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
     } else {
-      descricao = `${rol.rotulo}: ${natural}${sinal(rol.bonus)} = ${total} vs CA ${rol.cd} — errou.`;
+      descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — errou.`;
     }
   } else {
-    descricao = `${rol.rotulo}: ${natural}${sinal(rol.bonus)} = ${total} vs CD ${rol.cd} — ${sucesso ? "sucesso" : "falha"}.`;
+    descricao = `${rol.rotulo}: ${conta} = ${total} vs CD ${rol.cd} — ${sucesso ? "sucesso" : "falha"}.`;
   }
   const resultado = { natural, total, sucesso, dano, descricao };
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
+    ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
     ...(rolado && dano !== undefined ? { dano: resumoDano(rolado.r, dano, rolado.critico) } : {}) };
   if (opcoes.selo) { const selo = opcoes.selo(rol, resultado, ajuste?.selo || ""); if (selo) resultado.selo = selo; }
   if (ajuste?.avisos?.length) resultado.avisos = ajuste.avisos;
@@ -890,7 +907,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     }
     const dados = { d20: nat, bonus: inimigo.ataque || 0, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}) };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
-    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque)} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (protegido +${protecao})` : ""}${fixo ? ` (talentos +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
+    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque)} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (protegido +${protecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
     anotar(extras);
     avancar();

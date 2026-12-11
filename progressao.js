@@ -11,6 +11,7 @@
  * Este arquivo não depende de regras.js (é regras.js que usa as contas daqui).
  */
 "use strict";
+const EQ = require("./equipamentos");
 
 const NIVEL_DA_SUBCLASSE = 3;
 const NIVEL_DE_CHEFE_PV = 40;                // inimigo com 40 PV ou mais conta como chefe
@@ -106,6 +107,13 @@ function efeitos(f) {
   if (e.talentos.has("pes_ligeiros")) e.iniciativa += 2;
   if (e.talentos.has("negociador")) e.ouroMult = 1.2;
   if (e.talentos.has("cacador_de_gigantes")) e.danoChefe = 2;
+  // Peças vestidas: CA e iniciativa somam aqui; acerto, magia, salvaguardas e perícias, em aoMontarRolagem
+  if (f.equipados) {
+    const eq = EQ.bonusDoEquipamento(f);
+    e.ca += eq.ca;
+    e.iniciativa += eq.iniciativa;
+    e.equipamento = eq;
+  }
   return e;
 }
 const temTalento = (f, id) => (Array.isArray(f?.talentos) ? f.talentos : []).some((x) => idDe(x) === id);
@@ -135,7 +143,22 @@ function aoMontarRolagem(f, rol, { magia = false } = {}) {
     const b = bonusDePericia(f, String(rol.rotulo || ""));
     if (b) rol.bonus = (rol.bonus || 0) + b;
   }
+  if (e.equipamento) somarEquipamento(rol, e.equipamento, magia);
   return rol;
+}
+
+/**
+ * Bônus das peças vestidas na rolagem: acerto (armas), magia (ataques de magia), salvaguardas e perícias.
+ * Guarda em `rol.fontes` de onde veio cada ponto, para o resultado explicar a conta ("+1 Luvas de couro +1").
+ */
+function somarEquipamento(rol, eq, magia) {
+  const salvaguarda = /^salvaguarda/i.test(String(rol.rotulo || ""));
+  const categoria = rol.tipo === "ataque" ? (magia ? "magia" : "ataque") : salvaguarda ? "resistencia" : "pericia";
+  const fontes = (eq.fontes || []).filter((x) => x.categoria === categoria && x.valor > 0);
+  if (!fontes.length) return;
+  const soma = fontes.reduce((s, x) => s + x.valor, 0);
+  rol.bonus = (rol.bonus || 0) + soma;
+  rol.fontes = fontes.map((x) => ({ nome: x.nome, valor: x.valor }));
 }
 
 /**
