@@ -156,7 +156,7 @@ function lojaDaFicha(f) {
   const classe = f?.classe;
   const armas = (ARMAS_DA_LOJA[classe] || []).map((n) => C.armaDoCatalogo(n)).filter(Boolean)
     .map((a) => ({ id: `arma:${a.nome}`, preco: PRECO_ARMA_LOJA, item: itemDaArma(f, a, RARIDADE_DA_LOJA) }));
-  const pecas = EQ.PECAS.filter((p) => EQ.veste(classe, p))
+  const pecas = EQ.PECAS_NOVAS.filter((p) => EQ.veste(classe, p))
     .map((p) => ({ id: `peca:${p.base}`, preco: PRECO_PECA_LOJA, item: EQ.itemDaPeca(p, RARIDADE_DA_LOJA, classe) }));
   return [...LOJA, ...(classe ? [...armas, ...pecas] : [])];
 }
@@ -178,6 +178,7 @@ const PRECO_TONICO = { comum: 15, incomum: 45, raro: 110, epico: 240, lendario: 
 /** Quanto a loja paga por um item da ficha: relíquias pelo valor cheio, poções e tônicos por 40% do preço. 0 = não compra. */
 function valorDeVenda(item) {
   if (item?.arma) return VALOR_DA_ARMA[item.raridade] || VALOR_DA_ARMA.comum;     // arma do saque
+  if (item?.peca?.legado) return 0;                                                    // peça antiga, como a arma da criação
   if (item?.peca) return EQ.VALOR_DA_PECA[item.raridade] || EQ.VALOR_DA_PECA.comum; // peça de equipamento
   const k = R.chave(item?.nome || "");
   const igual = (b) => R.chave(b.nome) === k;

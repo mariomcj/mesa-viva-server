@@ -6,6 +6,10 @@
  * O bônus entra pelas mesmas portas dos talentos (progressao.efeitos): CA contra os inimigos, acerto, magia,
  * salvaguardas, iniciativa e perícias. Cada tipo de bônus tem teto, para o combate não desequilibrar.
  *
+ * Peças antigas: armaduras, elmos, botas, escudos, colares e bichos que o Mestre pôs no inventário antes dos espaços
+ * existirem (e os que ainda põe na criação) viram peças "legado" pelo nome (pecaLegada): +1 no bônus principal, sem
+ * raridade, servem a qualquer classe e a loja não compra (como as armas da criação).
+ *
  * Este módulo não depende de nenhum outro (regras e progressao é que o usam).
  */
 "use strict";
@@ -61,15 +65,38 @@ const PECAS = [
   { base: "Cão de caça", en: "Hunting hound", espaco: "companheiro", principal: "pericia", secundario: "ca", classes: TODOS },
   { base: "Gato preto", en: "Black cat", espaco: "companheiro", principal: "pericia", secundario: "resistencia", classes: TODOS },
   { base: "Fogo-fátuo", en: "Will-o'-wisp", espaco: "companheiro", principal: "pericia", secundario: "magia", classes: ARCANA },
+  // só para as peças antigas (não saem no saque nem na loja): o ícone delas também é feito pela IA
+  { base: "Chapéu de aventureiro", en: "Adventurer's hat", desenho: "chapéu de couro de abas largas, gasto pela estrada", espaco: "cabeca", principal: "resistencia", secundario: "iniciativa", classes: TODOS, soLegado: true },
+  { base: "Óculos de proteção", en: "Goggles", desenho: "óculos de proteção de couro e latão com lentes redondas", espaco: "cabeca", principal: "pericia", secundario: "iniciativa", classes: TODOS, soLegado: true },
+  { base: "Máscara", en: "Mask", desenho: "máscara de couro que cobre o rosto", espaco: "cabeca", principal: "resistencia", secundario: "pericia", classes: TODOS, soLegado: true },
+  { base: "Jaqueta reforçada", en: "Reinforced jacket", desenho: "jaqueta de couro grosso com placas costuradas", espaco: "peito", principal: "ca", secundario: "iniciativa", classes: TODOS, soLegado: true },
+  { base: "Capa de viagem", en: "Travel cloak", desenho: "capa de viagem de lã com capuz e broche", espaco: "peito", principal: "resistencia", secundario: "pericia", classes: TODOS, soLegado: true },
+  { base: "Escudo", en: "Shield", desenho: "escudo redondo de madeira com borda e umbo de ferro", espaco: "maos", principal: "ca", secundario: "resistencia", classes: TODOS, soLegado: true },
+  { base: "Anel", en: "Ring", desenho: "anel de prata com uma pedra pequena", espaco: "amuleto", principal: "resistencia", secundario: "magia", classes: TODOS, soLegado: true },
+  { base: "Coruja", en: "Owl", desenho: "coruja de estimação pousada, olhos atentos", espaco: "companheiro", principal: "pericia", secundario: "iniciativa", classes: TODOS, soLegado: true },
+  { base: "Falcão", en: "Falcon", desenho: "falcão de caça com capuz de couro, pousado", espaco: "companheiro", principal: "pericia", secundario: "ataque", classes: TODOS, soLegado: true },
+  { base: "Robô ajudante", en: "Helper robot", desenho: "pequeno robô ajudante redondo, amigável, de metal", espaco: "companheiro", principal: "pericia", secundario: "resistencia", classes: TODOS, soLegado: true },
+  { base: "Bicho de estimação", en: "Pet", desenho: "furão de estimação com uma coleira de couro", espaco: "companheiro", principal: "pericia", secundario: "iniciativa", classes: TODOS, soLegado: true },
 ];
+/** As peças que o saque e a loja podem dar (as "soLegado" existem só para os itens antigos). */
+const PECAS_NOVAS = PECAS.filter((p) => !p.soLegado);
 const pecaBase = (nome) => PECAS.find((p) => chave(p.base) === chave(nome)) || null;
 const veste = (classe, base) => !base?.classes || base.classes.includes(classe);
+/** A peça (campo `peca`) serve para a classe? As peças antigas servem para todas. */
+const servePara = (classe, p) => !!p && (p.legado === true || veste(classe, pecaBase(p.base)));
 
-/** Campo `peca` de um item: { base, espaco, principal, bonus 0–3, secundario?, bonus2 1–2 }. null se não vale. */
+/** Bônus de uma peça antiga: +1 no principal e nada no secundário. */
+const BONUS_LEGADO = 1;
+
+/**
+ * Campo `peca` de um item: { base, espaco, principal, bonus 0–3, secundario?, bonus2 1–2 } ou, numa peça antiga,
+ * { base, espaco, principal, bonus: 1, legado: true }. null se não vale.
+ */
 function pecaValida(p) {
   if (!p || typeof p !== "object") return null;
   const base = pecaBase(p.base);
   if (!base) return null;
+  if (p.legado === true || base.soLegado) return { base: base.base, espaco: base.espaco, principal: base.principal, bonus: BONUS_LEGADO, legado: true };
   const bonus = Math.max(0, Math.min(3, Math.floor(Number(p.bonus)) || 0));
   const bonus2 = Math.max(0, Math.min(2, Math.floor(Number(p.bonus2)) || 0));
   return { base: base.base, espaco: base.espaco, principal: base.principal, bonus, ...(bonus2 ? { secundario: base.secundario, bonus2 } : {}) };
@@ -79,6 +106,59 @@ function pecaValida(p) {
 function pecaDoItem(it) {
   if (!it || typeof it !== "object" || !(Number(it.qtd) > 0) || it.tipo !== "equipamento") return null;
   return pecaValida(it.peca);
+}
+
+/**
+ * Reconhece pela primeira palavra do nome (depois de "um", "par de"...) as peças antigas: [regra, base].
+ * A ordem importa: a roupa vem antes dos bichos ("Manto de pele de lobo" é capa, não cão).
+ */
+const REGRAS_LEGADO = [
+  [/^(elmo|elmos|capacete|capacetes|morriao|bacinete)$/, "Elmo de ferro"],
+  [/^(capuz|capuzes|capucho)$/, "Capuz de couro"],
+  [/^(chapeu|chapeus|cartola|boina|gorro|tricornio|turbante|bandana|tiara|diadema|bone)$/, "Chapéu de aventureiro"],
+  [/^(oculos|lentes|visor|monoculo|luneta)$/, "Óculos de proteção"],
+  [/^(mascara|mascaras|elmo-mascara)$/, "Máscara"],
+  [/^(armadura|armaduras|cota|couraca|peitoral|brigantina|loriga|cotas)$/, (n) => (/ couro\b/.test(n) ? "Gibão de couro" : "Cota de malha")],
+  [/^(gibao|gibaos|corpete|corselete)$/, "Gibão de couro"],
+  [/^(jaqueta|colete|casaco|sobretudo|gabardine|gabardina|blusao|jaleco|farda|macacao|sobrecasaca)$/, "Jaqueta reforçada"],
+  [/^(tunica|tunicas|robe|batina|habito|uniforme|vestes|veste|traje|toga|vestido|quimono|kimono)$/, "Túnica encantada"],
+  [/^(capa|manto|capote|poncho|pelerine|mantelete|xale)$/, "Capa de viagem"],
+  [/^(escudo|escudos|broquel|rodela|pavese)$/, "Escudo"],
+  [/^(manopla|manoplas)$/, "Manoplas de aço"],
+  [/^(luva|luvas|bracadeira|bracadeiras|bracelete|braceletes|munhequeira|munhequeiras|bracal|bracais)$/, "Luvas de couro"],
+  [/^(grevas|greva|perneira|perneiras|caneleira|caneleiras|coxote|coxotes)$/, "Grevas de aço"],
+  [/^(calca|calcas|bermuda|culote|culotes|saiote)$/, "Calças de couro"],
+  [/^(sandalia|sandalias|alpargata|alpargatas|tamanco|tamancos)$/, "Sandálias do peregrino"],
+  [/^(bota|botas|botina|botinas|coturno|coturnos|sapato|sapatos|tenis|chinelo|chinelos|galocha|galochas)$/, "Botas de couro"],
+  [/^(amuleto|amuletos|talisma|patua|colar|medalhao|medalha|pingente|crucifixo|terco|rosario|relicario|escapulario|simbolo|camafeu|broche)$/, "Medalhão do guardião"],
+  [/^(anel|aneis|sinete)$/, "Anel"],
+  [/^(corvo|gralha)$/, "Corvo treinado"],
+  [/^(cao|cachorro|cadela|cachorrinho|lobo|loba|mastim|vira-lata)$/, "Cão de caça"],
+  [/^(gato|gata|gatinho|felino)$/, "Gato preto"],
+  [/^(coruja|mocho|corujinha)$/, "Coruja"],
+  [/^(falcao|gaviao|aguia|carcara)$/, "Falcão"],
+  [/^(robo|robozinho|droide|androide|drone|automato)$/, "Robô ajudante"],
+  [/^(fogo-fatuo|fada|fadinha)$/, "Fogo-fátuo"],
+  [/^(bicho|mascote|familiar|furao|rato|ratinho|papagaio|macaco|macaquinho|sapo|lagarto|serpente|cobra|raposa|esquilo|cavalo|egua|mula|burro|ponei|jumento|lagartixa|morcego|pombo|tartaruga|calango|sagui|tatu)$/, "Bicho de estimação"],
+];
+/** Palavras que podem vir antes do que o item é ("Um par de botas", "Seu fiel corvo"). */
+const ANTES = new Set(["um", "uma", "o", "a", "os", "as", "par", "de", "do", "da", "seu", "sua", "meu", "minha", "velho", "velha", "velhas", "velhos", "fiel", "pequeno", "pequena", "grande", "antigo", "antiga", "surrado", "surrada", "surradas", "surrados", "pesado", "pesada", "pesadas", "leve", "leves", "novo", "nova"]);
+
+/**
+ * A peça antiga que o nome de um item representa ("Armadura de couro" → Gibão de couro), ou null.
+ * Só para item sem peça, sem arma e sem raridade (o que o saque e a loja dão já vem com tudo).
+ */
+function pecaLegada(nome) {
+  const n = chave(nome).replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+  const palavras = n.split(" ");
+  let i = 0;
+  while (i < palavras.length - 1 && ANTES.has(palavras[i])) i++;
+  const primeira = palavras[i] || "";
+  for (const [regra, base] of REGRAS_LEGADO) {
+    if (!regra.test(primeira)) continue;
+    return pecaValida({ base: typeof base === "function" ? base(n) : base, legado: true });
+  }
+  return null;
 }
 
 /** "+1 na iniciativa e +1 na defesa (CA)" ("sem bônus" numa peça comum). */
@@ -110,8 +190,8 @@ function itemDaPeca(base, raridade, classe = null) {
 
 /** Uma peça sorteada para o saque: quase sempre uma que a classe veste. */
 function gerarPeca(ficha, raridade, rng = Math.random) {
-  const daClasse = PECAS.filter((p) => veste(ficha?.classe, p));
-  const lista = daClasse.length && rng() < CHANCE_PECA_DA_CLASSE ? daClasse : PECAS;
+  const daClasse = PECAS_NOVAS.filter((p) => veste(ficha?.classe, p));
+  const lista = daClasse.length && rng() < CHANCE_PECA_DA_CLASSE ? daClasse : PECAS_NOVAS;
   const base = lista[Math.min(lista.length - 1, Math.floor(rng() * lista.length))];
   return itemDaPeca(base, raridade, ficha?.classe);
 }
@@ -141,7 +221,7 @@ function vestidas(f) {
     if (!eq[espaco]) continue;
     const item = (f.inventario || []).find((i) => chave(i.nome) === chave(eq[espaco]));
     const peca = pecaDoItem(item);
-    if (peca && peca.espaco === espaco && veste(f.classe, pecaBase(peca.base))) lista.push({ espaco, item, peca });
+    if (peca && peca.espaco === espaco && servePara(f.classe, peca)) lista.push({ espaco, item, peca });
   }
   return lista;
 }
@@ -172,7 +252,7 @@ function equipar(f, nome) {
   const item = (f.inventario || []).find((i) => chave(i.nome) === chave(nome));
   const p = pecaDoItem(item);
   if (!p) return { erro: "Essa peça não está no seu inventário." };
-  if (!veste(f.classe, pecaBase(p.base))) return { erro: `${item.nome} não serve para a sua classe: venda ou dê a alguém do grupo.` };
+  if (!servePara(f.classe, p)) return { erro: `${item.nome} não serve para a sua classe: venda ou dê a alguém do grupo.` };
   const eq = f.equipados && typeof f.equipados === "object" ? { ...f.equipados } : {};
   if (eq[p.espaco] && chave(eq[p.espaco]) === chave(item.nome)) return { erro: `Você já está com ${item.nome}.` };
   const antes = eq[p.espaco] || null;
@@ -202,11 +282,11 @@ function painelDeEquipamento(f, idioma = "pt") {
   for (const item of f.inventario || []) {
     const p = pecaDoItem(item);
     if (!p) continue;
-    const base = pecaBase(p.base);
     pecas.push({
       nome: item.nome, qtd: item.qtd, raridade: item.raridade || "comum", espaco: p.espaco, base: p.base,
       texto: textoDaPeca(p, idioma), principal: p.principal, bonus: p.bonus, ...(p.secundario ? { secundario: p.secundario, bonus2: p.bonus2 } : {}),
-      veste: veste(f.classe, base), vestida: vest.some((v) => v.item === item), valor: VALOR_DA_PECA[item.raridade] || VALOR_DA_PECA.comum,
+      veste: servePara(f.classe, p), vestida: vest.some((v) => v.item === item),
+      valor: p.legado ? 0 : VALOR_DA_PECA[item.raridade] || VALOR_DA_PECA.comum, ...(p.legado ? { legado: true } : {}),
     });
   }
   return {
@@ -227,6 +307,6 @@ function resumoParaMestre(f) {
 
 module.exports = {
   RARIDADES, ESPACOS, NOME_ESPACO, CATEGORIAS, NOME_CATEGORIA, LIMITE_POR_CATEGORIA, BONUS_DA_RARIDADE, EPITETO, VALOR_DA_PECA,
-  CHANCE_PECA_DA_CLASSE, PECAS, pecaBase, veste, pecaValida, pecaDoItem, textoDaPeca, nomeDaPeca, itemDaPeca, gerarPeca,
+  CHANCE_PECA_DA_CLASSE, PECAS, PECAS_NOVAS, BONUS_LEGADO, REGRAS_LEGADO, pecaBase, veste, servePara, pecaValida, pecaLegada, pecaDoItem, textoDaPeca, nomeDaPeca, itemDaPeca, gerarPeca,
   equipadosValidos, vestidas, bonusDoEquipamento, equipar, desequipar, painelDeEquipamento, resumoParaMestre,
 };

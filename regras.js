@@ -383,8 +383,11 @@ function normalizarItem(it) {
   // arma especial (só o servidor cria, no saque): a arma do catálogo e os bônus dela
   const arma = tipo === "equipamento" ? armaEspecialValida(it.arma) : null;
   // peça de equipamento (capacete, botas, companheiro...): também só o servidor cria
-  const peca = tipo === "equipamento" && !arma ? EQ.pecaValida(it.peca) : null;
-  return { nome, qtd, tipo, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}) };
+  // peça antiga (armadura, elmo, botas, escudo, colar, bicho que o Mestre pôs no inventário): reconhecida pelo nome
+  const legada = !arma && !raridade && !it.peca && (tipo === "equipamento" || tipo === "outro") && !C.armaDoAtaque(nome) ? EQ.pecaLegada(nome) : null;
+  const tipoFinal = legada ? "equipamento" : tipo;
+  const peca = tipoFinal === "equipamento" && !arma ? EQ.pecaValida(it.peca) || legada : null;
+  return { nome, qtd, tipo: tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}) };
 }
 
 /** Dados extras de dano que uma arma especial pode ter. */

@@ -9,6 +9,10 @@
  *   node tool/gerar-icones.js --escolher adaga=2,maca=2   copia a versão escolhida de cada item para public/icones/itens/
  *                                                    (o que não for citado fica com a versão 1)
  *   node tool/gerar-icones.js --refazer adaga        gera de novo as 2 versões de um item (ou de vários, separados por vírgula)
+ *   node tool/gerar-icones.js --faltando             só os itens que ainda não têm ícone em public/icones/itens/ (2 versões
+ *                                                    de cada, e a página de comparar só com eles)
+ *
+ * --escolher não troca um ícone que já está em public/icones/itens/, a não ser que o item seja citado.
  *
  * Não refaz o que já existe (pode rodar de novo depois de uma falha). Grava no banco só os ícones de inimigos.
  */
@@ -30,7 +34,7 @@ function listaDeItens() {
   const itens = [];
   const add = (nome, descricao) => { const s = IC.slug(nome); if (s && !itens.some((i) => i.slug === s)) itens.push({ slug: s, nome, descricao }); };
   for (const a of C.ARMAS) add(a.nome, `arma ${a.alcance === "distancia" ? "de longo alcance" : "de combate corpo a corpo"}`);
-  for (const p of EQ.PECAS) add(p.base, `peça de equipamento usada ${{ cabeca: "na cabeça", peito: "no peito", maos: "nas mãos", pernas: "nas pernas", pes: "nos pés", amuleto: "no pescoço", companheiro: "como companheiro do herói" }[p.espaco] || ""}`);
+  for (const p of EQ.PECAS) add(p.base, p.desenho || `peça de equipamento usada ${{ cabeca: "na cabeça", peito: "no peito", maos: "nas mãos", pernas: "nas pernas", pes: "nos pés", amuleto: "no pescoço", companheiro: "como companheiro do herói" }[p.espaco] || ""}`);
   for (const p of Object.values(N.POCOES)) add(p.nome, `${p.descricao} Frasco de poção vermelha`);
   for (const t of Object.values(N.TONICOS)) add(t.nome, `${t.descricao} Bebida que devolve energia mágica, tons azulados`);
   for (const r of Object.values(N.RELIQUIAS)) add(r.nome, r.descricao);
@@ -48,13 +52,19 @@ function listaDeItens() {
   return itens;
 }
 
+const pastaFinal = path.join(raiz, "public", "icones", "itens");
+const temIcone = (slug) => fs.existsSync(path.join(pastaFinal, `${slug}.png`));
+
 function mostrarSimulacao() {
   const itens = listaDeItens();
+  const faltam = itens.filter((i) => !temIcone(i.slug));
   const inimigos = Object.values(INIMIGOS_COMUNS).reduce((s, l) => s + l.length, 0);
   const custo = (n) => `US$ ${(n * PRECO_IMAGEM_USD).toFixed(2)} (+5,5% de taxa do OpenRouter na compra de créditos)`;
   console.log(`Itens: ${itens.length} ícones × 2 versões = ${itens.length * 2} imagens · ${custo(itens.length * 2)}`);
   console.log(`Inimigos (biblioteca): ${inimigos} imagens · ${custo(inimigos)}`);
   console.log(`Total: ${itens.length * 2 + inimigos} imagens · ${custo(itens.length * 2 + inimigos)}`);
+  console.log(`--faltando: ${faltam.length} itens sem ícone × 2 versões = ${faltam.length * 2} imagens · ${custo(faltam.length * 2)}`
+    + (faltam.length ? `\n  ${faltam.map((i) => i.slug).join(", ")}` : ""));
   console.log("Cada imagem pode ser tentada até 3 vezes se a IA falhar; o custo real aparece no painel do OpenRouter.");
 }
 
@@ -94,6 +104,8 @@ async function main() {
     }
   }
   if (args.includes("--itens")) for (const item of itemPorSlug.values()) await versoes(item, false);
+  const faltando = [...itemPorSlug.values()].filter((i) => !temIcone(i.slug));
+  if (args.includes("--faltando")) for (const item of faltando) await versoes(item, false);
   const iRefazer = args.indexOf("--refazer");
   if (iRefazer >= 0) {
     for (const s of String(args[iRefazer + 1] || "").split(",").map((x) => x.trim()).filter(Boolean)) {
@@ -103,13 +115,15 @@ async function main() {
     }
   }
   if (args.includes("--itens") || iRefazer >= 0) escreverPagina([...itemPorSlug.values()]);
+  else if (args.includes("--faltando")) escreverPagina(faltando);
 
   const iEscolher = args.indexOf("--escolher");
   if (iEscolher >= 0) {
     const escolha = Object.fromEntries(String(args[iEscolher + 1] || "").split(",").map((x) => x.trim().split("=")).filter((p) => p.length === 2));
-    const destino = path.join(raiz, "public", "icones", "itens");
+    const destino = pastaFinal;
     fs.mkdirSync(destino, { recursive: true });
     for (const item of itemPorSlug.values()) {
+      if (temIcone(item.slug) && !(item.slug in escolha)) continue;     // o que já foi escolhido fica
       const v = escolha[item.slug] === "2" ? 2 : 1;
       const ext = ["png", "jpg"].find((e) => fs.existsSync(path.join(pastaRascunho, `${item.slug}-${v}.${e}`)));
       if (!ext) { console.log(`sem rascunho: ${item.slug}-${v}`); continue; }
