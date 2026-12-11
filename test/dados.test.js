@@ -31,7 +31,7 @@ test("resolverRolagem: ataque que acerta traz o d20, a CA e os dados de dano; te
   const ataque = { tipo: "ataque", rotulo: "Machado vs g1", bonus: 5, cd: 13, dano: "1d8+3", alvo: "g1" };
   const combate = { inimigos: [{ id: "g1", nome: "g1", pv: 50, pvMax: 50, ca: 13 }] };
   const acerto = R.resolverRolagem(ataque, 15, combate, "a");
-  assert.deepEqual({ ...acerto.dados, dano: undefined }, { d20: 15, bonus: 5, alvo: 13, contra: "CA", total: 20, dano: undefined });
+  assert.deepEqual({ ...acerto.dados, dano: undefined }, { d20: 15, bonus: 5, alvo: 13, contra: "CA", total: 20, dano: undefined, golpe: { tipo: "corpo" } });
   assert.equal(acerto.dados.dano.total, acerto.dano);
   assert.equal(soma(acerto.dados.dano), acerto.dano);
   assert.equal(acerto.dados.dano.pecas[0][0], 8);

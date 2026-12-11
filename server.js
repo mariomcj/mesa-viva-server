@@ -2010,7 +2010,7 @@ async function conferirVez(ctx, uidJogador, res, status = 409) {
 
 /** Magia de dano como arma: bônus = proficiência + mod do atributo da classe; dano = o efeito, sem atributo. */
 function armaDaMagia(f, m) {
-  return { nome: m.nome, bonus: R.bonusMagia(f), dano: m.efeito || "1d4", alcance: m.alcance === "distancia" ? "distancia" : "corpo" };
+  return { nome: m.nome, bonus: R.bonusMagia(f), dano: m.efeito || "1d4", alcance: m.alcance === "distancia" ? "distancia" : "corpo", magia: true };
 }
 
 /**
@@ -2026,7 +2026,8 @@ function prepararAtaque(c, f, arma, alvoPedido, estrito, tema) {
   if (!alvo) return { erro: "Não há inimigos de pé." };
   // rótulo com o nome do tema (só exibição); "motivo" guarda o nome mecânico
   const exibido = noTema(tema, arma.nome);
-  const rolagem = { id: String(agora()), jogador: f.uid, tipo: "ataque", rotulo: `${exibido} vs ${alvo.nome}`, bonus: arma.bonus, cd: alvo.ca ?? 13, motivo: arma.nome, dano: arma.dano, alvo: alvo.id };
+  const rolagem = { id: String(agora()), jogador: f.uid, tipo: "ataque", rotulo: `${exibido} vs ${alvo.nome}`, bonus: arma.bonus, cd: alvo.ca ?? 13, motivo: arma.nome, dano: arma.dano, alvo: alvo.id,
+    alcance: MP.alcanceDoAtaque(arma), ...(arma.magia ? { magia: true } : {}) };   // alcance e magia: a animação do golpe no app
   let aviso = null;
   if (c.mapa) {
     const conf = conferirAtaqueNoMapa(c, f, arma, rolagem, exibido);
@@ -2050,7 +2051,8 @@ function ataqueDoMestre(combate, f, teste, tema) {
     custo = m.custo;
   }
   if (!combate) {
-    const rolagem = { id: String(agora()), jogador: f.uid, tipo: "ataque", rotulo: `${noTema(tema, arma.nome)} vs alvo`, bonus: arma.bonus, cd: 13, motivo: arma.nome, dano: arma.dano };
+    const rolagem = { id: String(agora()), jogador: f.uid, tipo: "ataque", rotulo: `${noTema(tema, arma.nome)} vs alvo`, bonus: arma.bonus, cd: 13, motivo: arma.nome, dano: arma.dano,
+      alcance: MP.alcanceDoAtaque(arma), ...(arma.magia ? { magia: true } : {}) };
     return { rolagem, custo };
   }
   const p = prepararAtaque(combate, f, arma, teste.alvo, false, tema);

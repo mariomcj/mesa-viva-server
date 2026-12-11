@@ -771,6 +771,7 @@ function montarRolagem(ficha, pedido, combate, id) {
     return {
       id, jogador: ficha.uid, tipo: "ataque", rotulo: `${a.nome} vs ${alvo ? alvo.nome : "alvo"}`,
       bonus: a.bonus, cd: alvo?.ca ?? 13, motivo: pedido.ataque, dano: a.dano, alvo: alvo?.id,
+      ...(a.alcance ? { alcance: a.alcance } : {}),
     };
   }
   const cd = Math.max(5, Math.min(25, Math.round(Number(pedido.cd)) || 13));
@@ -782,6 +783,15 @@ function montarRolagem(ficha, pedido, combate, id) {
   const pericia = Object.keys(PERICIAS).find((p) => chave(p) === chave(pedido.pericia)) || "Percepção";
   return { id, jogador: ficha.uid, tipo: "teste", rotulo: pericia,
     bonus: bonusPericia(ficha, pericia), cd, motivo: safeStr(pedido.motivo, "", 120) };
+}
+
+/**
+ * Como o golpe aparece no app (animação e som): { tipo: corpo | distancia | magia, elemento? }.
+ * Rolagem antiga, sem alcance: corpo a corpo.
+ */
+function golpeDaRolagem(rol) {
+  const tipo = rol.magia ? "magia" : rol.alcance === "distancia" ? "distancia" : "corpo";
+  return { tipo, ...(ELEMENTOS.includes(rol.elemento) ? { elemento: rol.elemento } : {}) };
 }
 
 /**
@@ -821,6 +831,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
     ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
+    ...(rol.tipo === "ataque" ? { golpe: golpeDaRolagem(rol) } : {}),
     ...(rolado && dano !== undefined ? { dano: resumoDano(rolado.r, dano, rolado.critico) } : {}) };
   if (opcoes.selo) { const selo = opcoes.selo(rol, resultado, ajuste?.selo || ""); if (selo) resultado.selo = selo; }
   if (ajuste?.avisos?.length) resultado.avisos = ajuste.avisos;
@@ -905,7 +916,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       dano = rolado.total;
       alvo.pv = Math.max(0, alvo.pv - dano);
     }
-    const dados = { d20: nat, bonus: inimigo.ataque || 0, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}) };
+    const dados = { d20: nat, bonus: inimigo.ataque || 0, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
+      golpe: { tipo: inimigo.alcance === "distancia" ? "distancia" : "corpo" }, inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
     const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque)} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (protegido +${protecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
@@ -926,6 +938,6 @@ module.exports = {
   ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS, MAX_INIMIGOS,
   armaEspecialValida, armaDoItem, armasDoInventario, textoDaArmaEspecial, entregarArma, trocarArmasEntre, aoMontarRolagemDaArma, DADOS_EXTRAS_ARMA,
   RARIDADES_ITEM, OURO_INICIAL,
-  ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos,
+  ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos, golpeDaRolagem,
   ganhosDoNivel, somarPendencias, qtdPendencia, ataqueDaTecnica, ataqueDaFicha, magiaDaFicha, itemDaFicha, temItemRapido,
 };
