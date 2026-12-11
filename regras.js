@@ -371,7 +371,7 @@ function efeitoDeItem(v) {
 }
 
 /** Item guardado na ficha (leitura tolerante: tipo inválido vira "outro", efeito inválido some). null se não tem nome. */
-function normalizarItem(it) {
+function normalizarItem(it, semente = "") {
   if (!it || typeof it !== "object") return null;
   const nome = safeStr(it.nome, "", 40).trim();
   if (!nome) return null;
@@ -379,14 +379,18 @@ function normalizarItem(it) {
   const tipo = TIPOS_ITEM.includes(it.tipo) ? it.tipo : "outro";
   const efeito = TIPOS_RAPIDOS.includes(tipo) ? efeitoDeItem(it.efeito) || "" : "";   // só poção e item rápido têm efeito
   // raridade (itens do saque e da loja): só entra quando existe, para os itens antigos ficarem como eram
-  const raridade = RARIDADES_ITEM.includes(it.raridade) ? it.raridade : null;
+  let raridade = RARIDADES_ITEM.includes(it.raridade) ? it.raridade : null;
   // arma especial (só o servidor cria, no saque): a arma do catálogo e os bônus dela
   const arma = tipo === "equipamento" ? armaEspecialValida(it.arma) : null;
   // peça de equipamento (capacete, botas, companheiro...): também só o servidor cria
   // peça antiga (armadura, elmo, botas, escudo, colar, bicho que o Mestre pôs no inventário): reconhecida pelo nome
-  const legada = !arma && !raridade && !it.peca && (tipo === "equipamento" || tipo === "outro") && !C.armaDoAtaque(nome) ? EQ.pecaLegada(nome) : null;
+  // (raridade e bônus sorteados uma vez, com a semente do jogador: ler de novo dá o mesmo)
+  // (a peça antiga gravada antes do sorteio, com +1 e sem raridade, é sorteada também)
+  const semPeca = !it.peca || (it.peca.legado === true && !raridade);
+  const legada = !arma && !raridade && semPeca && (tipo === "equipamento" || tipo === "outro") && !C.armaDoAtaque(nome) ? EQ.pecaLegada(nome, semente) : null;
+  if (legada) raridade = legada.raridade;
   const tipoFinal = legada ? "equipamento" : tipo;
-  const peca = tipoFinal === "equipamento" && !arma ? EQ.pecaValida(it.peca) || legada : null;
+  const peca = tipoFinal === "equipamento" && !arma ? legada?.peca || EQ.pecaValida(it.peca) : null;
   return { nome, qtd, tipo: tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}) };
 }
 
@@ -431,10 +435,10 @@ function textoDaArmaEspecial(e, idioma = "pt") {
 }
 
 /** Junta itens de mesmo nome (soma as quantidades) e limita a 30. */
-function juntarItens(lista) {
+function juntarItens(lista, semente = "") {
   const saida = [];
   for (const bruto of lista) {
-    const it = normalizarItem(bruto);
+    const it = normalizarItem(bruto, semente);
     if (!it) continue;
     const igual = saida.find((x) => chave(x.nome) === chave(it.nome));
     if (igual) igual.qtd = Math.min(MAX_QTD, igual.qtd + it.qtd);
@@ -444,10 +448,10 @@ function juntarItens(lista) {
 }
 
 /** Inventário: o da ficha; ficha antiga (sem inventário) converte o equipamento e ganha 2 Poções de cura, uma vez. */
-function inventarioDe(v) {
-  if (Array.isArray(v.inventario)) return juntarItens(v.inventario);
+function inventarioDe(v, semente = "") {
+  if (Array.isArray(v.inventario)) return juntarItens(v.inventario, semente);
   const equip = (Array.isArray(v.equipamento) ? v.equipamento : []).map((s) => ({ nome: safeStr(s, "", 40), qtd: 1, tipo: "equipamento" }));
-  return juntarItens([...equip, { ...POCAO_DE_CURA }]);
+  return juntarItens([...equip, { ...POCAO_DE_CURA }], semente);
 }
 
 /** Lista de textos para os apps antigos, derivada do inventário. */
@@ -548,7 +552,7 @@ function normalizarFicha(dados, uid, conceito) {
   const vistas = new Set();
   const magias = (Array.isArray(v.magias) ? v.magias : []).map((m) => normalizarMagia(m, lvl))
     .filter((m) => m && !vistas.has(chave(m.nome)) && vistas.add(chave(m.nome))).slice(0, MAX_MAGIAS);
-  const inventario = inventarioDe(v);
+  const inventario = inventarioDe(v, uid || "");
   const anotacoes = safeStr(v.anotacoes ?? v.notas, "", 1000);
   const f = {
     uid,

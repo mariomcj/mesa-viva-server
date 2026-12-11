@@ -7,8 +7,9 @@
  * salvaguardas, iniciativa e perícias. Cada tipo de bônus tem teto, para o combate não desequilibrar.
  *
  * Peças antigas: armaduras, elmos, botas, escudos, colares e bichos que o Mestre pôs no inventário antes dos espaços
- * existirem (e os que ainda põe na criação) viram peças "legado" pelo nome (pecaLegada): +1 no bônus principal, sem
- * raridade, servem a qualquer classe e a loja não compra (como as armas da criação).
+ * existirem (e os que ainda põe na criação) viram peças "legado" pelo nome (pecaLegada). A raridade e o bônus secundário
+ * são sorteados uma vez, com semente fixa (jogador + nome do item): ler a ficha de novo dá sempre o mesmo resultado.
+ * Servem a qualquer classe e a loja compra pelo valor da raridade.
  *
  * Este módulo não depende de nenhum outro (regras e progressao é que o usam).
  */
@@ -85,18 +86,24 @@ const veste = (classe, base) => !base?.classes || base.classes.includes(classe);
 /** A peça (campo `peca`) serve para a classe? As peças antigas servem para todas. */
 const servePara = (classe, p) => !!p && (p.legado === true || veste(classe, pecaBase(p.base)));
 
-/** Bônus de uma peça antiga: +1 no principal e nada no secundário. */
-const BONUS_LEGADO = 1;
+/** Sorteio da raridade de uma peça antiga (em 100): nunca comum, para a peça sempre servir para alguma coisa. */
+const PESOS_LEGADO = { incomum: 55, raro: 30, epico: 12, lendario: 3 };
 
 /**
  * Campo `peca` de um item: { base, espaco, principal, bonus 0–3, secundario?, bonus2 1–2 } ou, numa peça antiga,
- * { base, espaco, principal, bonus: 1, legado: true }. null se não vale.
+ * { base, espaco, principal, bonus 1–2, secundario? (sorteado, qualquer tipo menos o principal), bonus2 1–2, legado: true }.
+ * null se não vale.
  */
 function pecaValida(p) {
   if (!p || typeof p !== "object") return null;
   const base = pecaBase(p.base);
   if (!base) return null;
-  if (p.legado === true || base.soLegado) return { base: base.base, espaco: base.espaco, principal: base.principal, bonus: BONUS_LEGADO, legado: true };
+  if (p.legado === true || base.soLegado) {
+    const bonus = Math.max(1, Math.min(2, Math.floor(Number(p.bonus)) || 1));
+    const bonus2 = Math.max(0, Math.min(2, Math.floor(Number(p.bonus2)) || 0));
+    const sec = CATEGORIAS.includes(p.secundario) && p.secundario !== base.principal ? p.secundario : null;
+    return { base: base.base, espaco: base.espaco, principal: base.principal, bonus, ...(sec && bonus2 ? { secundario: sec, bonus2 } : {}), legado: true };
+  }
   const bonus = Math.max(0, Math.min(3, Math.floor(Number(p.bonus)) || 0));
   const bonus2 = Math.max(0, Math.min(2, Math.floor(Number(p.bonus2)) || 0));
   return { base: base.base, espaco: base.espaco, principal: base.principal, bonus, ...(bonus2 ? { secundario: base.secundario, bonus2 } : {}) };
@@ -144,11 +151,40 @@ const REGRAS_LEGADO = [
 /** Palavras que podem vir antes do que o item é ("Um par de botas", "Seu fiel corvo"). */
 const ANTES = new Set(["um", "uma", "o", "a", "os", "as", "par", "de", "do", "da", "seu", "sua", "meu", "minha", "velho", "velha", "velhas", "velhos", "fiel", "pequeno", "pequena", "grande", "antigo", "antiga", "surrado", "surrada", "surradas", "surrados", "pesado", "pesada", "pesadas", "leve", "leves", "novo", "nova"]);
 
+/** Número de 32 bits a partir de um texto (FNV-1a) e um sorteio repetível a partir dele (mulberry32). */
+function hashDe(texto) {
+  let h = 0x811c9dc5;
+  for (const c of String(texto)) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+function sorteioFixo(semente) {
+  let a = hashDe(semente);
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Raridade e bônus de uma peça antiga, sorteados com a semente: { peca, raridade }. */
+function sortearLegado(base, semente) {
+  const rng = sorteioFixo(semente);
+  let x = rng() * 100, raridade = "incomum";
+  for (const [r, peso] of Object.entries(PESOS_LEGADO)) { if (x < peso) { raridade = r; break; } x -= peso; }
+  const b = BONUS_DA_RARIDADE[raridade];
+  const outras = CATEGORIAS.filter((c) => c !== base.principal);
+  const secundario = outras[Math.min(outras.length - 1, Math.floor(rng() * outras.length))];
+  return { raridade, peca: pecaValida({ base: base.base, bonus: b.p, ...(b.s ? { secundario, bonus2: b.s } : {}), legado: true }) };
+}
+
 /**
- * A peça antiga que o nome de um item representa ("Armadura de couro" → Gibão de couro), ou null.
+ * A peça antiga que o nome de um item representa ("Armadura de couro" → Gibão de couro), com raridade e bônus sorteados:
+ * { peca, raridade }, ou null. `semente`: o que torna o sorteio de cada jogador diferente (o uid); o nome entra sempre.
  * Só para item sem peça, sem arma e sem raridade (o que o saque e a loja dão já vem com tudo).
  */
-function pecaLegada(nome) {
+function pecaLegada(nome, semente = "") {
   const n = chave(nome).replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
   const palavras = n.split(" ");
   let i = 0;
@@ -156,7 +192,7 @@ function pecaLegada(nome) {
   const primeira = palavras[i] || "";
   for (const [regra, base] of REGRAS_LEGADO) {
     if (!regra.test(primeira)) continue;
-    return pecaValida({ base: typeof base === "function" ? base(n) : base, legado: true });
+    return sortearLegado(pecaBase(typeof base === "function" ? base(n) : base), `${semente}:${n}`);
   }
   return null;
 }
@@ -286,7 +322,7 @@ function painelDeEquipamento(f, idioma = "pt") {
       nome: item.nome, qtd: item.qtd, raridade: item.raridade || "comum", espaco: p.espaco, base: p.base,
       texto: textoDaPeca(p, idioma), principal: p.principal, bonus: p.bonus, ...(p.secundario ? { secundario: p.secundario, bonus2: p.bonus2 } : {}),
       veste: servePara(f.classe, p), vestida: vest.some((v) => v.item === item),
-      valor: p.legado ? 0 : VALOR_DA_PECA[item.raridade] || VALOR_DA_PECA.comum, ...(p.legado ? { legado: true } : {}),
+      valor: VALOR_DA_PECA[item.raridade] || VALOR_DA_PECA.comum, ...(p.legado ? { legado: true } : {}),
     });
   }
   return {
@@ -307,6 +343,6 @@ function resumoParaMestre(f) {
 
 module.exports = {
   RARIDADES, ESPACOS, NOME_ESPACO, CATEGORIAS, NOME_CATEGORIA, LIMITE_POR_CATEGORIA, BONUS_DA_RARIDADE, EPITETO, VALOR_DA_PECA,
-  CHANCE_PECA_DA_CLASSE, PECAS, PECAS_NOVAS, BONUS_LEGADO, REGRAS_LEGADO, pecaBase, veste, servePara, pecaValida, pecaLegada, pecaDoItem, textoDaPeca, nomeDaPeca, itemDaPeca, gerarPeca,
+  CHANCE_PECA_DA_CLASSE, PECAS, PECAS_NOVAS, PESOS_LEGADO, REGRAS_LEGADO, sorteioFixo, sortearLegado, pecaBase, veste, servePara, pecaValida, pecaLegada, pecaDoItem, textoDaPeca, nomeDaPeca, itemDaPeca, gerarPeca,
   equipadosValidos, vestidas, bonusDoEquipamento, equipar, desequipar, painelDeEquipamento, resumoParaMestre,
 };

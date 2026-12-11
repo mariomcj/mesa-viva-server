@@ -1,6 +1,7 @@
 /**
  * Peças antigas: armaduras, elmos, botas, escudos, colares e bichos que estavam no inventário antes dos espaços de
- * equipamento (ou que o Mestre ainda põe na criação) passam a ser vestíveis, com +1 no bônus principal.
+ * equipamento (ou que o Mestre ainda põe na criação) passam a ser vestíveis, com raridade e bônus sorteados uma vez
+ * (semente: jogador + nome), e a loja compra pelo valor da raridade.
  */
 "use strict";
 const { test } = require("node:test");
@@ -10,7 +11,7 @@ const EQ = require("../equipamentos");
 const NV = require("../novidades");
 
 const antigo = (nome, tipo = "equipamento", extra = {}) => ({ nome, qtd: 1, tipo, efeito: "", descricao: "", ...extra });
-const base = (nome) => EQ.pecaLegada(nome)?.base || null;
+const base = (nome) => EQ.pecaLegada(nome)?.peca.base || null;
 
 test("reconhece pelo nome o que o item é", () => {
   assert.equal(base("Armadura de couro"), "Gibão de couro");
@@ -43,8 +44,13 @@ test("reconhece pelo nome o que o item é", () => {
 test("o item antigo vira peça ao ler a ficha, mantém o nome e serve a qualquer classe", () => {
   const f = R.normalizarFicha({ nome: "Bia", classe: "Mago", inventario: [antigo("Cota de malha élfica"), antigo("Colar de prata", "outro"), antigo("Corda")] }, "b");
   const cota = f.inventario.find((i) => i.nome === "Cota de malha élfica");
-  assert.deepEqual(cota.peca, { base: "Cota de malha", espaco: "peito", principal: "ca", bonus: 1, legado: true });
-  assert.equal(cota.raridade, undefined);
+  assert.equal(cota.peca.base, "Cota de malha");
+  assert.equal(cota.peca.espaco, "peito");
+  assert.equal(cota.peca.principal, "ca");
+  assert.equal(cota.peca.legado, true);
+  assert.ok(["incomum", "raro", "epico", "lendario"].includes(cota.raridade));
+  assert.equal(cota.peca.bonus, EQ.BONUS_DA_RARIDADE[cota.raridade].p);
+  assert.equal(cota.peca.bonus2 || 0, EQ.BONUS_DA_RARIDADE[cota.raridade].s);
   const colar = f.inventario.find((i) => i.nome === "Colar de prata");
   assert.equal(colar.tipo, "equipamento");
   assert.equal(colar.peca.espaco, "amuleto");
@@ -55,17 +61,42 @@ test("o item antigo vira peça ao ler a ficha, mantém o nome e serve a qualquer
   const g = R.normalizarFicha(f, "b");
   assert.deepEqual(g.equipados, { peito: "Cota de malha élfica", amuleto: "Colar de prata" });
   const b = EQ.bonusDoEquipamento(g);
-  assert.equal(b.ca, 1);
-  assert.equal(b.resistencia, 1);
+  assert.ok(b.ca >= 1);
+  assert.ok(b.resistencia >= 1);
   // ler de novo não muda nada
   assert.deepEqual(R.normalizarFicha(g, "b").inventario, g.inventario);
   const painel = EQ.painelDeEquipamento(g);
   const linha = painel.pecas.find((p) => p.nome === "Cota de malha élfica");
   assert.equal(linha.veste, true);
   assert.equal(linha.vestida, true);
-  assert.equal(linha.valor, 0);
+  assert.equal(linha.valor, EQ.VALOR_DA_PECA[cota.raridade]);
   assert.equal(linha.legado, true);
-  assert.equal(linha.texto, "+1 na defesa (CA)");
+  assert.equal(linha.texto, EQ.textoDaPeca(cota.peca));
+});
+
+test("o sorteio é fixo por jogador e item, varia entre jogadores e segue os pesos", () => {
+  const ler = (uid) => R.normalizarFicha({ nome: "X", classe: "Ladino", inventario: [antigo("Botas de viagem")] }, uid).inventario[0];
+  assert.deepEqual(ler("u1"), ler("u1"));
+  const vistas = new Set();
+  const conta = { incomum: 0, raro: 0, epico: 0, lendario: 0 };
+  for (let i = 0; i < 2000; i++) {
+    const it = ler(`jogador-${i}`);
+    conta[it.raridade]++;
+    if (it.peca.secundario) {
+      assert.notEqual(it.peca.secundario, it.peca.principal);
+      vistas.add(it.peca.secundario);
+    }
+  }
+  assert.ok(conta.incomum > 950 && conta.incomum < 1250, JSON.stringify(conta));
+  assert.ok(conta.raro > 480 && conta.raro < 720, JSON.stringify(conta));
+  assert.ok(conta.epico > 160 && conta.epico < 330, JSON.stringify(conta));
+  assert.ok(conta.lendario > 20 && conta.lendario < 110, JSON.stringify(conta));
+  assert.equal(vistas.size, EQ.CATEGORIAS.length - 1, "o secundário pode cair em qualquer tipo menos o principal");
+  // peça antiga gravada antes do sorteio (+1, sem raridade) ganha o sorteio
+  const velha = R.normalizarItem(antigo("Botas de viagem", "equipamento", { peca: { base: "Botas de couro", bonus: 1, legado: true } }), "u1");
+  assert.deepEqual(velha, ler("u1"));
+  // na criação o servidor passa o uid: o mesmo jogador vê o mesmo sorteio quando a ficha é lida depois
+  assert.deepEqual(R.juntarItens([antigo("Botas de viagem")], "u7")[0], ler("u7"));
 });
 
 test("não mexe no que já tem dono: armas, itens do saque, peças novas, consumíveis; o bônus antigo não sobe", () => {
@@ -75,14 +106,16 @@ test("não mexe no que já tem dono: armas, itens do saque, peças novas, consum
   assert.equal(R.normalizarItem(antigo("Botas de couro", "rapido")).peca, undefined);
   const nova = EQ.itemDaPeca(EQ.pecaBase("Botas de couro"), "raro");
   assert.deepEqual(R.normalizarItem(nova).peca, nova.peca);
-  // quem tenta inflar a peça antiga fica com +1
-  assert.deepEqual(R.normalizarItem(antigo("Escudo", "equipamento", { peca: { base: "Escudo", bonus: 3, bonus2: 2, legado: true } })).peca,
+  // peça antiga não passa de +2 e +2, e o secundário não repete o principal
+  assert.deepEqual(R.normalizarItem(antigo("Escudo", "equipamento", { raridade: "lendario", peca: { base: "Escudo", bonus: 3, secundario: "ataque", bonus2: 9, legado: true } })).peca,
+    { base: "Escudo", espaco: "maos", principal: "ca", bonus: 2, secundario: "ataque", bonus2: 2, legado: true });
+  assert.deepEqual(EQ.pecaValida({ base: "Escudo", bonus: 1, secundario: "ca", bonus2: 1, legado: true }),
     { base: "Escudo", espaco: "maos", principal: "ca", bonus: 1, legado: true });
   // base só de peça antiga é sempre antiga
   assert.equal(EQ.pecaValida({ base: "Escudo", bonus: 3 }).legado, true);
 });
 
-test("saque e loja só usam as peças novas; a loja não compra a peça antiga", () => {
+test("saque e loja só usam as peças novas; a loja compra a peça antiga pelo valor da raridade", () => {
   const ficha = { classe: "Guerreiro", nivel: 5 };
   let n = 0;
   const rng = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
@@ -90,8 +123,9 @@ test("saque e loja só usam as peças novas; a loja não compra a peça antiga",
   for (const classe of ["Guerreiro", "Ladino", "Mago", "Clérigo"]) {
     for (const l of NV.lojaDaFicha({ classe })) if (l.item?.peca) assert.ok(!EQ.pecaBase(l.item.peca.base).soLegado, l.id);
   }
-  const escudo = R.normalizarItem(antigo("Escudo de carvalho"));
-  assert.equal(NV.valorDeVenda(escudo), 0);
+  const escudo = R.normalizarItem(antigo("Escudo de carvalho"), "u1");
+  assert.equal(NV.valorDeVenda(escudo), EQ.VALOR_DA_PECA[escudo.raridade]);
+  assert.ok(NV.valorDeVenda(escudo) >= 40);
   assert.ok(NV.valorDeVenda(EQ.itemDaPeca(EQ.pecaBase("Botas de couro"), "incomum")) > 0);
   // os nomes das peças novas cabem no item em todas as raridades
   for (const p of EQ.PECAS) for (const r of EQ.RARIDADES) assert.ok(EQ.nomeDaPeca(p, r).length <= 40);

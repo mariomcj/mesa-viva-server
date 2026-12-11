@@ -707,7 +707,7 @@ app.post("/api/criar-personagem", authMw, limiteIA, async (req, res) => {
     const v = r && typeof r === "object" && !Array.isArray(r) ? r : {};
     const classe = R.CLASSES.includes(v.classe) ? v.classe : "Guerreiro";
     const ficha = R.normalizarFicha({ ...v, pv: undefined, mana: undefined, xp: 0, nivel: 1, pendencias: null,
-      magias: magiasIniciais(classe, v.magias), inventario: inventarioInicial(v.inventario, v.equipamento) }, req.uid, conceito);
+      magias: magiasIniciais(classe, v.magias), inventario: inventarioInicial(v.inventario, v.equipamento, req.uid) }, req.uid, conceito);
     // guarda o que o Mestre criou: o salvar-ficha só aceita inventário e magias que vieram daqui (ou que já estavam na ficha)
     db.prepare("INSERT OR REPLACE INTO criacoes (uid, dados, criadoEm) VALUES (?, ?, ?)").run(req.uid, JSON.stringify({ inventario: ficha.inventario, magias: ficha.magias }), agora());
     res.json({ ficha });
@@ -737,9 +737,9 @@ function magiasIniciais(classe, lista) {
 }
 
 /** Inventário da criação: o do Mestre (ou o equipamento antigo), sempre com pelo menos 2 Poções de cura. */
-function inventarioInicial(lista, equipamento) {
+function inventarioInicial(lista, equipamento, uid = "") {
   const base = Array.isArray(lista) ? lista : (Array.isArray(equipamento) ? equipamento : []).map((nome) => ({ nome, qtd: 1, tipo: "equipamento" }));
-  return garantirPocoes(R.juntarItens(base));
+  return garantirPocoes(R.juntarItens(base, uid));     // uid: o sorteio das peças antigas é de cada jogador
 }
 function garantirPocoes(inv) {
   const pocoes = inv.filter((i) => i.tipo === "pocao" && /^cura /.test(i.efeito));
