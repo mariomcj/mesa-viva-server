@@ -271,3 +271,16 @@ test("saguão: salvar a ficha não tira o que está vestido", async () => {
   assert.equal((await post("/api/salvar-ficha", { codigo: d.codigo, ficha }, beto)).st, 200);
   assert.deepEqual(lerFicha(d.codigo, beto).equipados, { pes: BOTAS.nome });
 });
+
+test("foto do personagem: só JPEG pequeno; devolve o endereço e a ficha guarda", async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600, 7)]).toString("base64");
+  let r = await post("/api/foto-personagem", { imagem: jpeg }, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.match(r.d.url, /\/images\/foto_\d+_[a-z0-9]+\.jpg$/);
+  const arquivo = path.join(__dirname, "..", "public", "images", r.d.url.split("/").pop());
+  assert.ok(fs.existsSync(arquivo));
+  fs.rmSync(arquivo);
+  assert.equal((await post("/api/foto-personagem", { imagem: Buffer.from("<svg></svg>".repeat(30)).toString("base64") }, mario)).st, 400);
+  assert.equal((await post("/api/foto-personagem", { imagem: "A".repeat(600000) }, mario)).st, 400);
+  assert.equal((await post("/api/foto-personagem", { imagem: jpeg })).st, 401);
+});

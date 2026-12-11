@@ -809,6 +809,28 @@ app.post("/api/gerar-imagem", authMw, limiteIA, async (req, res) => {
   } catch (e) { erro(res, 502, "Não foi possível gerar a imagem agora."); }
 });
 
+// ── Foto do personagem enviada pelo jogador (alternativa ao retrato gerado pela IA) ──
+// O app recorta (4:5) e reduz a foto antes de mandar; aqui só conferimos que é um JPEG pequeno e guardamos.
+const MAX_FOTO_BYTES = 400 * 1024;
+const fotosRecentes = new Map();   // uid → envios na última hora
+app.post("/api/foto-personagem", authMw, (req, res) => {
+  const b64 = typeof req.body?.imagem === "string" ? req.body.imagem.replace(/^data:image\/jpeg;base64,/, "") : "";
+  if (!b64 || b64.length > Math.ceil(MAX_FOTO_BYTES * 4 / 3) + 4) return erro(res, 400, "Foto grande demais: escolha outra.");
+  const buf = Buffer.from(b64, "base64");
+  if (buf.length < 200 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return erro(res, 400, "Essa foto não é um JPEG válido.");
+  const agoraMs = Date.now();
+  const envios = (fotosRecentes.get(req.uid) || []).filter((t) => agoraMs - t < 3600_000);
+  if (envios.length >= 20) return erro(res, 429, "Muitas fotos em pouco tempo. Tente daqui a pouco.");
+  fotosRecentes.set(req.uid, [...envios, agoraMs]);
+  const fs = require("fs"), path = require("path");
+  const pasta = path.join(__dirname, "public", "images");
+  if (!fs.existsSync(pasta)) fs.mkdirSync(pasta, { recursive: true });
+  const nome = `foto_${agoraMs}_${Math.random().toString(36).slice(2, 10)}.jpg`;
+  fs.writeFileSync(path.join(pasta, nome), buf);
+  const rel = `/images/${nome}`;
+  res.json({ url: SERVER_BASE_URL ? `${SERVER_BASE_URL}${rel}` : rel });
+});
+
 // BI — estatísticas gerais
 app.get("/api/admin/estatisticas", adminMw, (req, res) => {
   const totalUsuarios = db.prepare("SELECT COUNT(*) as total FROM usuarios").get();
