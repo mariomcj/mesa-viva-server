@@ -665,6 +665,8 @@ function criarInimigo(id, dados) {
     pvMax: Math.max(1, dados.pv || 7), ca: Math.max(10, dados.ca || 13),
     ataque: Number(dados.ataque) || 4, dano: dados.dano || "1d6+2", des: Number(dados.des) || 2,
     alcance: dados.alcance === "distancia" ? "distancia" : "corpo",
+    // espécie para o ícone do inimigo (o mesmo ícone serve para "Goblin 1" e "Goblin Arqueiro")
+    ...(typeof dados.tipo === "string" && dados.tipo.trim() ? { tipo: dados.tipo.trim().toLowerCase().slice(0, 30) } : {}),
   };
 }
 

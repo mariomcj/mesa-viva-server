@@ -15,6 +15,7 @@ process.env.DB_PATH = path.join(pasta, "teste.db");
 process.env.OPENROUTER_API_KEY = "chave-falsa";
 process.env.LOG_REQUESTS = "0";
 process.env.IMAGENS_DE_FUNDO = "0";
+process.env.ICONES_INIMIGOS = "0";   // ícones dos inimigos têm teste próprio (icones.test.js); aqui só a imagem do mapa conta
 delete process.env.IMAGENS_DE_MAPA;
 process.env.LIMITE_IA_MAX = "100000";
 process.env.RATE_MULTIPLICADOR = "1000";

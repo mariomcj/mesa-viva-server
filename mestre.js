@@ -118,7 +118,7 @@ Exemplo 2 (combate com 3 goblins, um deles arqueiro, e o mapa; os ids dos person
   "resumo": "O grupo seguiu os rastros dos goblins mata adentro e foi emboscado junto ao riacho.",
   "teste": null,
   "combate": {
-    "inimigos": [{"nome":"Goblin 1","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":3,"y":2},{"nome":"Goblin 2","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":6,"y":2},{"nome":"Goblin Arqueiro","pv":6,"ca":12,"ataque":4,"dano":"1d6+1","des":3,"alcance":"distancia","x":5,"y":0}],
+    "inimigos": [{"nome":"Goblin 1","tipo":"goblin","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":3,"y":2},{"nome":"Goblin 2","tipo":"goblin","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":6,"y":2},{"nome":"Goblin Arqueiro","tipo":"goblin","pv":6,"ca":12,"ataque":4,"dano":"1d6+1","des":3,"alcance":"distancia","x":5,"y":0}],
     "mapa": {"descricao":"Trilha estreita na mata, cortada por um riacho raso, com rochas de musgo e um tronco caído","colunas":10,"linhas":14,"terreno":[{"tipo":"agua","x":0,"y":6,"l":10,"a":1,"nome":"Riacho raso"},{"tipo":"obstaculo","x":2,"y":4,"l":2,"a":1,"nome":"Rocha com musgo"},{"tipo":"cobertura","x":6,"y":9,"l":2,"a":1,"nome":"Tronco caído"},{"tipo":"dificil","x":7,"y":3,"l":2,"a":2,"nome":"Mato alto"}]},
     "posicoes": {"a1b2c3d4":{"x":4,"y":12},"e5f6g7h8":{"x":6,"y":13}}
   },
@@ -168,7 +168,7 @@ Exemplo 6 (o objetivo do ato 1 foi cumprido: a história vira para o ato 2, e um
   "elementos": null ou ["o que está visível e pode ser usado na cena, até 8, curtos"],
   "resumo": "resumo atualizado da história em até 5 frases",
   "teste": null ou {"tipo":"pericia","pericia":"nome exato da perícia","cd":13,"motivo":"curto"} ou {"tipo":"salvaguarda","atributo":"for|des|con|int|sab|car","cd":13,"motivo":"curto"} ou {"tipo":"ataque","ataque":"nome exato de um ataque da ficha de quem age","alvo":"id do inimigo"},
-  "combate": null ou {"inimigos":[{"nome":"Goblin 1","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo|distancia","x":5,"y":2}],"mapa":{"descricao":"str","colunas":10,"linhas":14,"terreno":[{"tipo":"obstaculo|cobertura|dificil|agua|abismo","x":3,"y":5,"l":2,"a":1,"nome":"str"}]},"posicoes":{"id do personagem":{"x":4,"y":12}}},
+  "combate": null ou {"inimigos":[{"nome":"Goblin 1","tipo":"espécie da criatura em 1 ou 2 palavras, minúsculas, sem número (goblin, lobo, bandido)","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo|distancia","x":5,"y":2}],"mapa":{"descricao":"str","colunas":10,"linhas":14,"terreno":[{"tipo":"obstaculo|cobertura|dificil|agua|abismo","x":3,"y":5,"l":2,"a":1,"nome":"str"}]},"posicoes":{"id do personagem":{"x":4,"y":12}}},
   "efeitos": [] ou [{"alvo":"id do personagem","cura":"1d8+3"} ou {"alvo":"id","dano":"2d6"}] — dano e cura que vêm da história (armadilha, veneno, um curandeiro NPC), nunca de item ou magia que o personagem não tem,
   "itens": [] ou [{"alvo":"id","ganha":{"nome":"str","qtd":1,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura NdM+K ou vazio","descricao":"str"}} ou {"alvo":"id","perde":{"nome":"str","qtd":1}}],
   "novo_dia": false, ou true quando a história passa uma noite ou um dia (só fora de combate),

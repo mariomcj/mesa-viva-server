@@ -54,6 +54,26 @@ function adminMw(req, res, next) {
 
 // ── Database ──
 const db = new Database(DB_PATH);
+const IC = require("./icones");
+/** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
+const ICONES = IC.criarIcones({
+  db,
+  gerarImagem: OPENROUTER_KEY ? (prompt) => M.gerarImagem(OPENROUTER_KEY, prompt, SERVER_BASE_URL, 1, "icone", { aspect_ratio: "1:1" }) : null,
+  base: () => SERVER_BASE_URL,
+  limiteDia: Number(process.env.ICONES_POR_DIA ?? 40),
+  ligado: process.env.ICONES_INIMIGOS !== "0",
+  aoFicarPronto: (codigo) => {
+    const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
+    if (!c?.inimigos) return;
+    salvarMesa(codigo, { combate: c });          // salvarMesa põe o ícone que acabou de ficar pronto
+    broadcast(codigo, "atualizar", {});
+  },
+});
+// Fora do combate, o Mestre sabe quais tipos de inimigo já têm ícone pronto neste tema
+M.acrescentarAoContexto((mesa) => {
+  const c = mesa?.combate;
+  return c && c !== "null" ? "" : require("./icones-biblioteca").dicaDeTipos(mesa?.tema);
+});
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -310,6 +330,11 @@ function salvarMesa(codigo, campos) {
   // A imagem do mapa chega em segundo plano: quem grava um combate lido antes dela não pode apagá-la
   if (c && typeof c === "object" && c.id && c.mapa && !c.mapa.imagem) {
     if (antes?.id === c.id && antes.mapa?.imagem) c.mapa.imagem = antes.mapa.imagem;
+  }
+  // ícone de cada inimigo: o que já existe entra agora; o que falta é pedido em segundo plano
+  if (c && typeof c === "object" && Array.isArray(c.inimigos)) {
+    const temaId = campos.tema || db.prepare("SELECT tema FROM mesas WHERE codigo = ?").get(codigo)?.tema;
+    try { ICONES.completar(c, T.temaPorId(temaId), codigo); } catch (e) { console.error(`[icones] ${e.message}`); }
   }
   const pares = Object.entries(campos).filter(([k]) => COLUNAS_MESA.has(k));
   if (!pares.length) return;
