@@ -116,7 +116,10 @@ async function main() {
       fs.copyFileSync(path.join(pastaRascunho, `${item.slug}-${v}.${ext}`), path.join(destino, `${item.slug}.png`));
       feitos++;
     }
-    console.log(`${feitos} ícones de itens copiados para public/icones/itens/`);
+    // o app lê esta lista uma vez ao abrir e só pede os ícones que existem
+    const lista = fs.readdirSync(destino).filter((n) => n.endsWith(".png")).map((n) => n.slice(0, -4)).sort();
+    fs.writeFileSync(path.join(destino, "lista.json"), JSON.stringify(lista));
+    console.log(`${feitos} ícones de itens copiados para public/icones/itens/ (lista.json com ${lista.length})`);
     return;
   }
   console.log(`Pronto: ${feitos} gerados, ${falhas} falharam.`);
