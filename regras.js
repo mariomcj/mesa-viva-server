@@ -8,6 +8,7 @@ const C = require("./catalogo");
 const MP = require("./mapa");
 const PG = require("./progressao");
 const EQ = require("./equipamentos");
+const AN = require("./animacoes");
 
 const ATRIBUTOS = ["for", "des", "con", "int", "sab", "car"];
 const NOME_ATRIBUTO = { for: "Força", des: "Destreza", con: "Constituição", int: "Inteligência", sab: "Sabedoria", car: "Carisma" };
@@ -800,7 +801,10 @@ function montarRolagem(ficha, pedido, combate, id) {
  */
 function golpeDaRolagem(rol) {
   const tipo = rol.magia ? "magia" : rol.alcance === "distancia" ? "distancia" : "corpo";
-  return { tipo, ...(ELEMENTOS.includes(rol.elemento) ? { elemento: rol.elemento } : {}) };
+  // forma do desenho (leva 21): pelo nome mostrado ("Rifle vs Goblin") e pelo mecânico ("Arco longo")
+  const rotulo = String(rol.rotulo || ""), vs = rotulo.lastIndexOf(" vs ");
+  const forma = AN.formaDoGolpe({ nome: rol.motivo, exibido: vs > 0 ? rotulo.slice(0, vs) : "", alcance: rol.alcance, magia: !!rol.magia });
+  return { tipo, ...(ELEMENTOS.includes(rol.elemento) ? { elemento: rol.elemento } : {}), forma };
 }
 
 /**
@@ -926,7 +930,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       alvo.pv = Math.max(0, alvo.pv - dano);
     }
     const dados = { d20: nat, bonus: inimigo.ataque || 0, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
-      golpe: { tipo: inimigo.alcance === "distancia" ? "distancia" : "corpo" }, inimigo: true };
+      golpe: AN.golpeDoInimigo(inimigo), inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
     const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque)} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (protegido +${protecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });

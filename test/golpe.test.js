@@ -7,9 +7,9 @@ const combate = () => ({ inimigos: [{ id: "g1", nome: "Goblin", pv: 30, pvMax: 3
 const rol = (extra) => ({ id: "1", jogador: "u1", tipo: "ataque", rotulo: "Arco vs Goblin", bonus: 5, cd: 10, dano: "1d6", alvo: "g1", ...extra });
 
 test("golpe: distância, magia com elemento e rolagem antiga (corpo a corpo)", () => {
-  assert.deepEqual(R.resolverRolagem(rol({ alcance: "distancia" }), 15, combate(), "Ana").dados.golpe, { tipo: "distancia" });
-  assert.deepEqual(R.resolverRolagem(rol({ alcance: "distancia", magia: true, elemento: "fogo" }), 2, combate(), "Ana").dados.golpe, { tipo: "magia", elemento: "fogo" });
-  assert.deepEqual(R.resolverRolagem(rol({ elemento: "inventado" }), 15, combate(), "Ana").dados.golpe, { tipo: "corpo" });
+  assert.deepEqual(R.resolverRolagem(rol({ alcance: "distancia" }), 15, combate(), "Ana").dados.golpe, { tipo: "distancia", forma: "flecha" });
+  assert.deepEqual(R.resolverRolagem(rol({ alcance: "distancia", magia: true, elemento: "fogo" }), 2, combate(), "Ana").dados.golpe, { tipo: "magia", elemento: "fogo", forma: "orbe" });
+  assert.deepEqual(R.resolverRolagem(rol({ elemento: "inventado" }), 15, combate(), "Ana").dados.golpe, { tipo: "corpo", forma: "lamina" });
   // teste de perícia não tem golpe
   assert.equal(R.resolverRolagem({ tipo: "teste", rotulo: "Furtividade", bonus: 2, cd: 12 }, 15, null, "Ana").dados.golpe, undefined);
 });

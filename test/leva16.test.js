@@ -236,6 +236,11 @@ test("Passo Nebuloso: ação bônus que abre o teleporte de até 6 casas à vist
   assert.equal(c.turno.teleporte, undefined);
   assert.equal((await mover(codigo, mario, 2, 6, true)).d.error, "Você não tem um teleporte para usar agora.");
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "sys" && e.texto === "Mário reaparece em C8."));
+  // leva 21: a conjuração e a chegada levam o desenho do teleporte para o app
+  const dia = await diario(codigo, mario);
+  assert.deepEqual(dia.find((e) => e.tipo === "acao" && /Passo Nebuloso/.test(e.texto))?.dados?.efeito,
+    { tipo: "teleporte", de: "Mário", para: "Mário", nome: "Passo Nebuloso" });
+  assert.deepEqual(dia.find((e) => e.tipo === "sys" && /reaparece/.test(e.texto))?.dados?.efeito, { tipo: "teleporte", de: "Mário", para: "Mário", chegada: true });
   // ainda tem o deslocamento normal e a ação, mas só um truque (regra da magia de ação bônus)
   assert.equal((await mover(codigo, mario, 3, 8)).st, 200);
   assert.equal((await acao(codigo, mario, "magia", "Mísseis Mágicos", "ini_0")).d.error, "Depois de uma magia de ação bônus, só um truque como ação neste turno.");

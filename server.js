@@ -20,6 +20,7 @@ const M = require("./mestre");
 const AV = require("./aventuras");
 const T = require("./temas");
 const MP = require("./mapa");
+const AN = require("./animacoes");
 const PG = require("./progressao");
 const MG = require("./minigames");
 const CR = require("./creditos");
@@ -1213,7 +1214,8 @@ async function teleportar(ctx, f, turno, origem, destino, res) {
     c.posicoes[f.uid] = { x: destino.x, y: destino.y };
     delete turno.teleporte;
     salvarMesa(codigo, { combate: c });
-    registrar(codigo, { tipo: "sys", texto: `${f.nome} reaparece em ${MP.rotulo(destino)}.` });
+    registrar(codigo, { tipo: "sys", texto: `${f.nome} reaparece em ${MP.rotulo(destino)}.`,
+      dados: { efeito: { tipo: "teleporte", de: f.nome, para: f.nome, chegada: true } } });
     broadcast(codigo, "atualizar", {});
     if (encerrar) await talvezEncerrarTurno(ctx, f.uid);
     const d = deslocamentoDe(c, f);
@@ -1589,7 +1591,8 @@ app.post("/api/usar-item", authMw, limiteIA, async (req, res) => {
       const rc = R.rolar(item.efeito.slice(5));
       cura = rc.total;
       alvo.pv = Math.min(alvo.pvMax, alvo.pv + cura);
-      registrar(codigo, { tipo: "roll", texto: `${f.nome} usa ${item.nome}${em}: ${alvo.nome} recupera ${cura} PV`, ok: true, dados: { cura: true, dano: R.resumoDano(rc, cura) } });
+      registrar(codigo, { tipo: "roll", texto: `${f.nome} usa ${item.nome}${em}: ${alvo.nome} recupera ${cura} PV`, ok: true,
+        dados: { cura: true, dano: R.resumoDano(rc, cura), efeito: { tipo: "cura", de: f.nome, para: alvo.nome, item: true } } });
     } else if (/^mana /.test(item.efeito)) {
       cura = Math.min(alvo.manaMax - alvo.mana, Number(item.efeito.slice(5)) || 0);
       alvo.mana += cura;
@@ -1821,7 +1824,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     const alvoId = ef?.alvo;
     const f = fichaPorAlvo(ctx, alvoId);
     if (f) {
-      if (ef.cura) { const rc = R.rolar(String(ef.cura)), v = rc.total; f.pv = Math.min(f.pvMax, f.pv + v); registrar(codigo, { tipo: "roll", texto: `${f.nome} recupera ${v} PV`, ok: true, dados: { cura: true, dano: R.resumoDano(rc, v) } }); }
+      if (ef.cura) { const rc = R.rolar(String(ef.cura)), v = rc.total; f.pv = Math.min(f.pvMax, f.pv + v); registrar(codigo, { tipo: "roll", texto: `${f.nome} recupera ${v} PV`, ok: true, dados: { cura: true, dano: R.resumoDano(rc, v), efeito: { tipo: "cura", de: f.nome, para: f.nome } } }); }
       if (ef.dano) { const rd = R.rolar(String(ef.dano)), v = rd.total; f.pv = Math.max(0, f.pv - v); registrar(codigo, { tipo: "roll", texto: `${f.nome} sofre ${v} de dano${f.pv <= 0 ? " e cai" : ""}`, ok: false, dados: { dano: R.resumoDano(rd, v) } }); }
       salvarFicha(codigo, f);
       continue;
@@ -2157,12 +2160,16 @@ async function conjurarSemRolagem(ctx, f, m, alvoPedido, teleporte = null) {
   f.mana -= m.custo;
   const sobre = alvo && alvo.uid !== f.uid ? ` em ${alvo.nome}` : "";
   const nomeM = noTema(ctx.mesa.tema, m.nome);
-  registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: `Conjura ${nomeM}${sobre}.` });
+  // magia sem dado (utilidade): a ação leva o desenho do efeito; a cura leva o dela na rolagem logo abaixo
+  const efeito = AN.efeitoDaMagia(m, C.magiaDoCatalogo(m.nome));
+  registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: `Conjura ${nomeM}${sobre}.`,
+    ...(m.tipo === "cura" ? {} : { dados: { efeito: { tipo: efeito, de: f.nome, para: alvo?.nome || f.nome, nome: nomeM } } }) });
   if (m.tipo === "cura") {
     const rc = R.rolar(m.efeito || "1d4");
     cura = rc.total + PG.efeitos(f).cura;          // subclasse Curandeiro: +2
     alvo.pv = Math.min(alvo.pvMax, alvo.pv + cura);
-    registrar(codigo, { tipo: "roll", texto: `${f.nome} conjura ${nomeM}: ${alvo.nome} recupera ${cura} PV`, ok: true, dados: { cura: true, dano: R.resumoDano(rc, cura) } });
+    registrar(codigo, { tipo: "roll", texto: `${f.nome} conjura ${nomeM}: ${alvo.nome} recupera ${cura} PV`, ok: true,
+      dados: { cura: true, dano: R.resumoDano(rc, cura), efeito: { tipo: "cura", de: f.nome, para: alvo.nome, nome: nomeM } } });
   }
   salvarFicha(codigo, f);
   if (alvo && alvo !== f && alvo.uid) salvarFicha(codigo, alvo);
