@@ -63,7 +63,7 @@ function combatePublico(c) {
   return {
     id: c.id || "", rodada: c.rodada || 1, vez: c.vez || 0, pausado: !!c.pausado,
     ordem: (c.ordem || []).map((o) => ({ id: o.id, tipo: o.tipo, nome: o.nome, ini: o.ini })),
-    inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, pv: i.pv, pvMax: i.pvMax, ca: i.ca, alcance: i.alcance, fugiu: !!i.fugiu,
+    inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, pv: i.pv, pvMax: i.pvMax, ca: i.ca, alcance: i.alcance, fugiu: !!i.fugiu, icone: i.icone || "",
       status: Array.isArray(i.status) ? i.status : [], fraquezas: i.fraquezas || [], resistencias: i.resistencias || [], imunidades: i.imunidades || [] })),
     mapa: c.mapa ? { colunas: c.mapa.colunas, linhas: c.mapa.linhas, descricao: c.mapa.descricao || "", imagem: c.mapa.imagem || "", terreno: c.mapa.terreno || [] } : null,
     posicoes: c.posicoes || {},

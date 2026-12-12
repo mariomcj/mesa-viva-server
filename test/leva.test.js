@@ -209,5 +209,8 @@ test("projeção: id do QR, digitado ou lido, e o QR em SVG", () => {
     inimigos: [{ id: "ini_0", nome: "Lobo", pv: 3, pvMax: 9, ca: 12, ataque: 5, dano: "1d6", des: 2 }], posicoes: { u1: { x: 1, y: 2 } }, mapa: { colunas: 10, linhas: 14, terreno: [] } });
   assert.equal("suspiro" in c, false);
   assert.equal("ataque" in c.inimigos[0], false);
+  assert.equal(c.inimigos[0].icone, "");
+  // o ícone do inimigo (gerado pela IA) vai para a TV, como vai para o app
+  assert.equal(PJ.combatePublico({ inimigos: [{ id: "ini_0", nome: "Lobo", pv: 3, pvMax: 9, icone: "/icones/inimigos/fantasia--lobo.png" }] }).inimigos[0].icone, "/icones/inimigos/fantasia--lobo.png");
   assert.equal(PJ.combatePublico(null), null);
 });

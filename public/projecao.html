@@ -11,6 +11,8 @@
     --fundo: #111518; --sup: #192025; --sup2: #1f272d; --linha: #2d373e; --texto: #e6e1d5; --apagado: #9aa4a8;
     --brasa: #e39a4a; --arcano: #86bcd3; --bom: #7cc48f; --ruim: #ec7f6f; --ambar: #e6b450;
     --u: clamp(8px, 1.05vw, 22px);                 /* unidade: tudo cresce com a tela */
+    --m: calc(var(--u) * 2.4);                     /* margem das bordas */
+    --lat: 38vw;                                   /* coluna da direita no combate (grupo, inimigos e diário) */
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; background: var(--fundo); color: var(--texto); overflow: hidden;
@@ -59,15 +61,20 @@
   .retrato { flex: none; width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); border-radius: 50%; overflow: hidden; background: var(--sup2); border: 2px solid var(--arcano); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--arcano); font-size: calc(var(--u) * 1.6); }
   .cartao.ini .retrato { border-color: var(--ruim); color: var(--ruim); }
   .retrato img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .retrato img { object-position: 50% 30%; animation: aparece .5s ease; }
+  @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
   .dados { flex: 1; min-width: 0; }
-  .linha1 { display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
-  .nomeP { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--u) * 1.65); }
-  .sub { color: var(--apagado); font-size: calc(var(--u) * 1.2); white-space: nowrap; }
+  .nomeP { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+    font-weight: 600; line-height: 1.15; font-size: calc(var(--u) * 1.65); }
+  .linhaPv { display: flex; align-items: center; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * .35); }
+  .linhaPv .barra { flex: 1; margin-top: 0; }
+  .sub { flex: none; color: var(--apagado); font-size: calc(var(--u) * 1.2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .barra { height: calc(var(--u) * .75); border-radius: 99px; background: #0b0e10; border: 1px solid var(--linha); overflow: hidden; margin-top: calc(var(--u) * .35); }
   .barra i { display: block; height: 100%; background: var(--bom); transition: width .6s ease, background .4s; }
   .barra.mana { height: calc(var(--u) * .45); }
   .barra.mana i { background: var(--arcano); }
   .barra i.media { background: var(--ambar); } .barra i.baixa { background: var(--ruim); }
+  .selos:empty { display: none; }
   .selos { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .35); margin-top: calc(var(--u) * .4); }
   .selo { font-size: calc(var(--u) * 1.05); padding: 0 calc(var(--u) * .55); border-radius: 99px; border: 1px solid currentColor; line-height: 1.6; white-space: nowrap; }
   .st-envenenado { color: #9bd35a; } .st-em_chamas { color: #ff9a4d; } .st-atordoado { color: #e6d36a; } .st-protegido { color: var(--arcano); } .st-regenerando { color: var(--bom); }
@@ -80,13 +87,30 @@
   #baixo { position: absolute; left: calc(var(--u) * 2.4); right: calc(var(--u) * 31); bottom: calc(var(--u) * 2); }
   #palco.batalha #chips { display: none; }
   #palco.batalha .ev { white-space: normal; font-size: calc(var(--u) * 1.3); }
-  #palco.batalha #grupo { left: 58vw; width: auto; top: calc(var(--u) * 6.4); display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * .6); }
+  /* Combate: o tabuleiro à esquerda e uma coluna só à direita (grupo e inimigos em cima, diário embaixo) */
+  #coluna { display: none; }
+  #palco.batalha #coluna { display: flex; flex-direction: column; gap: calc(var(--u) * 1); position: absolute; right: var(--m); width: var(--lat);
+    top: calc(var(--u) * 6.4); bottom: calc(var(--u) * 2); }
+  #palco.batalha #coluna #grupo, #palco.batalha #coluna #baixo { position: static; width: auto; }
+  #palco.batalha #grupo { flex: 0 1 auto; min-height: 0; overflow: hidden; display: grid; grid-template-columns: 1fr; gap: calc(var(--u) * .6); align-content: start; }
+  #palco.batalha #grupo.dois { grid-template-columns: 1fr 1fr; }
   #palco.batalha #grupo.muitos { grid-template-columns: 1fr 1fr 1fr; }
-  #palco.batalha .cartao { padding: calc(var(--u) * .5) calc(var(--u) * .7); gap: calc(var(--u) * .7); }
-  #palco.batalha .retrato { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); font-size: calc(var(--u) * 1.2); }
-  #palco.batalha .nomeP { font-size: calc(var(--u) * 1.35); } #palco.batalha .selo.classe { display: none; }
-  #palco.batalha #grupo.muitos .retrato { display: none; }
-  #palco.batalha #baixo { left: 58vw; right: calc(var(--u) * 2.4); }
+  #palco.batalha #baixo { flex: none; margin-top: auto; }
+  #palco.batalha #narracao { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; padding: calc(var(--u) * 1) calc(var(--u) * 1.4); }
+  /* sem espaço para todos: cartões mais baixos (e, se ainda faltar, três por linha) */
+  #palco.batalha #grupo.compacto .cartao { padding: calc(var(--u) * .35) calc(var(--u) * .6); gap: calc(var(--u) * .6); }
+  #palco.batalha #grupo.compacto .retrato { width: calc(var(--u) * 2.8); height: calc(var(--u) * 2.8); font-size: calc(var(--u) * 1.05); }
+  #palco.batalha #grupo.compacto .nomeP { font-size: calc(var(--u) * 1.3); }
+  #palco.batalha #grupo.compacto .selos { margin-top: calc(var(--u) * .25); } #palco.batalha #grupo.compacto .selo { font-size: calc(var(--u) * .95); }
+  #palco.batalha #grupo.compacto .barra.mana { display: none; }
+  #palco.batalha.apertado #narracao { -webkit-line-clamp: 3; font-size: calc(var(--u) * 1.5); }
+  #palco.batalha.apertado #eventos .ev:not(:last-child) { display: none; }
+  #palco.batalha .cartao { padding: calc(var(--u) * .55) calc(var(--u) * .8); gap: calc(var(--u) * .8); }
+  #palco.batalha .retrato { width: calc(var(--u) * 3.6); height: calc(var(--u) * 3.6); font-size: calc(var(--u) * 1.3); }
+  #palco.batalha .nomeP { font-size: calc(var(--u) * 1.4); } #palco.batalha .selo.classe { display: none; }
+  #palco.batalha #grupo.muitos .retrato { width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); font-size: calc(var(--u) * 1); }
+  #palco.batalha #grupo.muitos .nomeP { font-size: calc(var(--u) * 1.25); }
+  #palco.batalha #grupo .separa { grid-column: 1 / -1; margin: calc(var(--u) * .3) 0 0; color: #e7a79d; font-size: calc(var(--u) * 1.1); letter-spacing: .14em; text-transform: uppercase; }
   #eventos { display: flex; flex-direction: column; gap: calc(var(--u) * .4); margin-bottom: calc(var(--u) * .9); }
   .ev { align-self: flex-start; max-width: 100%; padding: calc(var(--u) * .35) calc(var(--u) * 1); border-radius: calc(var(--u) * .8); background: rgba(25,32,37,.86); border-left: 3px solid var(--linha); font-size: calc(var(--u) * 1.45); animation: entra .35s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ev b { color: var(--ambar); font-weight: 600; }
@@ -102,8 +126,8 @@
   @keyframes pisca { 50% { opacity: .45; } }
 
   /* ── Tabuleiro ── */
-  #arena { position: absolute; left: calc(var(--u) * 2.4); right: 44vw; top: calc(var(--u) * 9.6); bottom: calc(var(--u) * 2); display: flex; align-items: center; justify-content: center; }
-  #tabuleiro { position: relative; background: #1a2026 center/cover no-repeat; border: 2px solid var(--linha); border-radius: calc(var(--u) * .6); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 4) rgba(0,0,0,.6); overflow: hidden; }
+  #arena { position: absolute; left: var(--m); right: calc(var(--lat) + var(--m) * 2); top: calc(var(--u) * 9.6); bottom: calc(var(--u) * 2); display: flex; align-items: center; justify-content: center; }
+  #tabuleiro { flex: none; transition: transform .6s ease; position: relative; background: #1a2026 center/cover no-repeat; border: 2px solid var(--linha); border-radius: calc(var(--u) * .6); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 4) rgba(0,0,0,.6); overflow: hidden; }
   #grade { position: absolute; inset: 0; pointer-events: none;
     background-image: linear-gradient(rgba(230,225,213,.13) 1px, transparent 1px), linear-gradient(90deg, rgba(230,225,213,.13) 1px, transparent 1px); }
   .terreno { position: absolute; border-radius: 4px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: calc(var(--u) * .95); color: rgba(255,255,255,.75); overflow: hidden; line-height: 1.1; padding: 2px; }
@@ -114,9 +138,10 @@
   .terreno.abismo { background: rgba(0,0,0,.92); border: 1px solid #333; }
   #tabuleiro.comImagem .terreno { background: transparent; border-color: transparent; color: transparent; }
   .peca { position: absolute; transition: left .7s cubic-bezier(.3,.8,.3,1), top .7s cubic-bezier(.3,.8,.3,1), opacity .8s, filter .8s; z-index: 2; }
+  .peca .corpo { position: absolute; inset: 0; transform: rotate(var(--contra, 0deg)); transition: transform .6s ease; }
   .peca .disco { position: absolute; left: 14%; right: 14%; top: 5%; bottom: 23%; border-radius: 50%; overflow: hidden; background: var(--sup2); border: 3px solid var(--arcano); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--arcano); box-shadow: 0 3px 8px rgba(0,0,0,.6); }
   .peca.ini .disco { border-color: var(--ruim); color: var(--ruim); background: #2a1716; }
-  .peca .disco img { width: 100%; height: 100%; object-fit: cover; }
+  .peca .disco img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; animation: aparece .5s ease; }
   .peca .rot { position: absolute; left: -32%; right: -32%; bottom: 0; line-height: 1.15; text-align: center; font-size: .6em; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .peca .pv { position: absolute; left: 14%; right: 14%; top: 0; height: 8%; z-index: 1; min-height: 4px; border-radius: 99px; background: #0b0e10; overflow: hidden; border: 1px solid rgba(0,0,0,.6); }
   .peca .pv i { display: block; height: 100%; background: var(--bom); transition: width .6s; }
@@ -131,17 +156,21 @@
   .peca.brilho .disco { animation: brilho .8s; }
   @keyframes brilho { 40% { box-shadow: 0 0 0 4px var(--bom), 0 0 26px 10px rgba(124,196,143,.9); } }
   #fx { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .flutua > span { display: inline-block; transform: rotate(var(--contra, 0deg)); }
   .flutua { position: absolute; transform: translate(-50%,-50%); font-weight: 800; font-size: calc(var(--u) * 2.6); text-shadow: 0 2px 4px #000, 0 0 10px #000; animation: sobe 1.5s ease-out forwards; white-space: nowrap; }
   .flutua.dano { color: #ff8b7a; } .flutua.cura { color: #8be0a0; } .flutua.erro { color: #cfd6da; font-size: calc(var(--u) * 1.8); } .flutua.critico { color: var(--ambar); font-size: calc(var(--u) * 3.6); }
+  @keyframes sobeGirado { 0% { opacity: 0; margin-left: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.15); } 100% { opacity: 0; margin-left: calc(var(--u) * -6); transform: translate(-50%,-50%) scale(1); } }
+  .projetil.fino { width: calc(var(--u) * .8); height: calc(var(--u) * .8); }
   @keyframes sobe { 0% { opacity: 0; margin-top: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.15); } 100% { opacity: 0; margin-top: calc(var(--u) * -6); transform: translate(-50%,-50%) scale(1); } }
   .projetil { position: absolute; width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); border-radius: 50%; transform: translate(-50%,-50%); background: var(--ambar); box-shadow: 0 0 14px 6px currentColor; color: var(--ambar); }
   .impacto { position: absolute; width: 0; height: 0; border-radius: 50%; transform: translate(-50%,-50%); border: 3px solid #fff; animation: impacto .5s ease-out forwards; }
   @keyframes impacto { to { width: calc(var(--u) * 9); height: calc(var(--u) * 9); opacity: 0; border-width: 1px; } }
 
   /* Ordem de iniciativa */
-  #ordem { position: absolute; left: calc(var(--u) * 2.4); right: 44vw; top: calc(var(--u) * 6.4); display: flex; gap: calc(var(--u) * .6); align-items: center; overflow: hidden; }
+  #ordem { position: absolute; left: var(--m); right: calc(var(--lat) + var(--m) * 2); top: calc(var(--u) * 6.4); display: flex; gap: calc(var(--u) * .6); align-items: center; overflow: hidden; }
   #ordem .rodada { color: var(--ambar); font-weight: 700; margin-right: calc(var(--u) * .6); white-space: nowrap; font-size: calc(var(--u) * 1.4); }
-  #ordem .item { padding: calc(var(--u) * .2) calc(var(--u) * .9); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.86); font-size: calc(var(--u) * 1.25); white-space: nowrap; color: var(--apagado); }
+  #ordem .item { flex: none; max-width: calc(var(--u) * 13); overflow: hidden; text-overflow: ellipsis; padding: calc(var(--u) * .2) calc(var(--u) * .9); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.86); font-size: calc(var(--u) * 1.25); white-space: nowrap; color: var(--apagado); }
+  #ordem .item.agora { max-width: calc(var(--u) * 24); }
   #ordem .item.ini { color: #e7a79d; } #ordem .item.agora { border-color: var(--ambar); color: var(--texto); background: rgba(90,66,20,.9); font-weight: 700; }
   #ordem .item.fora { opacity: .35; text-decoration: line-through; }
 
@@ -165,8 +194,11 @@
   #rolagem { position: absolute; inset: 0; z-index: 18; display: flex; align-items: center; justify-content: center; padding: calc(var(--u) * 2.4); background: rgba(0,0,0,.42); pointer-events: none; animation: entra .3s ease; }
   #palco.batalha #rolagem { justify-content: flex-end; background: linear-gradient(90deg, transparent 52%, rgba(0,0,0,.55) 60%); }
   #rolagem .rCaixa { width: min(78vw, calc(var(--u) * 52)); padding: calc(var(--u) * 2) calc(var(--u) * 2.4) calc(var(--u) * 2.2); border-radius: calc(var(--u) * 1.6); background: rgba(25,32,37,.97); border: 2px solid rgba(227,154,74,.55); box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.65); text-align: center; }
-  #palco.batalha #rolagem .rCaixa { width: calc(42vw - var(--u) * 2.4); }
-  .rTitulo { font-size: calc(var(--u) * 2.5); margin-bottom: calc(var(--u) * 1.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #palco.batalha #rolagem .rCaixa { width: var(--lat); }
+  #palco.batalha #rolagem { padding-right: var(--m); background: linear-gradient(90deg, transparent calc(100% - var(--lat) - var(--m) * 3), rgba(0,0,0,.55) calc(100% - var(--lat) - var(--m))); }
+  .cenaGolpe { display: block; width: 100%; height: calc(var(--u) * 12.5); border-radius: calc(var(--u) * 1.2); margin: 0 auto; box-shadow: 0 calc(var(--u) * .4) calc(var(--u) * 1.6) rgba(0,0,0,.5); }
+  .rCaixa.rEfeito .rTitulo { margin-bottom: calc(var(--u) * 1); }
+  .rTitulo { font-size: calc(var(--u) * 2.3); line-height: 1.2; margin-bottom: calc(var(--u) * 1.3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .poli { position: relative; width: calc(var(--u) * 7.5); height: calc(var(--u) * 7.5); margin: 0 auto; }
   .poli.grande { width: calc(var(--u) * 12.5); height: calc(var(--u) * 12.5); }
   .poli svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -195,8 +227,22 @@
   #votacao .op span { position: relative; } #votacao .op .quem { color: var(--apagado); font-size: calc(var(--u) * 1.4); }
   #votacao .tempo { height: calc(var(--u) * .5); border-radius: 99px; background: #0b0e10; margin-top: calc(var(--u) * 1.4); overflow: hidden; }
   #votacao .tempo i { display: block; height: 100%; background: var(--ambar); transition: width 1s linear; }
-  #telaCheia { position: absolute; right: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 30; padding: calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.9); color: var(--apagado); font: inherit; font-size: calc(var(--u) * 1.3); cursor: pointer; opacity: .0; transition: opacity .4s; }
-  body:hover #telaCheia, #telaCheia:focus { opacity: 1; }
+  #botoes { position: absolute; right: var(--m); bottom: calc(var(--u) * 2); z-index: 30; display: flex; gap: calc(var(--u) * .7); opacity: 0; transition: opacity .4s; }
+  body:hover #botoes, #botoes:focus-within, #botoes.mostra { opacity: 1; }
+  #botoes button { padding: calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.92); color: var(--texto); font: inherit; font-size: calc(var(--u) * 1.3); cursor: pointer; white-space: nowrap; }
+  #botoes button:hover, #botoes button:focus-visible { border-color: var(--ambar); outline: none; }
+  #botoes button[aria-pressed="true"] { border-color: var(--ambar); background: rgba(90,66,20,.92); }
+  /* Mapa deitado: só o tabuleiro, do tamanho da tela (o mapa em pé gira para a TV deitada na mesa) */
+  #placaVez { display: none; }
+  #palco.mapaGrande #topo, #palco.mapaGrande #ordem, #palco.mapaGrande #coluna, #palco.mapaGrande #grupo, #palco.mapaGrande #baixo { display: none; }
+  #palco.mapaGrande #arena { left: calc(var(--u) * 1); right: calc(var(--u) * 1); top: calc(var(--u) * 1); bottom: calc(var(--u) * 1); }
+  #palco.mapaGrande #placaVez { display: block; position: absolute; left: calc(var(--u) * 1.4); top: calc(var(--u) * 1.2); z-index: 12; padding: calc(var(--u) * .35) calc(var(--u) * 1.1);
+    border-radius: 99px; background: rgba(17,21,24,.88); border: 1px solid var(--ambar); color: var(--texto); font-size: calc(var(--u) * 1.5); pointer-events: none; }
+  #palco.mapaGrande #placaVez:empty { display: none; }
+  #palco.mapaGrande #veu { background: rgba(10,12,14,.92); }
+  #palco.mapaGrande #rolagem { justify-content: center; padding-right: calc(var(--u) * 2.4); background: rgba(0,0,0,.38); }
+  #palco.mapaGrande #rolagem .rCaixa { width: min(60vw, calc(var(--u) * 52)); }
+  #palco.mapaGrande .peca .rot { font-size: .5em; }
   #espera { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: calc(var(--u) * 1.4); padding: 10vh 10vw; }
   #espera h2 { font-size: calc(var(--u) * 4.4); margin: 0; color: var(--brasa); font-weight: 600; }
   #espera p { margin: 0; color: var(--apagado); font-size: calc(var(--u) * 2.1); }
@@ -206,8 +252,10 @@
     #grupo { right: calc(var(--u) * 1.5); left: calc(var(--u) * 1.5); width: auto; top: auto; bottom: 30vh; flex-direction: row; flex-wrap: wrap; }
     #grupo .cartao { flex: 1 1 42%; } #baixo, #palco.batalha #baixo { right: calc(var(--u) * 2.4); }
     #arena, #ordem { right: calc(var(--u) * 2.4); } #arena { bottom: 56vh; }
-    #palco.batalha #grupo { left: calc(var(--u) * 1.5); top: auto; bottom: 30vh; } #palco.batalha #baixo { left: calc(var(--u) * 2.4); }
-    #palco.batalha #rolagem { justify-content: center; background: rgba(0,0,0,.42); } #palco.batalha #rolagem .rCaixa { width: min(88vw, calc(var(--u) * 52)); }
+    #palco.batalha #coluna { left: calc(var(--u) * 1.5); right: calc(var(--u) * 1.5); width: auto; top: 46vh; }
+    #palco.batalha #grupo { grid-template-columns: 1fr 1fr; }
+    #palco.batalha #rolagem { justify-content: center; padding-right: calc(var(--u) * 2.4); background: rgba(0,0,0,.42); } #palco.batalha #rolagem .rCaixa { width: min(88vw, calc(var(--u) * 52)); }
+    #palco.mapaGrande #arena { bottom: calc(var(--u) * 1); }
   }
 </style>
 </head>
@@ -236,6 +284,8 @@
   </div>
   <div id="ordem" hidden></div>
   <div id="arena" hidden><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
+  <div id="placaVez"></div>
+  <div id="coluna"></div>
   <div id="grupo"></div>
   <div id="baixo">
     <div id="eventos"></div>
@@ -245,9 +295,10 @@
   <div id="espera" hidden><h2 class="titulo" id="esperaTitulo"></h2><p id="esperaTexto"></p></div>
   <div id="votacao" hidden></div>
   <div id="clarao"></div>
-  <button id="telaCheia" type="button"></button>
+  <div id="botoes"><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
 </div>
 
+<script src="/projecao-golpe.js"></script>
 <script>
 (function () {
   'use strict';
@@ -268,6 +319,11 @@
   var mostrado = null;          // último estado desenhado (a vida e a vez esperam os dados pararem)
   var geracaoFila = 0, rolagemAtiva = false;
   var fundoAtual = '', camada = 0, mapaAssinatura = '';
+  var AM = window.AnimacaoMesa || null;  // cena do golpe (projecao-golpe.js); sem ela, fica a animação simples
+  var GUARDA_MAPA = 'mesaviva.projecao.mapaGrande';
+  var mapaGrande = false;
+  try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
+  var reduzirMovimento = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
 
   var NOME_STATUS = { envenenado: ['Envenenado', 'Poisoned'], em_chamas: ['Em chamas', 'Burning'], atordoado: ['Atordoado', 'Stunned'], protegido: ['Protegido', 'Shielded'], regenerando: ['Regenerando', 'Regenerating'] };
   var NOME_ELEMENTO = { fogo: ['Fogo', 'Fire'], gelo: ['Gelo', 'Ice'], raio: ['Raio', 'Lightning'], veneno: ['Veneno', 'Poison'], luz: ['Luz', 'Light'], sombra: ['Sombra', 'Shadow'] };
@@ -285,6 +341,13 @@
     $('#tCodigo').textContent = tr('Código da tela', 'Screen code');
     $('#tMesa').textContent = tr('Mesa', 'Table');
     $('#telaCheia').textContent = tr('Tela cheia', 'Full screen');
+    textoMapaGrande();
+  }
+  function textoMapaGrande() {
+    var b = $('#mapaGrande');
+    b.textContent = mapaGrande ? tr('Voltar ao painel', 'Back to the panel') : tr('Expandir o mapa', 'Expand the map');
+    b.title = tr('Mapa do combate na tela toda, deitado como um tabuleiro (tecla M)', 'Combat map on the whole screen, lying like a board (key M)');
+    b.setAttribute('aria-pressed', mapaGrande ? 'true' : 'false');
   }
 
   // ── Rede ──
@@ -395,8 +458,8 @@
     if (novas.length) ultimoLog = novas[novas.length - 1].id;
     var eventos = [];
     novas.forEach(function (l) { var ev = interpretar(l, e, antes); if (ev) eventos.push(ev); });
-    var ehRolagem = function (x) { return x.tipo === 'rolagem'; };
-    var segurar = rolagemAtiva || eventos.some(ehRolagem) || fila.some(function (x) { return x.tipo === 'rolagem' || x.tipo === 'estado'; });
+    var ehRolagem = function (x) { return x.tipo === 'rolagem' || x.tipo === 'efeito'; };
+    var segurar = rolagemAtiva || eventos.some(ehRolagem) || fila.some(function (x) { return ehRolagem(x) || x.tipo === 'estado'; });
     if (!segurar) {
       // nada rolando: a mesa muda já e os avisos entram em seguida
       aplicar(e, false);
@@ -421,6 +484,8 @@
     desenharFundo(e);
     var emBatalha = !!(e.combate && e.combate.mapa);
     $('#palco').classList.toggle('batalha', !!e.combate);
+    arrumarColuna(!!e.combate);
+    arrumarMapaGrande(emBatalha);
     desenharEspera(e);
     desenharTabuleiro(e, emBatalha);
     desenharOrdem(e);
@@ -428,6 +493,7 @@
     desenharNarracao(e, primeira);
     desenharSituacao(e);
     desenharVotacao(e);
+    caberGrupo();
     if (antes && !primeira) mostrarDiferencas(antes, e);
   }
 
@@ -444,6 +510,30 @@
     c.mesa.votacao = base.mesa.votacao;
     c.mesa.narrando = '';
     return c;
+  }
+
+  /** No combate, o grupo e o diário ficam numa coluna só à direita (um embaixo do outro, sem se cobrir). */
+  function arrumarColuna(combate) {
+    var col = $('#coluna'), palco = $('#palco'), grupo = $('#grupo'), baixo = $('#baixo');
+    if (combate && grupo.parentNode !== col) { col.appendChild(grupo); col.appendChild(baixo); }
+    if (!combate && grupo.parentNode === col) { palco.insertBefore(grupo, col.nextSibling); palco.insertBefore(baixo, grupo.nextSibling); }
+  }
+  /** Mapa deitado: o botão só aparece com tabuleiro; a escolha fica guardada para os próximos combates. */
+  function arrumarMapaGrande(emBatalha) {
+    var b = $('#mapaGrande');
+    b.hidden = !emBatalha;
+    var antes = $('#palco').classList.contains('mapaGrande');
+    var agora = emBatalha && mapaGrande;
+    $('#palco').classList.toggle('mapaGrande', agora);
+    textoMapaGrande();
+    if (antes !== agora) requestAnimationFrame(ajustarTabuleiro);
+  }
+  function alternarMapaGrande() {
+    mapaGrande = !mapaGrande;
+    try { localStorage.setItem(GUARDA_MAPA, mapaGrande ? '1' : '0'); } catch (e) {}
+    arrumarMapaGrande(!!(mostrado && mostrado.combate && mostrado.combate.mapa));
+    $('#botoes').classList.add('mostra'); clearTimeout(alternarMapaGrande.timer);
+    alternarMapaGrande.timer = setTimeout(function () { $('#botoes').classList.remove('mostra'); }, 2500);
   }
 
   function desenharTopo(e) {
@@ -489,18 +579,27 @@
   function limparTabuleiro() {
     var tab = $('#tabuleiro');
     Array.prototype.slice.call(tab.querySelectorAll('.peca, .terreno')).forEach(function (n) { n.remove(); });
-    tab.style.backgroundImage = ''; tab.classList.remove('comImagem');
+    tab.style.backgroundImage = ''; tab.classList.remove('comImagem'); delete tab.dataset.img;
   }
   function ajustarTabuleiro() {
     var e = mostrado; if (!e || !e.combate || !e.combate.mapa) return;
-    var m = e.combate.mapa, arena = $('#arena'), tab = $('#tabuleiro');
+    var m = e.combate.mapa, arena = $('#arena'), tab = $('#tabuleiro'), palco = $('#palco');
+    // a coluna da direita fica com o que o mapa não usa (o mapa em pé deixa sobra): de 34% a 50% da tela
+    if (!palco.classList.contains('mapaGrande') && innerWidth > innerHeight && arena.clientHeight) {
+      var u = Math.min(22, Math.max(8, innerWidth * 0.0105)), precisa = arena.clientHeight * m.colunas / m.linhas;
+      palco.style.setProperty('--lat', Math.round(Math.max(innerWidth * 0.34, Math.min(innerWidth * 0.5, innerWidth - precisa - u * 2.4 * 3))) + 'px');
+    } else palco.style.removeProperty('--lat');
     var L = arena.clientWidth, A = arena.clientHeight; if (!L || !A) return;
-    var lado = Math.floor(Math.min(L / m.colunas, A / m.linhas));
+    // mapa deitado: o mapa em pé gira 90° para ocupar a tela deitada (as peças e os números continuam de pé)
+    var girar = $('#palco').classList.contains('mapaGrande') && m.linhas > m.colunas && L > A;
+    var lado = girar ? Math.floor(Math.min(L / m.linhas, A / m.colunas)) : Math.floor(Math.min(L / m.colunas, A / m.linhas));
     tab.style.width = lado * m.colunas + 'px'; tab.style.height = lado * m.linhas + 'px';
+    tab.style.transform = girar ? 'rotate(90deg)' : '';
+    tab.style.setProperty('--contra', girar ? '-90deg' : '0deg');
     $('#grade').style.backgroundSize = lado + 'px ' + lado + 'px';
     tab.style.fontSize = Math.max(9, lado * 0.34) + 'px';
   }
-  window.addEventListener('resize', ajustarTabuleiro);
+  window.addEventListener('resize', function () { ajustarTabuleiro(); caberGrupo(); });
 
   function desenharTabuleiro(e, emBatalha) {
     var arena = $('#arena');
@@ -530,14 +629,17 @@
       var p = pecas[o.id];
       if (!p) {
         p = el('div', 'peca ' + (ini ? 'ini' : 'pj'));
-        var disco = el('div', 'disco'); retrato(disco, ini ? '' : dono.imagem, dono.nome);
+        var corpo = el('div', 'corpo');
+        var disco = el('div', 'disco');
         var pv = el('div', 'pv'); pv.appendChild(el('i'));
-        p.appendChild(pv); p.appendChild(disco); p.appendChild(el('div', 'rot', dono.nome));
+        corpo.appendChild(pv); corpo.appendChild(disco); corpo.appendChild(el('div', 'rot', dono.nome));
+        p.appendChild(corpo);
         p.style.width = (100 / m.colunas) + '%'; p.style.height = (100 / m.linhas) + '%';
         p.style.left = (pos.x / m.colunas * 100) + '%'; p.style.top = (pos.y / m.linhas * 100) + '%';
         tab.insertBefore(p, $('#fx'));
         pecas[o.id] = p;
       }
+      retrato(p.querySelector('.disco'), ini ? dono.icone : dono.imagem, dono.nome);
       p.style.left = (pos.x / m.colunas * 100) + '%'; p.style.top = (pos.y / m.linhas * 100) + '%';
       p.querySelector('.pv i').style.width = Math.max(0, Math.min(100, dono.pv / Math.max(1, dono.pvMax) * 100)) + '%';
       p.classList.toggle('caido', dono.pv <= 0);
@@ -548,25 +650,47 @@
   function acharPorId(lista, id) { for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return lista[i]; return null; }
   function acharPorUid(lista, uid) { for (var i = 0; i < lista.length; i++) if (lista[i].uid === uid) return lista[i]; return null; }
   function iniciais(nome) { var p = String(nome || '?').trim().split(/\s+/); return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
+  /** Imagem num círculo (retrato do jogador, ícone do inimigo). Só troca quando a imagem muda; enquanto carrega, as iniciais. */
   function retrato(caixa, url, nome) {
-    caixa.textContent = iniciais(nome);
-    if (!url || !/^(https?:)?\/\//.test(url) && url.charAt(0) !== '/') return;
+    url = url && (/^(https?:)?\/\//.test(url) || url.charAt(0) === '/') ? url : '';
+    if (caixa.dataset.url === url && caixa.firstChild) return;
+    caixa.dataset.url = url;
+    if (!caixa.querySelector('img')) caixa.textContent = iniciais(nome);
+    if (!url) { caixa.textContent = iniciais(nome); return; }
     var img = new Image();
-    img.onload = function () { caixa.textContent = ''; caixa.appendChild(img); };
-    img.alt = ''; img.src = url;
+    img.onload = function () { if (caixa.dataset.url !== url) return; caixa.textContent = ''; caixa.appendChild(img); };
+    img.alt = ''; img.decoding = 'async'; img.src = url;
+  }
+  /** Imagem de quem tem esse nome: o ícone do inimigo ou o retrato da ficha (sem acento; aceita só o primeiro nome). */
+  function semAcento(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); }
+  function retratoDe(nome) {
+    var e = anterior || mostrado; if (!e) return '';
+    var alvo = semAcento(nome); if (!alvo) return '';
+    var i, lista = [];
+    [e.combate, mostrado && mostrado.combate].forEach(function (c) { if (c) lista = lista.concat(c.inimigos); });
+    for (i = 0; i < lista.length; i++) if (semAcento(lista[i].nome) === alvo) return lista[i].icone || '';
+    for (i = 0; i < e.fichas.length; i++) if (semAcento(e.fichas[i].nome) === alvo) return e.fichas[i].imagem || '';
+    for (i = 0; i < e.fichas.length; i++) { var n = semAcento(e.fichas[i].nome); if (n.indexOf(alvo + ' ') === 0 || alvo.indexOf(n + ' ') === 0) return e.fichas[i].imagem || ''; }
+    return '';
   }
 
   function desenharOrdem(e) {
     var o = $('#ordem'); var c = e.combate;
     o.hidden = !c;
-    if (!c) return;
+    var placa = $('#placaVez');
+    if (!c) { placa.textContent = ''; return; }
+    var atual = c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null;
+    placa.textContent = (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada + (atual && !c.pausado ? tr(' · Vez de ', ' · Turn: ') + atual.nome : '');
     o.textContent = '';
     o.appendChild(el('span', 'rodada', (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada));
     var n = c.ordem.length, vez = n ? c.vez % n : 0;
     for (var k = 0; k < n; k++) {
       var p = c.ordem[(vez + k) % n];
       var dono = p.tipo === 'ini' ? acharPorId(c.inimigos, p.id) : acharPorUid(e.fichas, p.id);
-      var it = el('span', 'item' + (p.tipo === 'ini' ? ' ini' : '') + (k === 0 ? ' agora' : '') + (dono && dono.pv <= 0 ? ' fora' : ''), p.nome);
+      // quem joga agora aparece com o nome todo; os próximos, com o primeiro nome (cabem mais na linha)
+      var curto = k === 0 || p.tipo === 'ini' ? p.nome : String(p.nome || '').split(/[\s,]+/)[0];
+      var it = el('span', 'item' + (p.tipo === 'ini' ? ' ini' : '') + (k === 0 ? ' agora' : '') + (dono && dono.pv <= 0 ? ' fora' : ''), curto);
+      it.title = p.nome;
       o.appendChild(it);
     }
   }
@@ -578,23 +702,35 @@
     var lista = e.fichas.map(function (f) { return { id: f.uid, ini: false, d: f }; });
     if (c) c.inimigos.forEach(function (i) { lista.push({ id: i.id, ini: true, d: i }); });
     var vistos = {};
+    // no combate, uma linha separa o grupo dos inimigos
+    var separa = caixa.querySelector('.separa');
+    var temInimigos = lista.some(function (x) { return x.ini; });
+    if (c && temInimigos && !separa) { separa = el('div', 'separa'); caixa.appendChild(separa); }
+    if (separa && !(c && temInimigos)) { separa.remove(); separa = null; }
+    if (separa) separa.textContent = tr('Inimigos', 'Enemies');
     lista.forEach(function (x) {
       vistos[x.id] = true;
       var card = cartoes[x.id];
       if (!card) {
         card = el('div', 'cartao' + (x.ini ? ' ini' : ''));
-        var r = el('div', 'retrato'); retrato(r, x.ini ? '' : x.d.imagem, x.d.nome);
+        var r = el('div', 'retrato');
         var dados = el('div', 'dados');
-        var l1 = el('div', 'linha1'); l1.appendChild(el('span', 'nomeP')); l1.appendChild(el('span', 'sub'));
-        var b = el('div', 'barra'); b.appendChild(el('i'));
-        dados.appendChild(l1); dados.appendChild(b);
+        dados.appendChild(el('div', 'nomeP'));
+        var lp = el('div', 'linhaPv'), b = el('div', 'barra'); b.appendChild(el('i'));
+        lp.appendChild(b); lp.appendChild(el('span', 'sub'));
+        dados.appendChild(lp);
         if (!x.ini) { var bm = el('div', 'barra mana'); bm.appendChild(el('i')); dados.appendChild(bm); }
         dados.appendChild(el('div', 'selos'));
         card.appendChild(r); card.appendChild(dados);
-        caixa.appendChild(card); cartoes[x.id] = card;
+        cartoes[x.id] = card;
       }
+      // a ordem na tela: o grupo, a linha "Inimigos" e os inimigos
+      caixa.appendChild(card);
+      if (separa && !x.ini) caixa.appendChild(separa);
       var d = x.d, fr = Math.max(0, Math.min(1, d.pv / Math.max(1, d.pvMax)));
+      retrato(card.querySelector('.retrato'), x.ini ? d.icone : d.imagem, d.nome);
       card.querySelector('.nomeP').textContent = d.nome;
+      card.title = d.nome;
       card.querySelector('.sub').textContent = x.ini ? (d.fugiu ? tr('fugiu', 'fled') : d.pv + ' / ' + d.pvMax) : d.pv + ' / ' + d.pvMax + ' PV';
       var barra = card.querySelector('.barra i');
       barra.style.width = fr * 100 + '%'; barra.className = fr <= 0.25 ? 'baixa' : fr <= 0.5 ? 'media' : '';
@@ -613,7 +749,23 @@
       }
     });
     Object.keys(cartoes).forEach(function (id) { if (!vistos[id]) { cartoes[id].remove(); delete cartoes[id]; } });
-    caixa.classList.toggle('muitos', lista.length > 8);
+    caixa.classList.toggle('dois', lista.length > 4 && lista.length <= 10);
+    caixa.classList.toggle('muitos', lista.length > 10);
+    caberGrupo();
+  }
+  /** No combate, todos os cartões têm de aparecer: se não couberem, ficam compactos e depois três por linha. */
+  function caberGrupo() {
+    var caixa = $('#grupo'), palco = $('#palco'), n = Object.keys(cartoes).length;
+    caixa.classList.remove('compacto'); palco.classList.remove('apertado');
+    caixa.classList.toggle('dois', n > 4 && n <= 10); caixa.classList.toggle('muitos', n > 10);
+    if (!palco.classList.contains('batalha') || palco.classList.contains('mapaGrande')) return;
+    var sobra = function () { return caixa.scrollHeight > caixa.clientHeight + 2; };
+    if (!sobra()) return;
+    caixa.classList.add('compacto');                                   // 1) cartões mais baixos
+    if (!sobra()) return;
+    palco.classList.add('apertado');                                   // 2) narração de 3 linhas e um aviso só
+    if (!sobra() || caixa.classList.contains('muitos')) return;
+    caixa.classList.remove('dois'); caixa.classList.add('muitos');    // 3) três por linha
   }
 
   // ── Narração, eventos e situação ──
@@ -636,6 +788,7 @@
     if (res) e.appendChild(el('span', 'res', res));
     caixa.appendChild(e);
     while (caixa.children.length > ($('#palco').classList.contains('batalha') ? 2 : 4)) caixa.removeChild(caixa.firstChild);
+    caberGrupo();                                                         // o diário cresceu: a coluna do combate se ajusta
   }
   function desenharSituacao(e) {
     var s = $('#situacao'), m = e.mesa, c = e.combate, txt = '', pisca = false;
@@ -684,8 +837,22 @@
     if (d && (typeof d.d20 === 'number' || (d.dano && typeof d.dano.total === 'number'))) {
       return { tipo: 'rolagem', l: l, d: d, golpe: ev && ev.tipo === 'ataque' ? ev : null };
     }
+    // magia sem dado (bênção, escudo, teleporte...): a cena curta e depois a linha no diário
+    if (l.tipo !== 'roll' && l.dados && l.dados.efeito && l.dados.efeito.tipo) return { tipo: 'efeito', l: l, linha: ev };
     return ev;
   }
+  /** "Ana conjura Bênção em Bia" (a ação vem sem o nome: "Conjura Bênção em Bia."). */
+  function tituloEfeito(l) {
+    var s = String(l.texto || '').trim().replace(/\.$/, '');
+    if (l.tipo !== 'acao' || !l.nome || !s) return s;
+    return l.nome + ' ' + s.charAt(0).toLowerCase() + s.slice(1);
+  }
+  function efeitoDe(m) {
+    var de = String(m.de || ''), para = String(m.para || '') || de;
+    return { tipo: AM ? AM.tipoDoEfeito(String(m.tipo || '')) : 'magia', quem: de, emQuem: para, chegada: m.chegada === true, emSi: para === de };
+  }
+  /** Pode mostrar a cena: o desenho carregou e o aparelho não pediu menos movimento. */
+  function comCena() { return !!AM && !reduzirMovimento(); }
   function interpretarLinha(l, e, antes) {
     var t = l.texto || '';
     if (l.tipo === 'narr') return null;                                   // a narração aparece na caixa própria
@@ -712,6 +879,7 @@
     return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: t };
   }
 
+  function ehAnimada(x) { return x.tipo === 'rolagem' || x.tipo === 'efeito'; }
   function rodarFila() {
     if (filaRodando) return;
     var ev = fila.shift();
@@ -729,8 +897,17 @@
         espera = ev.dado ? 1500 : 1000;
       }
       else if (ev.tipo === 'estado') { aplicar(ev.e, false); espera = 150; }
+      else if (ev.tipo === 'efeito') {
+        if (comCena() && fila.filter(ehAnimada).length < 6) {
+          var ge = geracaoFila;
+          mostrarEfeito(ev, function () { if (ge !== geracaoFila) return; filaRodando = false; rodarFila(); });
+          return;
+        }
+        if (ev.linha) evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || '');
+        espera = 300;
+      }
       else if (ev.tipo === 'rolagem') {
-        var esperando = fila.filter(function (x) { return x.tipo === 'rolagem'; }).length;
+        var esperando = fila.filter(ehAnimada).length;
         if (esperando < 6) {
           var g = geracaoFila;
           rolarDados(ev, function () { if (g !== geracaoFila) return; filaRodando = false; rodarFila(); });
@@ -796,7 +973,7 @@
   /** Mostra uma rolagem: o d20 gira e para (com o golpe no tabuleiro), depois os dados de dano. Chama [fim] quando os dados param. */
   function rolarDados(ev, fim) {
     var d = ev.d, l = ev.l, ger = geracaoFila, feito = false, sorteio = null, timers = [];
-    var reduzir = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var reduzir = reduzirMovimento(), cena = null;
     var t = reduzir ? { g20: 250, l20: 1100, gd: 250, ld: 1300 } : { g20: 1300, l20: 800, gd: 1000, ld: 1200 };
     var temD20 = typeof d.d20 === 'number';
     var dano = d.dano && typeof d.dano.total === 'number' ? d.dano : null;
@@ -835,6 +1012,7 @@
       if (feito) return;
       feito = true;
       clearInterval(sorteio); timers.forEach(clearTimeout);
+      if (cena) cena.parar();
       fundo.remove();
       rolagemAtiva = false;
       if (ger !== geracaoFila) return;
@@ -863,49 +1041,114 @@
       if (dadosDano.length) { girar(dadosDano); depois(t.gd, function () { parar(dadosDano); mostrarTotal(); }); }
       else mostrarTotal();
     };
-    if (temD20) {
-      girar([d20]);
-      depois(t.g20, function () {
-        parar([d20]);
-        conta20.classList.add('on'); selo20.classList.add('on');
-        anuncio.textContent = tituloRolagem(l) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
-        if (ev.golpe) golpe(ev.golpe); else if (d.d20 === 20) clarao('critico');
-        depois(t.l20, faseDano);
+    /** Toca uma cena (golpe ou efeito) no lugar de [lugar] e segue com [depoisDela]. */
+    var tocarCena = function (o, duracao, lugar, aoQuadro, depoisDela) {
+      cena = AM.cena(o);
+      if (lugar) { lugar.hidden = true; caixa.insertBefore(cena.canvas, lugar); } else caixa.insertBefore(cena.canvas, caixa.children[1] || null);
+      cena.tocar(duracao, aoQuadro, function () {
+        depois(140, function () { cena.canvas.remove(); cena = null; caixa.style.transform = ''; if (lugar) lugar.hidden = false; depoisDela(); });
       });
-    } else faseDano();
-    setTimeout(acabar, 15000);                                            // rede de segurança
+    };
+    /** O golpe desenhado entre o d20 e o dano (forma e elemento vêm do servidor): o tabuleiro bate junto. */
+    var faseGolpe = function () {
+      var acertou = passou(d), critico = acertou && (d.d20 === 20 || !!(dano && dano.critico));
+      var nomes = AM.nomes(tituloRolagem(l)), forma = AM.formaDe(d.golpe);
+      var duracao = critico ? AM.DURACAO_CRITICO : AM.DURACAO;
+      if (ev.golpe) timers.push(setTimeout(function () { if (!feito) golpe(ev.golpe, d.golpe); }, Math.max(0, duracao * 0.5 - 300)));
+      else if (critico) timers.push(setTimeout(function () { if (!feito) clarao('critico'); }, duracao * 0.5));
+      tocarCena({ tipo: 'golpe', golpe: d.golpe, acertou: acertou, critico: critico, atacante: nomes[0], alvo: nomes[1], doInimigo: d.inimigo === true,
+        imagemAtacante: retratoDe(nomes[0]), imagemAlvo: retratoDe(nomes[1]), fundo: (mostrado && mostrado.mesa.fundo) || '', textoCritico: tr('CRÍTICO!', 'CRITICAL!') },
+        duracao, d20.pd.caixa,
+        function (k) { var p = AM.tremor(k, acertou, critico, forma); caixa.style.transform = p.x || p.y ? 'translate(' + (p.x * 1.6).toFixed(1) + 'px,' + (p.y * 1.6).toFixed(1) + 'px)' : ''; },
+        faseDano);
+    };
+    var comecar = function () {
+      if (temD20) {
+        girar([d20]);
+        depois(t.g20, function () {
+          parar([d20]);
+          conta20.classList.add('on'); selo20.classList.add('on');
+          anuncio.textContent = tituloRolagem(l) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
+          if (comCena() && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
+          if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
+          depois(t.l20, faseDano);
+        });
+      } else faseDano();
+    };
+    // cura (poção, magia): primeiro a cena do efeito, depois os dados
+    if (comCena() && d.efeito && d.efeito.tipo) {
+      var ef = efeitoDe(d.efeito);
+      tocarCena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' },
+        AM.DURACAO_EFEITO, null, null, comecar);
+    } else comecar();
+    setTimeout(acabar, 18000);                                            // rede de segurança
   }
 
-  function centro(id) {
-    var p = pecas[id], tab = $('#tabuleiro'); if (!p || $('#arena').hidden) return null;
-    var a = p.getBoundingClientRect(), b = tab.getBoundingClientRect();
-    return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, lado: a.width };
+  /** Magia sem dado (bênção, escudo, sono, teleporte...): a cena curta numa caixa e depois a linha no diário. */
+  function mostrarEfeito(ev, fim) {
+    var l = ev.l, ger = geracaoFila, feito = false, ef = efeitoDe(l.dados.efeito);
+    rolagemAtiva = true;
+    var velho = $('#rolagem'); if (velho) velho.remove();
+    var fundo = el('div'); fundo.id = 'rolagem';
+    var caixa = el('div', 'rCaixa rEfeito'); fundo.appendChild(caixa);
+    caixa.appendChild(el('div', 'rTitulo titulo', tituloEfeito(l)));
+    var cena = AM.cena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' });
+    caixa.appendChild(cena.canvas);
+    $('#palco').appendChild(fundo);
+    var acabar = function () {
+      if (feito) return;
+      feito = true;
+      cena.parar(); fundo.remove(); rolagemAtiva = false;
+      if (ger !== geracaoFila) return;
+      if (ev.linha) { try { evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || ''); } catch (x) {} }
+      fim();
+    };
+    // no tabuleiro, a peça de quem recebe brilha quando o efeito chega
+    setTimeout(function () { var id = idDoNome(ef.emQuem, anterior || mostrado, mostrado); if (!feito && id) pulsar(pecas[id], 'brilho', 820); }, AM.DURACAO_EFEITO * (ef.emSi ? 0.15 : 0.42));
+    cena.tocar(AM.DURACAO_EFEITO, null, function () { setTimeout(acabar, 220); });
+    setTimeout(acabar, 6000);
   }
+
+  /** Centro da peça em coordenadas do tabuleiro (vale também com o mapa deitado, girado). */
+  function centro(id) {
+    var p = pecas[id]; if (!p || $('#arena').hidden) return null;
+    return { x: p.offsetLeft + p.offsetWidth / 2, y: p.offsetTop + p.offsetHeight / 2, lado: p.offsetWidth };
+  }
+  function girado() { return ($('#tabuleiro').style.transform || '').indexOf('rotate') >= 0; }
   function flutuar(id, texto, classe) {
     var c = centro(id);
-    if (c) { var f = el('div', 'flutua ' + classe, texto); f.style.left = c.x + 'px'; f.style.top = (c.y - c.lado * 0.3) + 'px'; $('#fx').appendChild(f); setTimeout(function () { f.remove(); }, 1600); }
+    if (!c) return;
+    var f = el('div', 'flutua ' + classe); f.appendChild(el('span', '', texto));
+    // com o mapa girado, "acima da peça" na tela é à esquerda no tabuleiro
+    if (girado()) { f.style.left = (c.x - c.lado * 0.3) + 'px'; f.style.top = c.y + 'px'; f.style.animationName = 'sobeGirado'; }
+    else { f.style.left = c.x + 'px'; f.style.top = (c.y - c.lado * 0.3) + 'px'; }
+    $('#fx').appendChild(f); setTimeout(function () { f.remove(); }, 1600);
   }
   function pulsar(elem, classe, ms) { if (!elem) return; elem.classList.remove(classe); void elem.offsetWidth; elem.classList.add(classe); setTimeout(function () { elem.classList.remove(classe); }, ms); }
 
   /** Animação de um ataque: quem bate avança (corpo a corpo) ou dispara (à distância); o alvo treme ou o golpe passa. */
-  function golpe(ev) {
+  function golpe(ev, g) {
     var a = centro(ev.de), b = centro(ev.para);
     if (ev.critico && ev.acertou) clarao('critico');
     if (!a || !b) return;                                  // sem tabuleiro (ou sem a peça): fica só a linha do evento
     var dx = b.x - a.x, dy = b.y - a.y, dist = Math.sqrt(dx * dx + dy * dy) / a.lado;
     var peca = pecas[ev.de];
-    if (dist <= 1.6) {
+    var forma = g && AM ? AM.formaDe(g) : '', cor = g && AM ? AM.corCss(g) : '';
+    ev.cor = cor;
+    if (forma ? AM.corpoACorpo(forma) && dist <= 3 : dist <= 1.6) {
       if (peca.animate) peca.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(' + dx * 0.55 + 'px,' + dy * 0.55 + 'px)', offset: 0.45 }, { transform: 'translate(0,0)' }], { duration: 520, easing: 'ease-in-out' });
       setTimeout(function () { acerto(ev, b); }, 230);
     } else {
-      var pr = el('div', 'projetil'); pr.style.left = a.x + 'px'; pr.style.top = a.y + 'px'; $('#fx').appendChild(pr);
+      var pr = el('div', 'projetil' + (forma === 'tiro' || forma === 'virote' || forma === 'flecha' ? ' fino' : '')); pr.style.left = a.x + 'px'; pr.style.top = a.y + 'px';
+      if (cor) { pr.style.color = cor; pr.style.background = cor; }
+      $('#fx').appendChild(pr);
       var fim = function () { pr.remove(); acerto(ev, b); };
       if (pr.animate) pr.animate([{ left: a.x + 'px', top: a.y + 'px' }, { left: b.x + 'px', top: b.y + 'px' }], { duration: 380, easing: 'ease-in' }).onfinish = fim; else setTimeout(fim, 100);
     }
   }
   function acerto(ev, b) {
     if (ev.acertou) {
-      var imp = el('div', 'impacto'); imp.style.left = b.x + 'px'; imp.style.top = b.y + 'px'; $('#fx').appendChild(imp); setTimeout(function () { imp.remove(); }, 520);
+      var imp = el('div', 'impacto'); imp.style.left = b.x + 'px'; imp.style.top = b.y + 'px'; if (ev.cor) imp.style.borderColor = ev.cor; $('#fx').appendChild(imp); setTimeout(function () { imp.remove(); }, 520);
       pulsar(pecas[ev.para], 'tremor', 520);
       if (ev.critico) flutuar(ev.para, tr('CRÍTICO!', 'CRITICAL!'), 'critico');
     } else flutuar(ev.para, tr('errou', 'miss'), 'erro');
@@ -946,9 +1189,18 @@
   }
 
   // ── Tela cheia e tela ligada ──
-  $('#telaCheia').addEventListener('click', function () {
+  function alternarTelaCheia() {
     var d = document.documentElement;
     if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(function () {});
+  }
+  $('#telaCheia').addEventListener('click', alternarTelaCheia);
+  $('#mapaGrande').addEventListener('click', alternarMapaGrande);
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia
+  document.addEventListener('keydown', function (ev) {
+    if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
+    var k = (ev.key || '').toLowerCase();
+    if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
+    else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }
   });
   function manterLigada() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   document.addEventListener('visibilitychange', function () { manterLigada(); if (!document.hidden) agendarBusca(); });
