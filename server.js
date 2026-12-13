@@ -25,6 +25,7 @@ const PG = require("./progressao");
 const MG = require("./minigames");
 const CR = require("./creditos");
 const AVV = require("./aviso-versao");
+const EN = require("./ingles");
 
 // ── Config ──
 // .env primeiro, para as variáveis valerem abaixo
@@ -177,7 +178,8 @@ function codigoValido(v) {
   return /^[A-Z0-9]{5}$/.test(c) ? c : null;
 }
 
-function erro(res, status, msg) { return res.status(status).json({ error: msg }); }
+// a mensagem vai em inglês para o aparelho em inglês (o texto do código continua em português)
+function erro(res, status, msg) { return res.status(status).json({ error: EN.noIdioma(msg, res.req) }); }
 
 // ── Senhas (scrypt) e tokens ──
 function hashSenha(senha) {
@@ -416,6 +418,13 @@ if (!BASE_URL_FIXA) {
 }
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+// aparelho em inglês: os textos fixos de algumas telas (loja, crônica, créditos, lista de mesas) vão em inglês
+app.use((req, res, next) => {
+  if (EN.idiomaDoPedido(req) !== "en") return next();
+  const enviar = res.json.bind(res);
+  res.json = (corpo) => enviar(EN.respostaEmIngles(req.path, corpo));
+  next();
+});
 // Contexto de cada pedido: diz a quem cobrar as chamadas à IA feitas por ele (créditos da mesa)
 app.use(CR.contextoMw);
 
@@ -510,7 +519,11 @@ app.get("/api/user/mesas", authMw, (req, res) => {
 });
 
 // ── API: Temas da história ──
-app.get("/api/temas", authMw, (req, res) => res.json(T.listaPublica()));
+app.get("/api/temas", authMw, (req, res) => {
+  const lista = T.listaPublica();
+  if (EN.idiomaDoPedido(req) === "en") { lista.temas = lista.temas.map(EN.temaEmIngles); lista.duracoes = lista.duracoes.map(EN.duracaoEmIngles); }
+  res.json(lista);
+});
 // Biblioteca de aventuras: 4 por tema, no idioma do aparelho. { aventuras: { <tema>: [{ id, nome, resumo }] } }
 app.get("/api/aventuras", authMw, (req, res) => res.json({ aventuras: AV.listaPublica(M.idiomaValido(req.get("x-idioma"))) }));
 
@@ -1734,8 +1747,29 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { CRA?.mesaPublica(mesa, codigo, req.uid, M.idiomaValido(req.get("x-idioma"))); } catch (e) { delete mesa.creditos; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
+  if (EN.idiomaDoPedido(req) === "en") mesaEmIngles(mesa, tema, codigo);
   res.json(mesa);
 });
+
+/**
+ * Aparelho em inglês: tema e nomes do tema em inglês, e `termos` com o inglês dos nomes guardados em português
+ * (itens, ataques, magias, rótulo da rolagem, terreno...). O app mostra o inglês e continua mandando o nome guardado.
+ */
+function mesaEmIngles(mesa, tema, codigo) {
+  const en = EN.temaEmIngles({ id: tema.id, nome: mesa.temaNome, inspiracao: mesa.temaInspiracao });
+  mesa.temaNome = en.nome; mesa.temaInspiracao = en.inspiracao;
+  mesa.nomes = EN.nomesDoTemaEmIngles(tema.id, tema.nomes);
+  const extras = [];
+  const juntar = (v, fundo = 0) => {
+    if (fundo > 6 || v == null) return;
+    if (typeof v === "string") { if (v.length <= 160) extras.push(v); return; }
+    if (Array.isArray(v)) { for (const x of v) juntar(x, fundo + 1); return; }
+    if (typeof v === "object") for (const x of Object.values(v)) juntar(x, fundo + 1);
+  };
+  juntar([mesa.rolagem, mesa.combate, mesa.trocas, mesa.saque]);
+  const fichas = db.prepare("SELECT dados FROM fichas WHERE codigo = ?").all(codigo).map((r) => json(r.dados)).filter(Boolean);
+  mesa.termos = EN.termosDaMesa(fichas, extras);
+}
 
 app.get("/api/mesa/:codigo/fichas", authMw, (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
@@ -1751,6 +1785,8 @@ app.get("/api/mesa/:codigo/log", authMw, (req, res) => {
     e.ok = e.ok == null ? null : e.ok === 1;
     if (e.dados) { try { e.dados = JSON.parse(e.dados); } catch { delete e.dados; } } else delete e.dados;
   }
+  // aparelho em inglês: as linhas que o servidor escreve ganham textoEn/resEn (texto e res continuam em português)
+  if (EN.idiomaDoPedido(req) === "en") for (const e of log) EN.entradaEmIngles(e);
   // app desatualizado: uma linha "sys" avisa da versão nova (não vai para o banco)
   res.json(AVV.comAviso(log, { codigo, uid: req.uid, build: AVV.buildDoApp(req.get("x-app-build")), idioma: M.idiomaValido(req.get("x-idioma")) }));
 });

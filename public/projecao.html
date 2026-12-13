@@ -794,7 +794,7 @@
     var s = $('#situacao'), m = e.mesa, c = e.combate, txt = '', pisca = false;
     if (m.fase !== 'jogo') txt = '';
     else if (m.narrando) { txt = tr('O Mestre está narrando…', 'The Game Master is narrating…'); pisca = true; }
-    else if (m.rolagem) txt = (m.rolagem.nome || '?') + tr(' vai rolar o dado: ', ' is about to roll: ') + m.rolagem.rotulo + (m.rolagem.cd !== undefined ? ' · ' + (m.rolagem.tipo === 'ataque' ? 'CA ' : tr('CD ', 'DC ')) + m.rolagem.cd : '');
+    else if (m.rolagem) txt = (m.rolagem.nome || '?') + tr(' vai rolar o dado: ', ' is about to roll: ') + ((idioma === 'en' && m.rolagem.rotuloEn) || m.rolagem.rotulo) + (m.rolagem.cd !== undefined ? ' · ' + (m.rolagem.tipo === 'ataque' ? tr('CA ', 'AC ') : tr('CD ', 'DC ')) + m.rolagem.cd : '');
     else if (c && c.ordem.length && !c.pausado) { var v = c.ordem[c.vez % c.ordem.length]; txt = tr('Vez de ', 'Turn: ') + v.nome; }
     else if (c && c.pausado) txt = tr('Combate pausado', 'Combat paused');
     s.textContent = txt; s.classList.toggle('pisca', pisca);
@@ -842,8 +842,11 @@
     return ev;
   }
   /** "Ana conjura Bênção em Bia" (a ação vem sem o nome: "Conjura Bênção em Bia."). */
+  // o servidor manda textoEn/resEn quando a mesa está em inglês: a tela lê o texto (português) e mostra o do idioma
+  function vis(l) { return (idioma === 'en' && l.textoEn) || l.texto || ''; }
+  function visRes(l) { return (idioma === 'en' && l.resEn) || l.res || ''; }
   function tituloEfeito(l) {
-    var s = String(l.texto || '').trim().replace(/\.$/, '');
+    var s = String(vis(l)).trim().replace(/\.$/, '');
     if (l.tipo !== 'acao' || !l.nome || !s) return s;
     return l.nome + ' ' + s.charAt(0).toLowerCase() + s.slice(1);
   }
@@ -856,27 +859,27 @@
   function interpretarLinha(l, e, antes) {
     var t = l.texto || '';
     if (l.tipo === 'narr') return null;                                   // a narração aparece na caixa própria
-    if (l.tipo === 'acao') return { tipo: 'linha', classe: 'acao', nome: l.nome, texto: t };
+    if (l.tipo === 'acao') return { tipo: 'linha', classe: 'acao', nome: l.nome, texto: vis(l) };
     if (l.tipo === 'roll') {
       var m = t.match(/^(.+?) ataca (.+?): (\d+)[+-]\d+ = \d+ vs CA \d+.*→ (.*)$/);
-      if (m) return { tipo: 'ataque', de: idDoNome(m[1], e, antes), para: idDoNome(m[2], e, antes), acertou: /acertou/.test(m[4]), critico: /crítico/.test(m[4]), texto: t, bom: l.ok, dano: (m[4].match(/(\d+) de dano/) || [])[1] };
+      if (m) return { tipo: 'ataque', de: idDoNome(m[1], e, antes), para: idDoNome(m[2], e, antes), acertou: /acertou/.test(m[4]), critico: /crítico/.test(m[4]), texto: vis(l), bom: l.ok, dano: (m[4].match(/(\d+) de dano/) || [])[1] };
       m = t.match(/^(.+?) · (.+): (\d+)([+-]\d+) = (\d+) vs (CA|CD) (\d+)/);
       if (m) {
-        var ataque = m[6] === 'CA', nat = Number(m[3]);
+        var ataque = m[6] === 'CA', nat = Number(m[3]), mEn = vis(l).match(/^(.+?) · (.+): \d+/);
         var ev = { tipo: ataque ? 'ataque' : 'teste', de: idDoNome(m[1], e, antes), acertou: l.ok === true, critico: nat === 20 || /crítico!/.test(l.res || ''), nat: nat, total: Number(m[5]),
-          nome: m[1], rotulo: m[2].replace(/ \(chance \d+%\)/, ''), res: l.res || '', bom: l.ok, texto: t, dado: true, dano: ((l.res || '').match(/(\d+) de dano/) || [])[1] };
+          nome: m[1], rotulo: (mEn ? mEn[2] : m[2]).replace(/ \(chance \d+%\)/, ''), res: visRes(l), bom: l.ok, texto: vis(l), dado: true, dano: ((l.res || '').match(/(\d+) de dano/) || [])[1] };
         if (ataque) { var alvo = m[2].split(' vs ').pop().replace(/ \(.*$/, ''); ev.para = idDoNome(alvo, e, antes); }
         return ev;
       }
-      return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: t, res: l.res };
+      return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: vis(l), res: visRes(l) };
     }
     // avisos do jogo
     if (t.indexOf('Combate!') === 0) return { tipo: 'faixa', texto: tr('COMBATE!', 'COMBAT!'), cor: 'var(--brasa)' };
     if (t.indexOf('Combate encerrado') === 0) return { tipo: 'faixa', texto: tr('VITÓRIA!', 'VICTORY!'), cor: 'var(--ambar)' };
     if (t.indexOf('O grupo caiu') === 0) return { tipo: 'faixa', texto: tr('O GRUPO CAIU', 'THE PARTY FELL'), cor: 'var(--ruim)' };
-    if (t.indexOf('subiu para o nível') > 0) return { tipo: 'faixa', texto: t.replace(/!$/, '').toUpperCase(), cor: 'var(--arcano)', pequena: true };
-    if (/^Ato \d+ — /.test(t)) return { tipo: 'faixa', texto: t.toUpperCase(), cor: 'var(--texto)', pequena: true };
-    return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: t };
+    if (t.indexOf('subiu para o nível') > 0) return { tipo: 'faixa', texto: vis(l).replace(/!$/, '').toUpperCase(), cor: 'var(--arcano)', pequena: true };
+    if (/^Ato \d+ — /.test(t)) return { tipo: 'faixa', texto: vis(l).toUpperCase(), cor: 'var(--texto)', pequena: true };
+    return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: vis(l) };
   }
 
   function ehAnimada(x) { return x.tipo === 'rolagem' || x.tipo === 'efeito'; }
@@ -942,10 +945,11 @@
     caixa.appendChild(num);
     return { caixa: caixa, num: num };
   }
-  function tituloRolagem(l) {
-    var t = (l.texto || '').replace(/ \(chance \d+%\)/, '');
+  /** Título da rolagem; [exibir]: no idioma da tela (sem ele, o texto em português, que os nomes saem dele). */
+  function tituloRolagem(l, exibir) {
+    var t = (exibir ? vis(l) : l.texto || '').replace(/ \(chance \d+%\)/, '');
     var i = t.indexOf(':'); if (i > 0) return t.slice(0, i).trim();
-    var m = t.match(/^(.*?)\s+(recupera|sofre)\s/); return m ? m[1] : t;
+    var m = t.match(/^(.*?)\s+(recupera|sofre|recovers|takes)\s/); return m ? m[1] : t;
   }
   function passou(d) { return d.d20 === 20 || (d.d20 !== 1 && d.alvo != null && (d.total || 0) >= d.alvo); }
   function seloD20(d) {
@@ -967,7 +971,7 @@
   }
   function linhaDaRolagem(ev) {
     var l = ev.l;
-    evento(l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', '', (l.texto || '').replace(/ \(chance \d+%\)/, ''), l.res || '');
+    evento(l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', '', vis(l).replace(/ \(chance \d+%\)/, ''), visRes(l));
   }
 
   /** Mostra uma rolagem: o d20 gira e para (com o golpe no tabuleiro), depois os dados de dano. Chama [fim] quando os dados param. */
@@ -981,7 +985,7 @@
     var velho = $('#rolagem'); if (velho) velho.remove();
     var fundo = el('div'); fundo.id = 'rolagem';
     var caixa = el('div', 'rCaixa'); fundo.appendChild(caixa);
-    caixa.appendChild(el('div', 'rTitulo titulo', tituloRolagem(l)));
+    caixa.appendChild(el('div', 'rTitulo titulo', tituloRolagem(l, true)));
     var anuncio = el('div', '', ''); anuncio.setAttribute('aria-live', 'polite'); anuncio.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'; fundo.appendChild(anuncio);
 
     var d20 = null, conta20 = null, selo20 = null;
@@ -1068,7 +1072,7 @@
         depois(t.g20, function () {
           parar([d20]);
           conta20.classList.add('on'); selo20.classList.add('on');
-          anuncio.textContent = tituloRolagem(l) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
+          anuncio.textContent = tituloRolagem(l, true) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
           if (comCena() && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
           if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
           depois(t.l20, faseDano);

@@ -192,13 +192,16 @@ function instalar(d) {
       const dados = json(e.dados);
       if (dados) e.dados = dados; else delete e.dados;
     }
+    // mesa em inglês: a tela mostra textoEn/resEn (o texto continua em português, que é o que ela lê)
+    const EN = require("./ingles");
+    if (mesa.idioma === "en") for (const e of log) EN.entradaEmIngles(e);
     return {
       pareada: true, agora: t,
       mesa: {
         codigo, fase: mesa.fase, cena: mesa.cena || "", fundo: mesa.fundo || "", idioma: mesa.idioma === "en" ? "en" : "pt",
         tema: tema.id, temaNome: tema.nome, dia: Math.max(1, Number(mesa.dia) || 1), clima: mundo.clima || "", periodo: mundo.periodo || "",
         narrando: proc && t - proc.desde < travaMs ? (proc.nome || nomeDe(proc.por) || "") : "",
-        rolagem: rol ? { jogador: rol.jogador, nome: nomeDe(rol.jogador), tipo: rol.tipo, rotulo: rol.rotulo, bonus: rol.bonus, ...(cdVisivel ? { cd: rol.cd } : {}) } : null,
+        rolagem: rol ? { jogador: rol.jogador, nome: nomeDe(rol.jogador), tipo: rol.tipo, rotulo: rol.rotulo, ...(mesa.idioma === "en" && EN.termo(rol.rotulo) ? { rotuloEn: EN.termo(rol.rotulo) } : {}), bonus: rol.bonus, ...(cdVisivel ? { cd: rol.cd } : {}) } : null,
         votacao: d.votacao ? d.votacao(codigo) : null,
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
