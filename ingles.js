@@ -276,6 +276,11 @@ const FRASES = [
   ["{a} se reposiciona em {b}, ao lado de {y}.", "{a} repositions to {b}, next to {y}."],
   ["{a} se reposiciona em {b}, longe dos inimigos.", "{a} repositions to {b}, away from the enemies."],
   ["{a} mantém distância, sem alvo à vista.", "{a} keeps their distance, with no target in sight."],
+  ["{t} pega também {y}, se acertar.", "{t} also hits {y}, if it lands."],
+  ["{a} também é atingido pela área: {n} de dano, e cai.", "{a} is also caught in the area: {n} damage, and falls."],
+  ["{a} se esquiva em parte da área: {n} de dano, e cai.", "{a} partly dodges the area: {n} damage, and falls."],
+  ["{a} também é atingido pela área: {n} de dano.", "{a} is also caught in the area: {n} damage."],
+  ["{a} se esquiva em parte da área: {n} de dano.", "{a} partly dodges the area: {n} damage."],
   ["{a} se reposiciona em {b}.", "{a} repositions to {b}."],
   ["{a} não encontra caminho até {b} e espera em {c}.", "{a} finds no path to {b} and waits at {c}."],
   // ── Diário: armas, peças e trocas ──

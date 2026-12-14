@@ -220,7 +220,14 @@ test("combates seguidos: avanço de verdade (ato, rumo, item, votação) zera; c
 
 test("combates seguidos: depois de cada luta, duas narrações de respiro; depois de 3 lutas, nada de luta até a história andar", async () => {
   const codigo = await mesaEmJogo(ana);
-  const fimDoCombate = () => db.prepare("UPDATE mesas SET combate = NULL, rolagem = NULL WHERE codigo = ?").run(codigo);
+  const fimDoCombate = () => {
+    db.prepare("UPDATE mesas SET combate = NULL, rolagem = NULL WHERE codigo = ?").run(codigo);
+    // os goblins podem ter derrubado a Ana na iniciativa: sem ninguém de pé, nenhum combate começa
+    for (const l of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) {
+      const f = JSON.parse(l.dados); f.pv = f.pvMax;
+      db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(JSON.stringify(f), codigo, l.uid);
+    }
+  };
   const ritmo = () => db.prepare("SELECT combates, desdeCombate FROM ritmo_mesas WHERE codigo = ?").get(codigo);
   for (let n = 1; n <= 3; n++) {
     await agir(codigo, "Chamo os goblin para a luta");

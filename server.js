@@ -16,6 +16,7 @@ const { WebSocketServer } = require("ws");
 
 const R = require("./regras");
 const C = require("./catalogo");
+const AR = require("./area");
 const M = require("./mestre");
 const AV = require("./aventuras");
 const T = require("./temas");
@@ -1136,6 +1137,10 @@ async function resolverRolagemPendente(ctx, f, valor) {
       dados: r2.dados,
     });
     for (const aviso of r2.avisos || []) registrar(codigo, { tipo: "sys", texto: aviso });
+    for (const a of r2.area || []) {
+      const fim = a.caiu ? ", e cai." : ".";
+      registrar(codigo, { tipo: "sys", texto: a.metade ? `${a.nome} se esquiva em parte da área: ${a.dano} de dano${fim}` : `${a.nome} também é atingido pela área: ${a.dano} de dano${fim}` });
+    }
     salvarMesa(codigo, combate ? { rolagem: null, combate } : { rolagem: null });
     ctx.mesa.combate = combate;
     const fim = combate && R.combateAcabou(combate, ctx.fichas);
@@ -1548,6 +1553,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
       const alvo = c.inimigos.find((i) => i.id === p.rolagem.alvo);
       registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: magia ? `Conjura ${noTema(tema, magia.nome)} em ${alvo.nome}.` : `Ataca ${alvo.nome} com ${noTema(tema, arma.nome)}.` });
       if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
+      if (p.avisoArea) registrar(codigo, { tipo: "sys", texto: p.avisoArea });
       if (magia) f.mana -= magia.custo;
       PG.aoMontarRolagem(f, p.rolagem, { magia: !!magia });          // talentos e subclasse
       if (!magia) R.aoMontarRolagemDaArma(f, p.rolagem);              // arma lendária: crítico com 19
@@ -1943,6 +1949,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
       else {
         rolagem = at.rolagem;
         if (at.aviso) registrar(codigo, { tipo: "sys", texto: at.aviso });
+        if (at.avisoArea) registrar(codigo, { tipo: "sys", texto: at.avisoArea });
         if (combate) campos.combate = combate;
         if (at.custo) { minha.mana -= at.custo; salvarFicha(codigo, minha); }
       }
@@ -2111,7 +2118,8 @@ function armaDaMagia(f, m) {
 /**
  * Monta a rolagem de um ataque (arma da ficha ou magia de dano) contra um inimigo e confere o mapa.
  * `estrito`: alvo pedido que não existe é erro (rota do app); senão (Mestre), vale o primeiro inimigo de pé.
- * Devolve { erro } ou { rolagem, aviso }. Pode mover o personagem em `c` (corpo a corpo que avança sozinho).
+ * Devolve { erro } ou { rolagem, aviso, avisoArea }. Pode mover o personagem em `c` (corpo a corpo que avança sozinho).
+ * Magia de área (catálogo, area.js) com mapa: a rolagem leva quem mais a área pega e a CD da salvaguarda.
  */
 function prepararAtaque(c, f, arma, alvoPedido, estrito, tema) {
   const vivos = (c?.inimigos || []).filter((i) => i.pv > 0);
@@ -2129,7 +2137,17 @@ function prepararAtaque(c, f, arma, alvoPedido, estrito, tema) {
     if (conf.cancelar) return { erro: conf.cancelar };
     aviso = conf.aviso || null;
   }
-  return { rolagem, aviso };
+  let avisoArea = null;
+  const area = arma.magia ? C.magiaDoCatalogo(arma.nome)?.area : null;
+  if (area && c.mapa) {
+    const inimigos = vivos.map((i) => ({ id: i.id, pos: c.posicoes?.[i.id] }));
+    const ids = AR.atingidos(area, c.posicoes?.[f.uid], c.posicoes?.[alvo.id], alvo.id, inimigos,
+      { distancia: MP.distancia, visao: (a, b) => MP.linhaDeVisao(c.mapa, a, b) });
+    rolagem.area = { forma: area.forma, tamanho: area.tamanho, cd: AR.cdDaArea(arma.bonus), alvos: ids };
+    const nomes = ids.map((id) => vivos.find((i) => i.id === id)?.nome).filter(Boolean);
+    if (nomes.length) avisoArea = `${exibido} pega também ${nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0]}, se acertar.`;
+  }
+  return { rolagem, aviso, avisoArea };
 }
 
 /**
@@ -2151,7 +2169,7 @@ function ataqueDoMestre(combate, f, teste, tema) {
     return { rolagem, custo };
   }
   const p = prepararAtaque(combate, f, arma, teste.alvo, false, tema);
-  return p.erro ? { cancelar: p.erro } : { rolagem: p.rolagem, aviso: p.aviso, custo };
+  return p.erro ? { cancelar: p.erro } : { rolagem: p.rolagem, aviso: p.aviso, avisoArea: p.avisoArea, custo };
 }
 
 const msgSemMana = (m, f, tema) => `${T.atributoMagiaDoTema(tema)} insuficiente: ${noTema(tema, m.nome)} custa ${m.custo} e você tem ${f.mana}.`;
@@ -2583,6 +2601,7 @@ async function jogadaDaIA(ctx, f) {
       turno.acaoUsada = true;
       registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: op.magia ? `Conjura ${noTema(tema, op.magia.nome)} em ${alvo.nome}.` : `Ataca ${alvo.nome} com ${noTema(tema, arma.nome)}.` });
       if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
+      if (p.avisoArea) registrar(codigo, { tipo: "sys", texto: p.avisoArea });
       PG.aoMontarRolagem(f, p.rolagem, { magia: !!op.magia });
       if (!op.magia) R.aoMontarRolagemDaArma(f, p.rolagem);
       MH.aoMontarRolagem(ctx, p.rolagem);

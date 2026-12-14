@@ -2,7 +2,7 @@
  * Catálogo de magias (Mago e Clérigo) e técnicas de combate (Guerreiro e Ladino).
  * Nomes mecânicos fixos, em português; o Mestre narra cada um no sabor do tema da mesa.
  *
- * Magia: { nome, classes, circulo (0 = truque, 1..5), tipo: "dano"|"cura"|"utilidade", efeito, alcance: "corpo"|"distancia"|"pessoal", descricao }
+ * Magia: { nome, classes, circulo (0 = truque, 1..5), tipo: "dano"|"cura"|"utilidade", efeito, alcance: "corpo"|"distancia"|"pessoal", area? (area.js), descricao }
  *   - custo de mana = 0 no truque, círculo + 1 nos demais;
  *   - truque de dano (escala: true) ganha dados nos níveis 5, 11 e 17 (como no D&D);
  *   - dano de magia não soma atributo; a cura já traz o bônus fixo na expressão.
@@ -24,19 +24,19 @@ const MAGIAS = [
   { nome: "Toque Chocante", classes: ["Mago"], circulo: 0, tipo: "dano", efeito: "1d8", alcance: "corpo", escala: true, descricao: "Uma descarga elétrica na ponta dos dedos." },
   { nome: "Mãos Mágicas", classes: ["Mago"], circulo: 0, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Uma mão espectral que pega, empurra ou abre coisas leves à distância." },
   { nome: "Mísseis Mágicos", classes: ["Mago"], circulo: 1, tipo: "dano", efeito: "3d4+3", alcance: "distancia", descricao: "Três dardos de energia que buscam o alvo." },
-  { nome: "Mãos Flamejantes", classes: ["Mago"], circulo: 1, tipo: "dano", efeito: "3d6", alcance: "corpo", descricao: "Um leque de chamas sai das mãos abertas." },
+  { nome: "Mãos Flamejantes", classes: ["Mago"], circulo: 1, tipo: "dano", efeito: "3d6", alcance: "corpo", area: { forma: "cone", tamanho: 3 }, descricao: "Um leque de chamas sai das mãos abertas e queima quem está à frente, até 3 casas." },
   { nome: "Escudo Arcano", classes: ["Mago"], circulo: 1, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Uma barreira invisível que desvia golpes por um instante." },
   { nome: "Sono", classes: ["Mago"], circulo: 1, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Uma névoa sonolenta que derruba criaturas fracas." },
   { nome: "Passos Longos", classes: ["Mago"], circulo: 1, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Os passos ficam leves e rápidos por uma hora." },
   { nome: "Raio Ardente", classes: ["Mago"], circulo: 2, tipo: "dano", efeito: "4d6", alcance: "distancia", descricao: "Três feixes de fogo disparados de uma vez." },
   { nome: "Passo Nebuloso", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", teleporte: { casas: 6, visao: true, bonus: true }, descricao: "Some numa névoa prateada e reaparece até 6 casas adiante, num lugar que enxerga. Ação bônus." },
   { nome: "Visão das Sombras", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", descricao: "Enxerga no escuro como se fosse dia." },
-  { nome: "Bola de Fogo", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", descricao: "Uma esfera de fogo que explode no alvo." },
-  { nome: "Relâmpago", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", descricao: "Um raio que atravessa o ar com um estrondo." },
+  { nome: "Bola de Fogo", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Uma esfera de fogo que explode no alvo e queima quem está até 2 casas dele." },
+  { nome: "Relâmpago", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", area: { forma: "linha", tamanho: 12 }, descricao: "Um raio que atravessa o ar com um estrondo e fere todos na linha, até 12 casas." },
   { nome: "Contramágica", classes: ["Mago"], circulo: 3, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Desfaz uma magia que está sendo lançada." },
-  { nome: "Tempestade de Gelo", classes: ["Mago"], circulo: 4, tipo: "dano", efeito: "2d8+4d6", alcance: "distancia", descricao: "Granizo pesado despenca sobre o alvo." },
+  { nome: "Tempestade de Gelo", classes: ["Mago"], circulo: 4, tipo: "dano", efeito: "2d8+4d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Granizo pesado despenca sobre o alvo e sobre quem está até 2 casas dele." },
   { nome: "Porta Dimensional", classes: ["Mago"], circulo: 4, tipo: "utilidade", efeito: "", alcance: "pessoal", teleporte: { casas: 99, visao: false, bonus: false }, descricao: "Abre uma passagem para um lugar que se vê ou conhece: qualquer casa livre do mapa." },
-  { nome: "Cone de Frio", classes: ["Mago"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", descricao: "Um sopro de frio cortante que congela tudo à frente." },
+  { nome: "Cone de Frio", classes: ["Mago"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", area: { forma: "cone", tamanho: 6 }, descricao: "Um sopro de frio cortante que congela tudo à frente, até 6 casas." },
   { nome: "Muralha de Pedra", classes: ["Mago"], circulo: 5, tipo: "utilidade", efeito: "", alcance: "distancia", descricao: "Ergue uma parede de pedra sólida." },
 
   // ── Clérigo (Sabedoria) ──
@@ -49,11 +49,11 @@ const MAGIAS = [
   { nome: "Arma Espiritual", classes: ["Clérigo"], circulo: 2, tipo: "dano", efeito: "2d8", alcance: "distancia", descricao: "Uma arma de luz que flutua e golpeia o inimigo." },
   { nome: "Oração Curativa", classes: ["Clérigo"], circulo: 2, tipo: "cura", efeito: "2d8+3", alcance: "distancia", descricao: "Uma prece curta que restaura as forças de um aliado." },
   { nome: "Restauração Menor", classes: ["Clérigo"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "corpo", descricao: "Tira um veneno, uma doença ou uma paralisia." },
-  { nome: "Espíritos Guardiões", classes: ["Clérigo"], circulo: 3, tipo: "dano", efeito: "3d8+2d6", alcance: "corpo", descricao: "Espíritos protetores ferem quem chega perto." },
+  { nome: "Espíritos Guardiões", classes: ["Clérigo"], circulo: 3, tipo: "dano", efeito: "3d8+2d6", alcance: "corpo", area: { forma: "aura", tamanho: 2 }, descricao: "Espíritos protetores ferem os inimigos até 2 casas de você." },
   { nome: "Revivificar", classes: ["Clérigo"], circulo: 3, tipo: "cura", efeito: "4d8+4", alcance: "corpo", descricao: "Traz de volta quem acabou de cair." },
   { nome: "Guardião da Fé", classes: ["Clérigo"], circulo: 4, tipo: "dano", efeito: "6d10", alcance: "distancia", descricao: "Um guardião espectral golpeia o inimigo." },
   { nome: "Curar Ferimentos Graves", classes: ["Clérigo"], circulo: 4, tipo: "cura", efeito: "4d8+6", alcance: "corpo", descricao: "Uma luz intensa que fecha feridas profundas." },
-  { nome: "Coluna de Chamas", classes: ["Clérigo"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", descricao: "Uma coluna de fogo sagrado desce do céu." },
+  { nome: "Coluna de Chamas", classes: ["Clérigo"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", area: { forma: "explosao", tamanho: 1 }, descricao: "Uma coluna de fogo sagrado desce do céu sobre o alvo e quem está ao lado dele." },
   { nome: "Cura Divina", classes: ["Clérigo"], circulo: 5, tipo: "cura", efeito: "6d8+8", alcance: "distancia", descricao: "Uma onda de luz que restaura quase toda a vida de um aliado." },
 ];
 

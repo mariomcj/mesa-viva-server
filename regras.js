@@ -816,6 +816,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   const total = natural + (rol.bonus || 0);
   const sucesso = natural === 20 || (natural !== 1 && total >= (rol.cd || 13));
   let dano, descricao, ajuste = null, rolado = null;
+  const naArea = [];   // magia de área: os outros inimigos atingidos (area.js)
   // bônus de equipamento já está em rol.bonus; aqui só explica a conta
   const fontes = Array.isArray(rol.fontes) ? rol.fontes.filter((x) => x && x.nome && Number(x.valor)) : [];
   const conta = `${natural}${sinal(rol.bonus)}${fontes.length ? ` (${fontes.map((x) => `${sinal(x.valor)} de ${x.nome}`).join(", ")})` : ""}`;
@@ -833,7 +834,23 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
       }
       if (alvo) alvo.pv = Math.max(0, alvo.pv - dano);
       if (ajuste?.depois) ajuste.depois();
+      // magia de área: o mesmo dado de dano nos outros da área; quem passa na salvaguarda de Destreza leva metade
+      for (const id of Array.isArray(rol.area?.alvos) ? rol.area.alvos : []) {
+        const outro = combate?.inimigos?.find((i) => i.id === id && i.pv > 0);
+        if (!outro || outro === alvo) continue;
+        let base = r.total;
+        if (opcoes.ajustarDano) {
+          const a = opcoes.ajustarDano(rol, outro, base, critico);
+          if (a && Number.isFinite(a.dano)) base = Math.max(0, Math.round(a.dano));
+        }
+        const salvaguarda = (opcoes.salvaguarda ? opcoes.salvaguarda(outro) : d(20)) + (Number(outro.des) || 0);
+        const metade = salvaguarda >= (Number(rol.area.cd) || 13);
+        const danoOutro = metade ? Math.floor(base / 2) : base;
+        outro.pv = Math.max(0, outro.pv - danoOutro);
+        naArea.push({ id, nome: outro.nome, dano: danoOutro, metade, salvaguarda, caiu: outro.pv <= 0 });
+      }
       descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — ${critico ? "CRÍTICO! " : ""}${dano} de dano.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
+      if (naArea.length) descricao += ` A área pega também: ${naArea.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.`;
     } else {
       descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — errou.`;
     }
@@ -848,6 +865,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
     ...(rolado && dano !== undefined ? { dano: resumoDano(rolado.r, dano, rolado.critico) } : {}) };
   if (opcoes.selo) { const selo = opcoes.selo(rol, resultado, ajuste?.selo || ""); if (selo) resultado.selo = selo; }
   if (ajuste?.avisos?.length) resultado.avisos = ajuste.avisos;
+  if (naArea.length) { resultado.area = naArea; resultado.dados.area = naArea.map(({ id, nome, dano, metade }) => ({ id, nome, dano, metade })); }
   return resultado;
 }
 
