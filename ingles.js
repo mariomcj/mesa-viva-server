@@ -274,6 +274,8 @@ const FRASES = [
   ["{a} avança para {b}, ao lado de {y}.", "{a} moves to {b}, next to {y}."],
   ["{a} avança para {b}.", "{a} moves to {b}."],
   ["{a} se reposiciona em {b}, ao lado de {y}.", "{a} repositions to {b}, next to {y}."],
+  ["{a} se reposiciona em {b}, longe dos inimigos.", "{a} repositions to {b}, away from the enemies."],
+  ["{a} mantém distância, sem alvo à vista.", "{a} keeps their distance, with no target in sight."],
   ["{a} se reposiciona em {b}.", "{a} repositions to {b}."],
   ["{a} não encontra caminho até {b} e espera em {c}.", "{a} finds no path to {b} and waits at {c}."],
   // ── Diário: armas, peças e trocas ──

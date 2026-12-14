@@ -1955,7 +1955,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     }
   }
   try { VT.aoNarrar(ctx, r, { combate, rolagem }); } catch (e) { console.error("[votacao]", e.message); }
-  try { RT.aoNarrar(ctx, r, { combate, porAcao: !!permitirTeste && !!uidAtor }); } catch (e) { console.error("[ritmo]", e.message); }
+  try { RT.aoNarrar(ctx, r, { combate, porAcao: !!permitirTeste && !!uidAtor, combateNovo }); } catch (e) { console.error("[ritmo]", e.message); }
   if (Object.keys(campos).length) salvarMesa(codigo, campos);
   ctx.mesa.combate = combate;
   if (campos.cena) ctx.mesa.cena = campos.cena;
@@ -2534,8 +2534,27 @@ function narrarMesaParada(codigo, uid) {
 // ── A IA joga pelo ausente: a vez de um jogador passou do tempo da mesa (regras em ausente.js) ──
 
 /**
+ * Mago da IA: antes de atacar, vai para a casa alcançável mais segura que ainda tenha um inimigo à vista e ao alcance
+ * (longe de quem está colado nele). Fica onde está se a casa atual já é a melhor.
+ */
+function reposicionarADistancia(ctx, c, f) {
+  MP.completarPosicoes(c);
+  const pa = c.posicoes?.[f.uid];
+  const inimigos = (c.inimigos || []).filter((i) => i.pv > 0 && c.posicoes?.[i.id]).map((i) => c.posicoes[i.id]);
+  if (!pa || !inimigos.length) return;
+  const d = deslocamentoDe(c, f), resta = Math.max(0, d.total - d.usado);
+  const casas = MP.alcancaveis(c.mapa, MP.ocupantes(c), f.uid, pa, resta);
+  const k = AU.casaADistancia(casas, inimigos, { distancia: MP.distancia, alcance: MP.ALCANCE_DISTANCIA, visao: (a, b) => MP.linhaDeVisao(c.mapa, a, b) });
+  if (!k || (k.x === pa.x && k.y === pa.y)) return;
+  c.posicoes[f.uid] = { x: k.x, y: k.y };
+  d.usado += k.custo;
+  registrar(ctx.codigo, { tipo: "sys", texto: `${f.nome} se reposiciona em ${MP.rotulo(k)}, longe dos inimigos.` });
+}
+
+/**
  * A jogada da IA por `f`, na vez dele: poção de cura se estiver mal, depois o melhor ataque que alcança o inimigo
- * mais perto (com o dado rolado e a narração); sem alvo ao alcance, anda na direção dele. Quem chama trava a mesa.
+ * mais perto (com o dado rolado e a narração); sem alvo ao alcance, anda na direção dele. O mago mantém distância:
+ * se reposiciona, só ataca de longe e nunca avança. Quem chama trava a mesa.
  */
 async function jogadaDaIA(ctx, f) {
   const codigo = ctx.codigo, c = ctx.mesa.combate, tema = ctx.mesa.tema;
@@ -2553,8 +2572,11 @@ async function jogadaDaIA(ctx, f) {
     turno.itemUsado = true;
   }
   if (turno.acaoUsada) { salvarMesa(codigo, { combate: c }); return; }
+  const longe = AU.mantemDistancia(f) && !!c.mapa;
+  if (longe) reposicionarADistancia(ctx, c, f);
+  const opcoes = AU.opcoesDeAtaque(f, MP.alcanceDoAtaque).filter((op) => !longe || op.alcance === "distancia");
   for (const alvo of AU.alvosEmOrdem(c, f.uid, MP.distancia)) {
-    for (const op of AU.opcoesDeAtaque(f)) {
+    for (const op of opcoes) {
       const arma = op.magia ? armaDaMagia(f, op.magia) : op.ataque;
       const p = prepararAtaque(c, f, arma, alvo.id, true, tema);
       if (p.erro) continue;
@@ -2571,7 +2593,12 @@ async function jogadaDaIA(ctx, f) {
       return;
     }
   }
-  // Nenhum ataque alcança: anda o que puder na direção do inimigo mais perto
+  // Nenhum ataque alcança: o mago fica onde está; os outros andam o que puderem na direção do inimigo mais perto
+  if (longe) {
+    registrar(codigo, { tipo: "sys", texto: `${f.nome} mantém distância, sem alvo à vista.` });
+    salvarMesa(codigo, { combate: c });
+    return;
+  }
   const perto = AU.alvosEmOrdem(c, f.uid, MP.distancia)[0];
   const pa = c.mapa && c.posicoes?.[f.uid], pb = perto && c.posicoes?.[perto.id];
   if (pa && pb) {

@@ -11,6 +11,10 @@
  *    com alguém online, ninguém digitando e o Mestre tendo falado por último, se ninguém age há
  *    alguns minutos o Mestre narra algo que acontece na cena. No máximo um por cena.
  *    Liga, desliga e muda os minutos pelo painel (aba Mesas); vem ligado, com 4 minutos.
+ * 3. Combate atrás de combate (não gasta nada a mais): conta os combates seguidos sem a história andar e as narrações
+ *    fora de combate desde o último. Logo depois de um combate (respiro) e quando já houve combates demais, a
+ *    narração recebe no contexto a ordem de não começar outra luta e de fazer a história andar.
+ *    Combate não conta como avanço da história aqui: só ato, rumo, item ganho, votação, novo dia ou fim zeram.
  *
  * Guarda o estado em `ritmo_mesas` e a configuração em `ritmo_config`.
  */
@@ -23,6 +27,12 @@ const MINUTOS_MIN = 2, MINUTOS_MAX = 30;
 /** Depois de tanto tempo sem nada na mesa, a sessão acabou: quem volta não recebe um evento logo de cara. */
 const SESSAO_ENCERRADA_MS = 60 * 60_000;
 const INTERVALO_MS = 30_000;
+/** Depois de um combate, tantas narrações fora de combate antes de outro poder começar (respiro). */
+const RESPIRO = 2;
+/** Combates seguidos sem a história andar que já bastam: a partir daí, nenhum combate novo até ela andar. */
+const LIMITE_COMBATES = 3;
+/** Tantas narrações fora de combate seguidas zeram a conta dos combates. */
+const ZERA_COMBATES = 4;
 
 /** Minúsculas, sem acentos, sem pontuação e sem o "eu"/"I" do começo. */
 function normal(t) {
@@ -57,6 +67,28 @@ function houveProgresso(mesa, r) {
   return false;
 }
 
+/** A história andou de verdade (sem contar combate nem troca de cena): ato, rumo, fim, novo dia, item ganho ou votação. */
+function houveEnredo(r) {
+  if (!r || typeof r !== "object") return false;
+  if (r.ato || r.fim === true || r.novo_dia === true) return true;
+  if (typeof r.ajuste_arco === "string" && r.ajuste_arco.trim()) return true;
+  if (Array.isArray(r.itens) && r.itens.some((i) => i && typeof i === "object" && i.ganha)) return true;
+  if (r.votacao && typeof r.votacao === "object") return true;
+  return false;
+}
+
+/** Bloco do contexto quando é cedo para outro combate (respiro) ou já houve combates demais; "" se pode haver luta. */
+function blocoCombates(estado) {
+  const n = Number(estado?.combates) || 0, desde = Number(estado?.desdeCombate) || 0;
+  const excesso = n >= LIMITE_COMBATES, respiro = n >= 1 && desde < RESPIRO;
+  if (!excesso && !respiro) return "";
+  const motivo = excesso
+    ? `o grupo já enfrentou ${n} combates seguidos sem a história andar`
+    : "o último combate acabou há pouco";
+  return `
+RITMO DA HISTÓRIA (só você sabe): ${motivo}. Nesta narração NÃO comece um combate novo (deixe "combate": null), a não ser que um personagem ataque alguém de propósito nesta ação. Faça a história andar: mostre o que a última luta revelou (um prisioneiro que fala, um bilhete, um rastro, uma porta que se abre), traga um NPC com um pedido ou uma informação, ou leve o grupo um passo claro rumo ao objetivo do ato atual. Ameaças podem aparecer de longe, vigiar, negociar, fugir ou deixar um aviso, sem luta.`;
+}
+
 const limiteDe = (duracao) => LIMITE_SEM_AVANCO[duracao] || 6;
 /** A mesa empacou? */
 function parada(estado, duracao) {
@@ -68,7 +100,7 @@ function blocoParado(estado, duracao) {
   const motivos = [];
   if ((estado?.semAvanco || 0) >= limiteDe(duracao)) motivos.push(`há ${estado.semAvanco} narrações a história não sai do lugar nesta cena`);
   if ((estado?.vagas || 0) >= LIMITE_VAGAS) motivos.push("as últimas ações foram vagas, como de quem não sabe o que fazer");
-  return `\nMESA PARADA (só você sabe): ${motivos.join(" e ")}. Nesta narração, responda à ação e faça o mundo agir sem esperar o grupo. Escolha UMA: um NPC chega com uma pista, um pedido ou uma ameaça; o vilão ou o perigo dá um passo que se vê; a pista que faltava fica evidente; um prazo aperta. Ligue isso ao objetivo do ato atual e termine com um gancho claro, de preferência com dois caminhos possíveis. Não castigue o grupo por estar perdido.`;
+  return `\nMESA PARADA (só você sabe): ${motivos.join(" e ")}. Nesta narração, responda à ação e faça o mundo agir sem esperar o grupo, sem começar um combate. Escolha UMA: um NPC chega com uma pista, um pedido ou uma ameaça; o vilão ou o perigo dá um passo que se vê; a pista que faltava fica evidente; um prazo aperta. Ligue isso ao objetivo do ato atual e termine com um gancho claro, de preferência com dois caminhos possíveis. Não castigue o grupo por estar perdido.`;
 }
 
 /** Pedido para o evento de mesa parada (vai depois do contexto). */
@@ -99,13 +131,15 @@ function instalar(d) {
   db.exec(`CREATE TABLE IF NOT EXISTS ritmo_mesas (codigo TEXT PRIMARY KEY, semAvanco INTEGER NOT NULL DEFAULT 0, vagas INTEGER NOT NULL DEFAULT 0,
       eventoCena TEXT, eventoEm INTEGER NOT NULL DEFAULT 0, empurroes INTEGER NOT NULL DEFAULT 0, eventos INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS ritmo_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);`);
+  // combates seguidos sem a história andar e narrações fora de combate desde o último (mesas antigas: 0)
+  for (const col of ["combates", "desdeCombate"]) { try { db.exec(`ALTER TABLE ritmo_mesas ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`); } catch (e) {} }
 
-  const vazio = (codigo) => ({ codigo, semAvanco: 0, vagas: 0, eventoCena: null, eventoEm: 0, empurroes: 0, eventos: 0 });
+  const vazio = (codigo) => ({ codigo, semAvanco: 0, vagas: 0, eventoCena: null, eventoEm: 0, empurroes: 0, eventos: 0, combates: 0, desdeCombate: 0 });
   const ler = (codigo) => db.prepare("SELECT * FROM ritmo_mesas WHERE codigo = ?").get(codigo) || vazio(codigo);
-  const gravar = (e) => db.prepare(`INSERT INTO ritmo_mesas (codigo, semAvanco, vagas, eventoCena, eventoEm, empurroes, eventos) VALUES (?, ?, ?, ?, ?, ?, ?)
+  const gravar = (e) => db.prepare(`INSERT INTO ritmo_mesas (codigo, semAvanco, vagas, eventoCena, eventoEm, empurroes, eventos, combates, desdeCombate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(codigo) DO UPDATE SET semAvanco = excluded.semAvanco, vagas = excluded.vagas, eventoCena = excluded.eventoCena,
-      eventoEm = excluded.eventoEm, empurroes = excluded.empurroes, eventos = excluded.eventos`)
-    .run(e.codigo, e.semAvanco, e.vagas, e.eventoCena, e.eventoEm, e.empurroes, e.eventos);
+      eventoEm = excluded.eventoEm, empurroes = excluded.empurroes, eventos = excluded.eventos, combates = excluded.combates, desdeCombate = excluded.desdeCombate`)
+    .run(e.codigo, e.semAvanco, e.vagas, e.eventoCena, e.eventoEm, e.empurroes, e.eventos, e.combates || 0, e.desdeCombate || 0);
 
   function config() {
     const c = {};
@@ -131,9 +165,15 @@ function instalar(d) {
   }
 
   /** Depois de cada narração: zera quando a história andou ou quando já houve o empurrão; senão, conta. */
-  function aoNarrar(ctx, r, { combate = null, porAcao = false } = {}) {
+  function aoNarrar(ctx, r, { combate = null, porAcao = false, combateNovo = false } = {}) {
     if (!r?.narracao) return;
     const e = ler(ctx.codigo);
+    // combate atrás de combate: conta os que começam; narrações fora de combate e avanços de verdade zeram
+    if (combateNovo) { e.combates = (Number(e.combates) || 0) + 1; e.desdeCombate = 0; }
+    else if (!combate) {
+      if (porAcao) e.desdeCombate = (Number(e.desdeCombate) || 0) + 1;
+      if (houveEnredo(r) || e.desdeCombate >= ZERA_COMBATES) e.combates = 0;
+    }
     const empurrou = !combate && parada(e, ctx.mesa.duracao);
     if (combate || houveProgresso(ctx.mesa, r)) { e.semAvanco = 0; e.vagas = 0; }
     else if (empurrou) { e.semAvanco = 0; e.vagas = 0; }
@@ -145,7 +185,7 @@ function instalar(d) {
   M.acrescentarAoContexto?.((mesa) => {
     if (!mesa?.codigo || mesa.fase !== "jogo" || emCombate(mesa) || Number(mesa.arcoConcluido)) return "";
     const e = ler(mesa.codigo);
-    return parada(e, mesa.duracao) ? blocoParado(e, mesa.duracao) : "";
+    return (parada(e, mesa.duracao) ? blocoParado(e, mesa.duracao) : "") + blocoCombates(e);
   });
 
   // ── Evento de mesa parada ──
@@ -210,4 +250,5 @@ function instalar(d) {
   return { antesDaAcao, aoNarrar, verificar, aoReiniciar, config, salvarConfig, ler };
 }
 
-module.exports = { instalar, acaoVaga, houveProgresso, parada, blocoParado, promptEvento, limparEvento, normalizarConfig, LIMITE_SEM_AVANCO, LIMITE_VAGAS, PADRAO };
+module.exports = { instalar, acaoVaga, houveProgresso, houveEnredo, parada, blocoParado, blocoCombates, promptEvento, limparEvento, normalizarConfig,
+  LIMITE_SEM_AVANCO, LIMITE_VAGAS, PADRAO, RESPIRO, LIMITE_COMBATES, ZERA_COMBATES };

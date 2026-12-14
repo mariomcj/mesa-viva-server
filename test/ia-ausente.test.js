@@ -234,3 +234,60 @@ test("combate pausado não conta: a IA não joga", async () => {
   injetar(codigo, c);
   assert.equal(await jogarPelosAusentes(), 0);
 });
+
+// ── Mago: mantém distância ──
+
+const RAIO = { nome: "Raio de Gelo", circulo: 0, tipo: "dano", efeito: "1d8", alcance: "distancia", custo: 0, descricao: "Um raio gelado." };
+const TOQUE = { nome: "Toque Chocante", circulo: 0, tipo: "dano", efeito: "1d8", alcance: "corpo", custo: 0, descricao: "Uma descarga." };
+const virarMago = (codigo, j) => editarFicha(codigo, j, (f) => {
+  f.classe = "Mago"; f.magias = [TOQUE, RAIO]; f.ataques = [{ nome: "Adaga", bonus: 4, dano: "1d4+2" }];
+});
+const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+test("ausente.js: o mago só usa ataques à distância e escolhe a casa longe dos inimigos, com um alvo à vista", () => {
+  const f = { classe: "Mago", magias: [TOQUE, RAIO], ataques: [{ nome: "Adaga", bonus: 4, dano: "1d4+2" }, { nome: "Besta leve", bonus: 3, dano: "1d8" }] };
+  const alcance = (a) => (/besta/i.test(a.nome) ? "distancia" : "corpo");
+  assert.deepEqual(AU.opcoesDeAtaque(f, alcance).map((o) => (o.ataque || o.magia).nome), ["Besta leve", "Raio de Gelo"]);
+  assert.deepEqual(AU.opcoesDeAtaque({ ...f, classe: "Guerreiro" }, alcance).length, 4, "os outros usam tudo");
+  const casas = [{ x: 4, y: 10, custo: 0 }, { x: 4, y: 11, custo: 1 }, { x: 4, y: 13, custo: 3 }, { x: 4, y: 14, custo: 4 }];
+  const fns = { distancia: dist, alcance: 12, visao: () => true };
+  assert.deepEqual(AU.casaADistancia(casas, [{ x: 4, y: 9 }], fns), { x: 4, y: 13, custo: 3 }, "4 casas bastam: não anda à toa até a 5");
+  assert.deepEqual(AU.casaADistancia([{ x: 4, y: 13, custo: 0 }, { x: 4, y: 12, custo: 1 }], [{ x: 4, y: 9 }], fns), { x: 4, y: 13, custo: 0 }, "já está seguro: fica");
+  const semVista = { ...fns, visao: (k) => k.y === 11 };
+  assert.deepEqual(AU.casaADistancia(casas, [{ x: 4, y: 9 }], semVista), { x: 4, y: 11, custo: 1 }, "melhor perto com alvo à vista do que longe sem nenhum");
+});
+
+test("mago colado no inimigo: se afasta e conjura o truque à distância, sem a adaga nem o toque", async () => {
+  const codigo = await mesaEmJogo([mario]);
+  virarMago(codigo, mario);
+  injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 10], ini_0: [4, 9] }, minutos: 31 }));
+  const antes = textos(codigo).length;
+  assert.equal(await jogarPelosAusentes(), 1);
+  const novos = textos(codigo).slice(antes);
+  assert.match(novos[1], /^Mário se reposiciona em [A-J]\d+, longe dos inimigos\.$/);
+  assert.equal(novos[2], "Conjura Raio de Gelo em Goblin 1.");
+  assert.ok(!novos.some((t) => /Adaga|Toque Chocante|Mário avança/.test(t)), novos.join(" | "));
+  // a jogada do mago terminou longe; depois os goblins andam
+  const linha = novos.find((t) => t.startsWith("Mário se reposiciona"));
+  const [, col, lin] = linha.match(/em ([A-J])(\d+)/);
+  assert.ok(dist({ x: col.charCodeAt(0) - 65, y: Number(lin) - 1 }, { x: 4, y: 9 }) >= 4, linha);
+});
+
+test("mago longe demais: chega só até o alcance, sem encostar; sem alvo à vista, fica e espera", async () => {
+  const codigo = await mesaEmJogo([mario]);
+  virarMago(codigo, mario);
+  injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 13], ini_0: [4, 0] }, minutos: 31 }));
+  let antes = textos(codigo).length;
+  assert.equal(await jogarPelosAusentes(), 1);
+  let novos = textos(codigo).slice(antes);
+  assert.match(novos[1], /^Mário se reposiciona em E13, longe dos inimigos\.$/, novos.join(" | "));   // 12 casas: o alcance
+  assert.equal(novos[2], "Conjura Raio de Gelo em Goblin 1.");
+
+  const c = combateFixo({ pjs: [mario], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 12], ini_0: [4, 2] }, minutos: 31 });
+  c.mapa.terreno = [{ tipo: "obstaculo", x: 0, y: 6, l: 10, a: 1, nome: "Muralha" }];
+  injetar(codigo, c);
+  antes = textos(codigo).length;
+  assert.equal(await jogarPelosAusentes(), 1);
+  novos = textos(codigo).slice(antes);
+  assert.deepEqual(novos.slice(0, 2), ["Mário não jogou em 30 min: a IA joga a vez.", "Mário mantém distância, sem alvo à vista."]);
+});

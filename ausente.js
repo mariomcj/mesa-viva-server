@@ -6,6 +6,8 @@
  * - ataca o inimigo mais perto com o melhor ataque da ficha (ou um truque de dano, que não gasta mana).
  *   Corpo a corpo avança sozinho até o alvo, como na jogada do app.
  * - Se nenhum ataque alcança, anda na direção do inimigo mais perto.
+ * - O mago mantém distância: nunca se aproxima nem ataca corpo a corpo. Se um inimigo está colado nele ou fora
+ *   da vista, ele se reposiciona (longe dos inimigos, com um alvo à vista) e só então ataca à distância.
  * O dado é rolado, o Mestre narra e a vez passa. Cada vez conta o tempo de novo: se o jogador não jogar,
  * a IA joga outra vez, e assim por diante.
  *
@@ -50,15 +52,45 @@ function mediaDano(expr) {
   return Math.max(0, total);
 }
 
+/** Quem luta de longe: o mago (classe mecânica, em qualquer tema). */
+const mantemDistancia = (f) => f?.classe === "Mago";
+/** Distância que o mago tenta manter do inimigo mais perto (em casas). */
+const DISTANCIA_SEGURA = 4;
+
 /**
  * Ataques que a IA pode usar, do melhor para o pior: as armas e técnicas da ficha e os truques de dano.
- * Cada item é { ataque } (da ficha) ou { magia } (da ficha); o servidor monta a arma da magia.
+ * Cada item é { ataque } (da ficha) ou { magia } (da ficha), com `alcance` ("corpo" | "distancia");
+ * o servidor monta a arma da magia. `alcanceDaArma(ataque)` diz o alcance de uma arma da ficha.
+ * Quem mantém distância ([mantemDistancia]) só usa os de distância, se tiver algum.
  */
-function opcoesDeAtaque(f) {
-  const lista = [];
-  for (const a of f?.ataques || []) if (a?.nome) lista.push({ ataque: a, media: mediaDano(a.dano) + (Number(a.bonus) || 0) / 2 });
-  for (const m of f?.magias || []) if (m?.nome && m.tipo === "dano" && !(Number(m.custo) > 0)) lista.push({ magia: m, media: mediaDano(m.efeito) + 0.1 });
+function opcoesDeAtaque(f, alcanceDaArma = (a) => a?.alcance || "corpo") {
+  let lista = [];
+  for (const a of f?.ataques || []) if (a?.nome) lista.push({ ataque: a, alcance: alcanceDaArma(a), media: mediaDano(a.dano) + (Number(a.bonus) || 0) / 2 });
+  for (const m of f?.magias || []) if (m?.nome && m.tipo === "dano" && !(Number(m.custo) > 0)) lista.push({ magia: m, alcance: m.alcance === "distancia" ? "distancia" : "corpo", media: mediaDano(m.efeito) + 0.1 });
+  if (mantemDistancia(f) && lista.some((o) => o.alcance === "distancia")) lista = lista.filter((o) => o.alcance === "distancia");
   return lista.sort((a, b) => b.media - a.media);
+}
+
+/**
+ * Casa para quem luta de longe, entre as alcançáveis (`casas`: [{x, y, custo}], a casa atual com custo 0).
+ * Em ordem: não ficar colado num inimigo; ter um inimigo à vista e ao alcance; ficar até [DISTANCIA_SEGURA] casas
+ * longe do mais perto; andar menos. `inimigos`: [{x, y}]. `fns`: { distancia, alcance, visao(a, b) }.
+ * Devolve a melhor casa (pode ser a atual) ou null se não há casas.
+ */
+function casaADistancia(casas, inimigos, { distancia, alcance, visao }) {
+  if (!casas?.length || !inimigos?.length) return null;
+  const nota = (k) => {
+    const perto = Math.min(...inimigos.map((i) => distancia(k, i)));
+    const aVista = inimigos.some((i) => distancia(k, i) <= alcance && visao(k, i));
+    return [perto >= 2 ? 1 : 0, aVista ? 1 : 0, Math.min(perto, DISTANCIA_SEGURA), -k.custo];
+  };
+  const maior = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+  let melhor = null, notaMelhor = null;
+  for (const k of casas) {
+    const n = nota(k);
+    if (!melhor || maior(n, notaMelhor)) { melhor = k; notaMelhor = n; }
+  }
+  return melhor;
 }
 
 /** Inimigos de pé, do mais perto para o mais longe (com mapa) ou do mais ferido para o menos (sem mapa). */
@@ -76,4 +108,5 @@ function pocaoDeCura(f, tiposRapidos) {
   return pocoes.sort((a, b) => mediaDano(b.efeito.slice(5)) - mediaDano(a.efeito.slice(5)))[0] || null;
 }
 
-module.exports = { PADRAO, MINUTOS, INTERVALO_MS, minutosValidos, configDaMesa, vezVencida, mediaDano, opcoesDeAtaque, alvosEmOrdem, pocaoDeCura };
+module.exports = { PADRAO, MINUTOS, INTERVALO_MS, DISTANCIA_SEGURA, minutosValidos, configDaMesa, vezVencida, mediaDano, mantemDistancia, opcoesDeAtaque,
+  casaADistancia, alvosEmOrdem, pocaoDeCura };

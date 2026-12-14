@@ -204,3 +204,44 @@ test("reiniciar a aventura apaga a contagem do ritmo", async () => {
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.equal(estado(codigo).vagas, 0);
 });
+
+// ── Combate atrás de combate ──
+
+test("combates seguidos: avanço de verdade (ato, rumo, item, votação) zera; combate e cena nova não", () => {
+  for (const r of [{ ato: 2 }, { fim: true }, { novo_dia: true }, { ajuste_arco: "O vilão foge." }, { itens: [{ alvo: "a", ganha: { nome: "Mapa" } }] }, { votacao: {} }])
+    assert.equal(RT.houveEnredo(r), true, JSON.stringify(r));
+  for (const r of [{ cena: "Mina" }, { combate: { inimigos: [{ nome: "G" }] } }, { itens: [{ alvo: "a", perde: { nome: "Corda" } }] }, null])
+    assert.equal(RT.houveEnredo(r), false, JSON.stringify(r));
+  assert.equal(RT.blocoCombates({ combates: 0, desdeCombate: 0 }), "");
+  assert.match(RT.blocoCombates({ combates: 1, desdeCombate: 0 }), /o último combate acabou há pouco\. Nesta narração NÃO comece um combate novo/);
+  assert.equal(RT.blocoCombates({ combates: 2, desdeCombate: 2 }), "", "respiro cumprido e só 2 combates: pode haver luta");
+  assert.match(RT.blocoCombates({ combates: 3, desdeCombate: 3 }), /já enfrentou 3 combates seguidos sem a história andar/);
+});
+
+test("combates seguidos: depois de cada luta, duas narrações de respiro; depois de 3 lutas, nada de luta até a história andar", async () => {
+  const codigo = await mesaEmJogo(ana);
+  const fimDoCombate = () => db.prepare("UPDATE mesas SET combate = NULL, rolagem = NULL WHERE codigo = ?").run(codigo);
+  const ritmo = () => db.prepare("SELECT combates, desdeCombate FROM ritmo_mesas WHERE codigo = ?").get(codigo);
+  for (let n = 1; n <= 3; n++) {
+    await agir(codigo, "Chamo os goblin para a luta");
+    assert.ok(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, `combate ${n}`);
+    assert.deepEqual(ritmo(), { combates: n, desdeCombate: 0 });
+    fimDoCombate();
+    await agir(codigo, "Revisto os corpos");
+    assert.match(registro.ultimoPrompt, n >= 3 ? /já enfrentou 3 combates seguidos/ : /RITMO DA HISTÓRIA \(só você sabe\): o último combate acabou há pouco/, `respiro ${n}`);
+    await agir(codigo, "Sigo pela trilha");
+    assert.match(registro.ultimoPrompt, /RITMO DA HISTÓRIA/, `respiro ${n}, segunda`);
+    if (n < 3) {
+      await agir(codigo, "Converso com o grupo");
+      assert.doesNotMatch(registro.ultimoPrompt, /RITMO DA HISTÓRIA/, `respiro ${n} cumprido`);
+    }
+  }
+  assert.deepEqual(ritmo(), { combates: 3, desdeCombate: 2 });
+  await agir(codigo, "Converso com o grupo");
+  assert.match(registro.ultimoPrompt, /3 combates seguidos[^\n]*rumo ao objetivo do ato atual/);
+  assert.match(registro.ultimoPrompt, /Combate é tempero, não o prato principal/, "a regra fixa do Mestre também pede história entre as lutas");
+  await agir(codigo, "Converso com o taverneiro");              // 4 narrações fora de combate: a conta zera
+  assert.equal(ritmo().combates, 0);
+  await agir(codigo, "Peço uma bebida");
+  assert.doesNotMatch(registro.ultimoPrompt, /RITMO DA HISTÓRIA/);
+});
