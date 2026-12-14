@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Magias de área (Bola de Fogo, Cone de Frio...): quem mais a magia pega no mapa, além do alvo.
+ * Magias e técnicas de área (Bola de Fogo, Cone de Frio, Golpe giratório...): quem mais o golpe pega no mapa, além do alvo.
  *
  * Formas (em casas, com a distância do mapa):
  * - explosao: em volta do alvo, até `tamanho` casas dele;

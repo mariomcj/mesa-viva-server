@@ -2119,7 +2119,7 @@ function armaDaMagia(f, m) {
  * Monta a rolagem de um ataque (arma da ficha ou magia de dano) contra um inimigo e confere o mapa.
  * `estrito`: alvo pedido que não existe é erro (rota do app); senão (Mestre), vale o primeiro inimigo de pé.
  * Devolve { erro } ou { rolagem, aviso, avisoArea }. Pode mover o personagem em `c` (corpo a corpo que avança sozinho).
- * Magia de área (catálogo, area.js) com mapa: a rolagem leva quem mais a área pega e a CD da salvaguarda.
+ * Magia ou técnica de área (catálogo, area.js) com mapa: a rolagem leva quem mais a área pega e a CD da salvaguarda.
  */
 function prepararAtaque(c, f, arma, alvoPedido, estrito, tema) {
   const vivos = (c?.inimigos || []).filter((i) => i.pv > 0);
@@ -2138,7 +2138,7 @@ function prepararAtaque(c, f, arma, alvoPedido, estrito, tema) {
     aviso = conf.aviso || null;
   }
   let avisoArea = null;
-  const area = arma.magia ? C.magiaDoCatalogo(arma.nome)?.area : null;
+  const area = (arma.magia ? C.magiaDoCatalogo(arma.nome) : C.tecnicaDoCatalogo(arma.nome))?.area || null;
   if (area && c.mapa) {
     const inimigos = vivos.map((i) => ({ id: i.id, pos: c.posicoes?.[i.id] }));
     const ids = AR.atingidos(area, c.posicoes?.[f.uid], c.posicoes?.[alvo.id], alvo.id, inimigos,

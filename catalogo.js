@@ -62,7 +62,7 @@ const TECNICAS = [
   { nome: "Golpe poderoso", classe: "Guerreiro", nivelMinimo: 2, atributo: "for", dano: "1d10", bonusExtra: 0, alcance: "corpo", descricao: "Um golpe com todo o peso do corpo." },
   { nome: "Arremesso de lança", classe: "Guerreiro", nivelMinimo: 2, atributo: "for", dano: "1d8", bonusExtra: 0, alcance: "distancia", descricao: "Arremessa uma arma com força e precisão." },
   { nome: "Investida", classe: "Guerreiro", nivelMinimo: 3, atributo: "for", dano: "1d8+2", bonusExtra: 1, alcance: "corpo", descricao: "Avança e golpeia com o impulso da corrida." },
-  { nome: "Golpe giratório", classe: "Guerreiro", nivelMinimo: 5, atributo: "for", dano: "2d8", bonusExtra: 0, alcance: "corpo", descricao: "Um giro amplo que acerta com força redobrada." },
+  { nome: "Golpe giratório", classe: "Guerreiro", nivelMinimo: 5, atributo: "for", dano: "2d8", bonusExtra: 0, alcance: "corpo", area: { forma: "aura", tamanho: 1 }, descricao: "Um giro amplo que acerta o alvo e todos os inimigos colados em você." },
   { nome: "Golpe esmagador", classe: "Guerreiro", nivelMinimo: 7, atributo: "for", dano: "2d10+2", bonusExtra: 0, alcance: "corpo", descricao: "Um golpe que quebra escudos e ossos." },
   { nome: "Fúria do campeão", classe: "Guerreiro", nivelMinimo: 11, atributo: "for", dano: "3d10+2", bonusExtra: 1, alcance: "corpo", descricao: "Uma sequência de golpes de quem já venceu mil lutas." },
   { nome: "Golpe devastador", classe: "Guerreiro", nivelMinimo: 15, atributo: "for", dano: "4d10+4", bonusExtra: 2, alcance: "corpo", descricao: "Um único golpe que decide a batalha." },

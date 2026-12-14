@@ -187,3 +187,23 @@ test("sem mapa ou sem ninguém por perto: a magia de área pega só o alvo, sem 
   assert.equal(r2.st, 200, JSON.stringify(r2.d));
   assert.equal(r2.d.rolagem.area, undefined);
 });
+
+test("Golpe giratório do Guerreiro: avança até o alvo e acerta também os inimigos colados nele", async () => {
+  const codigo = await mesaEmJogo([mario]);
+  const giro = R.ataqueDaTecnica(C.tecnicaDoCatalogo("Golpe giratório"), { for: 16 }, 3);
+  editarFicha(codigo, mario, (f) => { f.nivel = 5; f.ataques = [...f.ataques, giro]; });
+  const forte = { pv: 99, pvMax: 99 };
+  injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0, forte), gob(1, forte), gob(2, forte)],
+    posicoes: { [mario.id]: [4, 6], ini_0: [4, 4], ini_1: [5, 4], ini_2: [8, 0] } }));
+  const antes = textos(codigo).length;
+  const r = await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Golpe giratório", alvo: "ini_0" }, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.deepEqual(r.d.rolagem.area, { forma: "aura", tamanho: 1, cd: giro.bonus + 8, alvos: ["ini_1"] });
+  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  const novos = textos(codigo).slice(antes);
+  assert.ok(novos.includes("Golpe giratório pega também Goblin 2, se acertar."), novos.join(" | "));
+  const pv = Object.fromEntries(lerCombate(codigo).inimigos.map((i) => [i.id, i.pv]));
+  assert.ok(pv.ini_0 < 99 && pv.ini_1 < 99, JSON.stringify(pv));
+  assert.equal(pv.ini_2, 99, "longe: fora do giro");
+  assert.deepEqual(C.TECNICAS.filter((t) => t.area).map((t) => t.nome), ["Golpe giratório"]);
+});
