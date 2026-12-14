@@ -232,6 +232,9 @@
   #botoes button { padding: calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.92); color: var(--texto); font: inherit; font-size: calc(var(--u) * 1.3); cursor: pointer; white-space: nowrap; }
   #botoes button:hover, #botoes button:focus-visible { border-color: var(--ambar); outline: none; }
   #botoes button[aria-pressed="true"] { border-color: var(--ambar); background: rgba(90,66,20,.92); }
+  #botoes button:disabled { opacity: .55; cursor: default; }
+  #somAviso { position: absolute; left: var(--m); bottom: calc(var(--u) * 2); z-index: 30; padding: calc(var(--u) * .5) calc(var(--u) * 1.1); border-radius: 99px;
+    background: rgba(25,32,37,.85); border: 1px solid var(--linha); color: var(--texto); font-size: calc(var(--u) * 1.2); opacity: .8; pointer-events: none; }
   /* Mapa deitado: só o tabuleiro, do tamanho da tela (o mapa em pé gira para a TV deitada na mesa) */
   #placaVez { display: none; }
   #palco.mapaGrande #topo, #palco.mapaGrande #ordem, #palco.mapaGrande #coluna, #palco.mapaGrande #grupo, #palco.mapaGrande #baixo { display: none; }
@@ -295,10 +298,12 @@
   <div id="espera" hidden><h2 class="titulo" id="esperaTitulo"></h2><p id="esperaTexto"></p></div>
   <div id="votacao" hidden></div>
   <div id="clarao"></div>
-  <div id="botoes"><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
+  <div id="somAviso" hidden></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
+<script src="/projecao-som.js"></script>
 <script>
 (function () {
   'use strict';
@@ -320,6 +325,8 @@
   var geracaoFila = 0, rolagemAtiva = false;
   var fundoAtual = '', camada = 0, mapaAssinatura = '';
   var AM = window.AnimacaoMesa || null;  // cena do golpe (projecao-golpe.js); sem ela, fica a animação simples
+  var SOM = window.ProjecaoSom || null;  // efeitos, música e narração (projecao-som.js); sem ele, a tela fica muda
+  var som = function (nome) { if (SOM) SOM.efeito(nome); };
   var GUARDA_MAPA = 'mesaviva.projecao.mapaGrande';
   var mapaGrande = false;
   try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
@@ -342,6 +349,34 @@
     $('#tMesa').textContent = tr('Mesa', 'Table');
     $('#telaCheia').textContent = tr('Tela cheia', 'Full screen');
     textoMapaGrande();
+    textoSom();
+  }
+  /** Os três botões do som e o aviso de clicar para liberar o som. */
+  function textoSom() {
+    var botoes = [
+      ['#somEfeitos', 'efeitos', tr('Efeitos ligados', 'Effects on'), tr('Efeitos desligados', 'Effects off'), tr('Sons dos golpes e dos dados (tecla E)', 'Hit and dice sounds (key E)')],
+      ['#somMusica', 'musica', tr('Música ligada', 'Music on'), tr('Música desligada', 'Music off'), tr('Música do combate (tecla S)', 'Combat music (key S)')],
+      ['#somNarracao', 'narracao', tr('Narração ligada', 'Narration on'), tr('Narração desligada', 'Narration off'), tr('O Mestre lê a narração em voz alta (tecla N)', 'The Game Master reads the narration aloud (key N)')],
+    ];
+    botoes.forEach(function (b) {
+      var bt = $(b[0]);
+      if (!SOM) { bt.hidden = true; return; }
+      var ok = SOM.disponivel(b[1]), on = ok && SOM.ligado(b[1]);
+      bt.textContent = !ok ? tr('Narração indisponível', 'Narration unavailable') : on ? b[2] : b[3];
+      bt.title = !ok ? tr('Este navegador não tem voz para ler a narração.', 'This browser has no voice to read the narration.') : b[4];
+      bt.disabled = !ok;
+      bt.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var aviso = $('#somAviso');
+    var algum = SOM && ['efeitos', 'musica', 'narracao'].some(function (k) { return SOM.ligado(k); });
+    aviso.hidden = !SOM || SOM.ativado() || !algum || $('#palco').hidden;
+    aviso.textContent = tr('Clique na tela para ligar o som', 'Click the screen to turn on the sound');
+  }
+  function alternarSom(tipo) {
+    if (!SOM) return;
+    SOM.alternar(tipo);
+    $('#botoes').classList.add('mostra'); clearTimeout(alternarMapaGrande.timer);
+    alternarMapaGrande.timer = setTimeout(function () { $('#botoes').classList.remove('mostra'); }, 2500);
   }
   function textoMapaGrande() {
     var b = $('#mapaGrande');
@@ -368,6 +403,7 @@
     geracaoFila++; filaRodando = false; rolagemAtiva = false; mostrado = null;
     var rol = $('#rolagem'); if (rol) rol.remove();
     $('#narracao').hidden = true; $('#narracao').textContent = '';
+    if (SOM) { SOM.calar(); SOM.musica(false); }
     limparTabuleiro();
   }
 
@@ -440,7 +476,7 @@
 
   // ── Telas ──
   function mostrarParear() { $('#parear').hidden = false; $('#palco').hidden = true; }
-  function mostrarPalco() { $('#parear').hidden = true; $('#palco').hidden = false; }
+  function mostrarPalco() { $('#parear').hidden = true; $('#palco').hidden = false; textoSom(); }
 
   function receber(e) {
     var primeira = !anterior || anterior.mesa.codigo !== e.mesa.codigo;
@@ -484,6 +520,7 @@
     desenharFundo(e);
     var emBatalha = !!(e.combate && e.combate.mapa);
     $('#palco').classList.toggle('batalha', !!e.combate);
+    if (SOM) SOM.musica(!!e.combate && !e.combate.pausado);
     arrumarColuna(!!e.combate);
     arrumarMapaGrande(emBatalha);
     desenharEspera(e);
@@ -779,6 +816,7 @@
     narracaoMostrada = ultima.id;
     n.hidden = false; n.textContent = ultima.texto.replace(/[*_#]/g, '');
     n.classList.remove('nova'); if (!primeira) { void n.offsetWidth; n.classList.add('nova'); }
+    if (!primeira && SOM) SOM.narrar(ultima.texto, idioma);
   }
   function evento(classe, nome, texto, res) {
     var caixa = $('#eventos');
@@ -874,10 +912,10 @@
       return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: vis(l), res: visRes(l) };
     }
     // avisos do jogo
-    if (t.indexOf('Combate!') === 0) return { tipo: 'faixa', texto: tr('COMBATE!', 'COMBAT!'), cor: 'var(--brasa)' };
-    if (t.indexOf('Combate encerrado') === 0) return { tipo: 'faixa', texto: tr('VITÓRIA!', 'VICTORY!'), cor: 'var(--ambar)' };
-    if (t.indexOf('O grupo caiu') === 0) return { tipo: 'faixa', texto: tr('O GRUPO CAIU', 'THE PARTY FELL'), cor: 'var(--ruim)' };
-    if (t.indexOf('subiu para o nível') > 0) return { tipo: 'faixa', texto: vis(l).replace(/!$/, '').toUpperCase(), cor: 'var(--arcano)', pequena: true };
+    if (t.indexOf('Combate!') === 0) return { tipo: 'faixa', texto: tr('COMBATE!', 'COMBAT!'), cor: 'var(--brasa)', som: 'combate' };
+    if (t.indexOf('Combate encerrado') === 0) return { tipo: 'faixa', texto: tr('VITÓRIA!', 'VICTORY!'), cor: 'var(--ambar)', som: t.indexOf('Vitória') >= 0 ? 'vitoria' : '' };
+    if (t.indexOf('O grupo caiu') === 0) return { tipo: 'faixa', texto: tr('O GRUPO CAIU', 'THE PARTY FELL'), cor: 'var(--ruim)', som: 'derrota' };
+    if (t.indexOf('subiu para o nível') > 0) return { tipo: 'faixa', texto: vis(l).replace(/!$/, '').toUpperCase(), cor: 'var(--arcano)', pequena: true, som: 'nivel' };
     if (/^Ato \d+ — /.test(t)) return { tipo: 'faixa', texto: vis(l).toUpperCase(), cor: 'var(--texto)', pequena: true };
     return { tipo: 'linha', classe: l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '', texto: vis(l) };
   }
@@ -891,10 +929,11 @@
     var espera = 250;
     try {
       if (ev.tipo === 'linha') { evento(ev.classe || '', ev.nome || '', ev.texto, ev.res || ''); espera = 300; }
-      else if (ev.tipo === 'faixa') { faixa(ev.texto, ev.cor, ev.pequena); espera = fila.length > 3 ? 600 : 1500; }
-      else if (ev.tipo === 'teste') { dado(ev); evento(ev.bom ? 'bom' : 'ruim', ev.nome, ev.rotulo + ': ' + ev.total, ev.res || (ev.bom ? tr('sucesso', 'success') : tr('falha', 'failure'))); espera = 1700; }
+      else if (ev.tipo === 'faixa') { if (ev.som) som(ev.som); faixa(ev.texto, ev.cor, ev.pequena); espera = fila.length > 3 ? 600 : 1500; }
+      else if (ev.tipo === 'teste') { som(ev.nat === 20 ? 'critico' : ev.nat === 1 ? 'falhaCritica' : ev.acertou ? 'sucesso' : 'falha'); dado(ev); evento(ev.bom ? 'bom' : 'ruim', ev.nome, ev.rotulo + ': ' + ev.total, ev.res || (ev.bom ? tr('sucesso', 'success') : tr('falha', 'failure'))); espera = 1700; }
       else if (ev.tipo === 'ataque') {
         if (ev.dado) dado(ev);
+        som(ev.acertou ? 'golpe' : 'esquiva');                            // o inimigo ataca: o golpe que chega ou passa
         golpe(ev);
         evento(ev.bom === true ? 'bom' : ev.bom === false ? 'ruim' : '', '', ev.texto.replace(/ \(chance \d+%\)/, ''), ev.dado ? ev.res : '');
         espera = ev.dado ? 1500 : 1000;
@@ -906,6 +945,7 @@
           mostrarEfeito(ev, function () { if (ge !== geracaoFila) return; filaRodando = false; rodarFila(); });
           return;
         }
+        if (SOM && ev.l && ev.l.dados && ev.l.dados.efeito) som(SOM.somDoEfeito(efeitoDe(ev.l.dados.efeito).tipo));
         if (ev.linha) evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || '');
         espera = 300;
       }
@@ -1042,7 +1082,7 @@
       if (!dano) { acabar(); return; }
       areaDano.hidden = false; totalDano.hidden = false;
       var mostrarTotal = function () { totalDano.classList.add('on'); anuncio.textContent = totalDano.textContent; depois(t.ld, acabar); };
-      if (dadosDano.length) { girar(dadosDano); depois(t.gd, function () { parar(dadosDano); mostrarTotal(); }); }
+      if (dadosDano.length) { som('rolagem'); girar(dadosDano); depois(t.gd, function () { parar(dadosDano); mostrarTotal(); }); }
       else mostrarTotal();
     };
     /** Toca uma cena (golpe ou efeito) no lugar de [lugar] e segue com [depoisDela]. */
@@ -1057,23 +1097,29 @@
     var faseGolpe = function () {
       var acertou = passou(d), critico = acertou && (d.d20 === 20 || !!(dano && dano.critico));
       var nomes = AM.nomes(tituloRolagem(l)), forma = AM.formaDe(d.golpe);
-      var duracao = critico ? AM.DURACAO_CRITICO : AM.DURACAO;
+      var duracao = critico ? AM.DURACAO_CRITICO : AM.DURACAO, impactou = false;
+      if (SOM) som(SOM.somDoAtaque(d.golpe.tipo, forma));
       if (ev.golpe) timers.push(setTimeout(function () { if (!feito) golpe(ev.golpe, d.golpe); }, Math.max(0, duracao * 0.5 - 300)));
       else if (critico) timers.push(setTimeout(function () { if (!feito) clarao('critico'); }, duracao * 0.5));
       tocarCena({ tipo: 'golpe', golpe: d.golpe, acertou: acertou, critico: critico, atacante: nomes[0], alvo: nomes[1], doInimigo: d.inimigo === true,
         imagemAtacante: retratoDe(nomes[0]), imagemAlvo: retratoDe(nomes[1]), fundo: (mostrado && mostrado.mesa.fundo) || '', textoCritico: tr('CRÍTICO!', 'CRITICAL!') },
         duracao, d20.pd.caixa,
-        function (k) { var p = AM.tremor(k, acertou, critico, forma); caixa.style.transform = p.x || p.y ? 'translate(' + (p.x * 1.6).toFixed(1) + 'px,' + (p.y * 1.6).toFixed(1) + 'px)' : ''; },
+        function (k) {
+          if (!impactou && k >= 0.5) { impactou = true; if (SOM) som(SOM.somDoImpacto(acertou, d.golpe.elemento || '', forma)); }
+          var p = AM.tremor(k, acertou, critico, forma); caixa.style.transform = p.x || p.y ? 'translate(' + (p.x * 1.6).toFixed(1) + 'px,' + (p.y * 1.6).toFixed(1) + 'px)' : ''; },
         faseDano);
     };
     var comecar = function () {
       if (temD20) {
+        som('rolagem');
         girar([d20]);
         depois(t.g20, function () {
           parar([d20]);
+          som(d.d20 === 20 ? 'critico' : d.d20 === 1 ? 'falhaCritica' : d.contra === 'CA' ? '' : passou(d) ? 'sucesso' : 'falha');
           conta20.classList.add('on'); selo20.classList.add('on');
           anuncio.textContent = tituloRolagem(l, true) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
           if (comCena() && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
+          if (SOM && d.golpe && typeof d.golpe === 'object') som(SOM.somDoImpacto(passou(d), d.golpe.elemento || '', AM ? AM.formaDe(d.golpe) : ''));
           if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
           depois(t.l20, faseDano);
         });
@@ -1082,6 +1128,7 @@
     // cura (poção, magia): primeiro a cena do efeito, depois os dados
     if (comCena() && d.efeito && d.efeito.tipo) {
       var ef = efeitoDe(d.efeito);
+      if (SOM) som(SOM.somDoEfeito(ef.tipo));
       tocarCena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' },
         AM.DURACAO_EFEITO, null, null, comecar);
     } else comecar();
@@ -1109,6 +1156,7 @@
     };
     // no tabuleiro, a peça de quem recebe brilha quando o efeito chega
     setTimeout(function () { var id = idDoNome(ef.emQuem, anterior || mostrado, mostrado); if (!feito && id) pulsar(pecas[id], 'brilho', 820); }, AM.DURACAO_EFEITO * (ef.emSi ? 0.15 : 0.42));
+    if (SOM) som(SOM.somDoEfeito(ef.tipo));
     cena.tocar(AM.DURACAO_EFEITO, null, function () { setTimeout(acabar, 220); });
     setTimeout(acabar, 6000);
   }
@@ -1166,6 +1214,7 @@
       if (!va[id]) return;
       var d = vb[id].pv - va[id].pv;
       if (!d) return;
+      if (d < 0 && vb[id].pj && va[id].pv > 0 && vb[id].pv <= 0) som('queda');
       if (d < 0) { flutuar(id, '−' + (-d), 'dano'); pulsar(cartoes[id], 'pulso-dano', 620); pulsar(pecas[id], 'tremor', 520); if (vb[id].pj) ferido = true; }
       else { flutuar(id, '+' + d, 'cura'); pulsar(cartoes[id], 'pulso-cura', 720); pulsar(pecas[id], 'brilho', 820); }
     });
@@ -1199,12 +1248,19 @@
   }
   $('#telaCheia').addEventListener('click', alternarTelaCheia);
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia
+  $('#somEfeitos').addEventListener('click', function () { alternarSom('efeitos'); });
+  $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
+  $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
+  if (SOM) SOM.aoMudar(textoSom);
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
     if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
     else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }
+    else if (k === 'e') { ev.preventDefault(); alternarSom('efeitos'); }
+    else if (k === 's') { ev.preventDefault(); alternarSom('musica'); }
+    else if (k === 'n') { ev.preventDefault(); alternarSom('narracao'); }
   });
   function manterLigada() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   document.addEventListener('visibilitychange', function () { manterLigada(); if (!document.hidden) agendarBusca(); });
