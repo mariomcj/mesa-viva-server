@@ -20,6 +20,7 @@ const M = require("./mestre");
 const AV = require("./aventuras");
 const T = require("./temas");
 const MP = require("./mapa");
+const AU = require("./ausente");   // a IA joga pelo ausente no combate
 const AN = require("./animacoes");
 const PG = require("./progressao");
 const MG = require("./minigames");
@@ -148,6 +149,9 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN dia INTEGER DEFAULT 1"); } catch (e)
 try { db.exec("ALTER TABLE mesas ADD COLUMN diaNarr INTEGER DEFAULT 0"); } catch (e) {}            // narração em que o último dia começou
 try { db.exec("ALTER TABLE mesas ADD COLUMN saque TEXT"); } catch (e) {}                         // opções de saque por jogador, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN bestiario TEXT"); } catch (e) {}                     // criaturas encontradas, JSON
+// A IA joga pelo ausente no combate (Ajustes; só o dono muda): ligada, 30 min. Mesas antigas ficam com o padrão.
+try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusente INTEGER DEFAULT 1"); } catch (e) {}
+try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusenteMin INTEGER DEFAULT 30"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN epilogo TEXT"); } catch (e) {}                       // epílogo depois do fim, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN trocas TEXT"); } catch (e) {}                        // propostas de troca de arma entre jogadores, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN aventura TEXT DEFAULT ''"); } catch (e) {}             // id da aventura escolhida ("" = o Mestre sorteia)
@@ -325,7 +329,7 @@ function carregar(codigo, uid) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -652,6 +656,19 @@ app.post("/api/configurar-mesa", authMw, (req, res) => {
   if (typeof d.cdVisivel === "boolean") campos.cdVisivel = d.cdVisivel ? 1 : 0;
   if (typeof d.desejos === "string") campos.desejos = texto(d.desejos, 300);   // "Rumo da história": vale em qualquer fase
   if (M.IDIOMAS.includes(d.idioma)) campos.idioma = d.idioma;                   // idioma da narração: vale em qualquer fase
+  // A IA joga pelo ausente: só o dono liga, desliga e muda o tempo. Mandar o valor que já está não é troca.
+  if (typeof d.iaAusente === "boolean" || d.iaAusenteMin !== undefined) {
+    const linha = db.prepare("SELECT dono, iaAusente, iaAusenteMin FROM mesas WHERE codigo = ?").get(codigo);
+    const ia = AU.configDaMesa(linha);
+    const min = d.iaAusenteMin === undefined ? ia.minutos : AU.minutosValidos(d.iaAusenteMin);
+    if (!min) return erro(res, 400, "Tempo inválido.");
+    const ativo = typeof d.iaAusente === "boolean" ? d.iaAusente : ia.ativo;
+    if (ativo !== ia.ativo || min !== ia.minutos) {
+      if (linha.dono !== req.uid) return erro(res, 403, "Só o dono da mesa muda a jogada da IA.");
+      campos.iaAusente = ativo ? 1 : 0;
+      campos.iaAusenteMin = min;
+    }
+  }
   // Tema e duração só antes de começar. Mandar o mesmo valor de novo não é troca (o app pode reenviar tudo).
   const atual = db.prepare("SELECT fase, tema, duracao, aventura FROM mesas WHERE codigo = ?").get(codigo);
   const temaAtual = T.temaPorId(atual.tema).id, duracaoAtual = T.duracaoValida(atual.duracao);
@@ -1095,6 +1112,19 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
   const msgTrava = travar(codigo, req.uid, ctx.mesa.membros[req.uid] || f.nome);
   if (msgTrava) return erro(res, 409, msgTrava);
   try {
+    const r2 = await resolverRolagemPendente(ctx, f, valor);
+    res.json({ natural: r2.natural, total: r2.total, sucesso: r2.sucesso, dano: r2.dano ?? null });
+  } catch (e) { console.error("[rolar]", e); erro(res, 502, msgErro(e)); }
+  finally { destravar(codigo); }
+});
+
+/**
+ * Resolve a rolagem pendente de `f` (o d20 do app, `valor`, ou sorteado): diário, Mestre narra e o turno anda.
+ * Usada pela rota /api/rolar e pela IA que joga pelo ausente. Quem chama trava e destrava a mesa.
+ */
+async function resolverRolagemPendente(ctx, f, valor) {
+  const codigo = ctx.codigo, rol = ctx.mesa.rolagem;
+  {
     const natural = valor ?? R.d(20);
     const combate = ctx.mesa.combate;
     // elementos (melhorias) + talentos e subclasse (dano extra, caçador de gigantes, sede de sangue)
@@ -1113,19 +1143,18 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
       try {
         const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
         const r = await M.perguntar(OPENROUTER_KEY, prompt, ctx.mesa.qualidade || "rapido", 3000, 0.5);
-        await aplicar(ctx, { ...r, combate: null, efeitos: [] }, false, req.uid);
+        await aplicar(ctx, { ...r, combate: null, efeitos: [] }, false, f.uid);
       } catch (e) {
         registrar(codigo, { tipo: "sys", texto: "O Mestre não conseguiu narrar este resultado, mas ele vale." });
       }
     }
     if (combate) {
-      marcarTurno(codigo, req.uid, "acaoUsada");   // rolagens de combate vêm sempre da ação do turno
-      await talvezEncerrarTurno(ctx, req.uid);
+      marcarTurno(codigo, f.uid, "acaoUsada");   // rolagens de combate vêm sempre da ação do turno
+      await talvezEncerrarTurno(ctx, f.uid);
     }
-    res.json({ natural: r2.natural, total: r2.total, sucesso: r2.sucesso, dano: r2.dano ?? null });
-  } catch (e) { console.error("[rolar]", e); erro(res, 502, msgErro(e)); }
-  finally { destravar(codigo); }
-});
+    return r2;
+  }
+}
 
 app.post("/api/ideias", authMw, limiteIA, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
@@ -1721,6 +1750,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   mesa.processando = json(mesa.processando);
   if (mesa.processando && agora() - mesa.processando.desde >= TRAVA_MS) mesa.processando = null;
   mesa.cdVisivel = mesa.cdVisivel !== 0;
+  { const ia = AU.configDaMesa(mesa); mesa.iaAusente = ia.ativo; mesa.iaAusenteMin = ia.minutos; }   // a IA joga pelo ausente
   const membros = db.prepare("SELECT uid, nome, ultimaAtividade FROM membros WHERE codigo = ?").all(codigo);
   const t = agora();
   mesa.membros = Object.fromEntries(membros.map((mb) => [mb.uid, mb.nome]));
@@ -2054,6 +2084,7 @@ async function talvezEncerrarTurno(ctx, uidJogador) {
 /**
  * Confere a vez num combate em andamento. Vez travada (inimigo, jogador caído ou que saiu, ou 10 min sem jogar)
  * é resolvida aqui e responde 409 para tentar de novo. Devolve true se é a vez de quem chama (nada respondido).
+ * Com "a IA joga pelo ausente" ligado, os 10 min não valem: quem sumiu não perde a vez, a IA joga por ele no tempo da mesa.
  */
 async function conferirVez(ctx, uidJogador, res, status = 409) {
   const combate = ctx.mesa.combate;
@@ -2061,7 +2092,7 @@ async function conferirVez(ctx, uidJogador, res, status = 409) {
   if (!vez) return true;
   if (combate.pausado) { erro(res, status, "Combate pausado. Retome para agir."); return false; }
   const atu = ctx.fichas[vez.id];
-  const expirou = combate.inicioVez && agora() - combate.inicioVez > TEMPO_VEZ_MS;
+  const expirou = !AU.configDaMesa(ctx.mesa).ativo && combate.inicioVez && agora() - combate.inicioVez > TEMPO_VEZ_MS;
   if (vez.tipo !== "pj" || !atu || atu.pv <= 0 || (expirou && vez.id !== uidJogador)) {
     registrar(ctx.codigo, { tipo: "sys", texto: vez.tipo === "pj" ? `${vez.nome} não pode agir agora — o combate segue.` : "O combate segue." });
     await avancarCombate(ctx, vez.tipo === "pj" ? vez.id : null);
@@ -2500,6 +2531,120 @@ function narrarMesaParada(codigo, uid) {
   };
   return new Promise((ok) => CR.contextoMw(req, null, () => ok(executar())));
 }
+// ── A IA joga pelo ausente: a vez de um jogador passou do tempo da mesa (regras em ausente.js) ──
+
+/**
+ * A jogada da IA por `f`, na vez dele: poção de cura se estiver mal, depois o melhor ataque que alcança o inimigo
+ * mais perto (com o dado rolado e a narração); sem alvo ao alcance, anda na direção dele. Quem chama trava a mesa.
+ */
+async function jogadaDaIA(ctx, f) {
+  const codigo = ctx.codigo, c = ctx.mesa.combate, tema = ctx.mesa.tema;
+  const turno = turnoDe(c);
+  if (!turno) return;
+  const pocao = !turno.itemUsado && AU.pocaoDeCura(f, R.TIPOS_RAPIDOS);
+  if (pocao) {
+    gastarItem(f, pocao, 1);
+    const rc = R.rolar(pocao.efeito.slice(5));
+    const cura = rc.total;
+    f.pv = Math.min(f.pvMax, f.pv + cura);
+    registrar(codigo, { tipo: "roll", texto: `${f.nome} usa ${pocao.nome}: ${f.nome} recupera ${cura} PV`, ok: true,
+      dados: { cura: true, dano: R.resumoDano(rc, cura), efeito: { tipo: "cura", de: f.nome, para: f.nome, item: true } } });
+    salvarFicha(codigo, f);
+    turno.itemUsado = true;
+  }
+  if (turno.acaoUsada) { salvarMesa(codigo, { combate: c }); return; }
+  for (const alvo of AU.alvosEmOrdem(c, f.uid, MP.distancia)) {
+    for (const op of AU.opcoesDeAtaque(f)) {
+      const arma = op.magia ? armaDaMagia(f, op.magia) : op.ataque;
+      const p = prepararAtaque(c, f, arma, alvo.id, true, tema);
+      if (p.erro) continue;
+      turno.acaoUsada = true;
+      registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: op.magia ? `Conjura ${noTema(tema, op.magia.nome)} em ${alvo.nome}.` : `Ataca ${alvo.nome} com ${noTema(tema, arma.nome)}.` });
+      if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
+      PG.aoMontarRolagem(f, p.rolagem, { magia: !!op.magia });
+      if (!op.magia) R.aoMontarRolagemDaArma(f, p.rolagem);
+      MH.aoMontarRolagem(ctx, p.rolagem);
+      salvarMesa(codigo, { combate: c, rolagem: p.rolagem });
+      ctx.mesa.rolagem = p.rolagem;
+      broadcast(codigo, "atualizar", {});
+      await resolverRolagemPendente(ctx, f, null);
+      return;
+    }
+  }
+  // Nenhum ataque alcança: anda o que puder na direção do inimigo mais perto
+  const perto = AU.alvosEmOrdem(c, f.uid, MP.distancia)[0];
+  const pa = c.mapa && c.posicoes?.[f.uid], pb = perto && c.posicoes?.[perto.id];
+  if (pa && pb) {
+    const d = deslocamentoDe(c, f), resta = Math.max(0, d.total - d.usado);
+    const casas = MP.alcancaveis(c.mapa, MP.ocupantes(c), f.uid, pa, resta);
+    const melhor = casas.reduce((m, k) => (!m || MP.distancia(k, pb) < MP.distancia(m, pb) || (MP.distancia(k, pb) === MP.distancia(m, pb) && k.custo < m.custo) ? k : m), null);
+    if (melhor && MP.distancia(melhor, pb) < MP.distancia(pa, pb)) {
+      c.posicoes[f.uid] = { x: melhor.x, y: melhor.y };
+      d.usado += melhor.custo;
+      registrar(codigo, { tipo: "sys", texto: `${f.nome} avança na direção de ${perto.nome}.` });
+      salvarMesa(codigo, { combate: c });
+      return;
+    }
+  }
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} espera, sem alvo ao alcance.` });
+  salvarMesa(codigo, { combate: c });
+}
+
+/**
+ * Joga a vez vencida de `uid` (confere de novo: alguém pode ter jogado). Roda no contexto de créditos de um pedido
+ * dele, como o evento de mesa parada: a narração é paga pelo líder; sem créditos, a jogada vale sem narração.
+ * Devolve true se jogou.
+ */
+function jogarPeloAusente(codigo, uid) {
+  const req = { uid, body: { codigo }, params: {}, path: "", get: () => "" };
+  const executar = async () => {
+    const ctx = carregar(codigo, uid);
+    if (!ctx || ctx.mesa.fase !== "jogo") return false;
+    const c = ctx.mesa.combate;
+    if (AU.vezVencida(c, ctx.mesa, agora(), R.vezAtual) !== uid) return false;
+    const rol = ctx.mesa.rolagem;
+    if (rol && rol.jogador !== uid) return false;
+    const f = ctx.fichas[uid];
+    const nome = f?.nome || ctx.mesa.membros[uid] || "?";
+    if (travar(codigo, uid, ctx.mesa.membros[uid] || nome)) return false;     // alguém está agindo: confere de novo depois
+    try {
+      const chaveVez = (x) => `${x?.rodada}:${x?.vez}`;
+      const antes = chaveVez(c);
+      registrar(codigo, { tipo: "sys", texto: `${nome} não jogou em ${AU.configDaMesa(ctx.mesa).minutos} min: a IA joga a vez.` });
+      if (f && f.pv > 0) {
+        if (rol) await resolverRolagemPendente(ctx, f, null);        // a jogada que ficou esperando o dado
+        else await jogadaDaIA(ctx, f);
+      }
+      // a vez passa, se a jogada já não a passou
+      const atual = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
+      if (atual && chaveVez(atual) === antes && R.vezAtual(atual)?.id === uid) await avancarCombate(ctx, uid);
+      else broadcast(codigo, "atualizar", {});
+      return true;
+    } catch (e) { console.error("[ia-ausente]", e); return false; }
+    finally { destravar(codigo); }
+  };
+  return new Promise((ok) => CR.contextoMw(req, null, () => ok(executar())));
+}
+
+/** Confere os combates em andamento e joga as vezes vencidas. Devolve quantas jogou. */
+let conferindoAusentes = false;
+async function jogarPelosAusentes() {
+  if (conferindoAusentes) return 0;
+  conferindoAusentes = true;
+  let n = 0;
+  try {
+    const t = agora();
+    const mesas = db.prepare("SELECT codigo, combate, iaAusente, iaAusenteMin FROM mesas WHERE fase = 'jogo' AND combate IS NOT NULL AND COALESCE(iaAusente, 1) != 0").all();
+    for (const m of mesas) {
+      const uid = AU.vezVencida(json(m.combate), m, t, R.vezAtual);
+      if (uid && await jogarPeloAusente(m.codigo, uid)) n++;
+    }
+  } catch (e) { console.error("[ia-ausente]", e.message); }
+  finally { conferindoAusentes = false; }
+  return n;
+}
+if (process.env.IA_AUSENTE !== "0") setInterval(() => { jogarPelosAusentes(); }, AU.INTERVALO_MS).unref();
+
 // ── Sugestões dos jogadores (Ajustes → Sobre → Enviar sugestão) e a aba Sugestões do painel ──
 require("./sugestoes").instalar({ app, db, authMw, adminMw, erro, agora });
 const RTM = require("./ritmo");
@@ -2547,4 +2692,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes };

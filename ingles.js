@@ -268,6 +268,9 @@ const FRASES = [
   // ── Diário: mapa ──
   ["{a} reaparece em {b}.", "{a} reappears at {b}."],
   ["{a} avança até {b}.", "{a} advances to {b}."],
+  ["{a} avança na direção de {b}.", "{a} moves toward {b}."],
+  ["{a} espera, sem alvo ao alcance.", "{a} waits, with no target in reach."],
+  ["{a} não jogou em {n} min: a IA joga a vez.", "{a} didn't play in {n} min: the AI takes the turn."],
   ["{a} avança para {b}, ao lado de {y}.", "{a} moves to {b}, next to {y}."],
   ["{a} avança para {b}.", "{a} moves to {b}."],
   ["{a} se reposiciona em {b}, ao lado de {y}.", "{a} repositions to {b}, next to {y}."],
@@ -480,6 +483,8 @@ const FRASES = [
   ["Sugestão inválida.", "Invalid suggestion."],
   ["Sugestão não encontrada.", "Suggestion not found."],
   ["Só o dono pode reiniciar.", "Only the owner can restart."],
+  ["Só o dono da mesa muda a jogada da IA.", "Only the table owner can change the AI play."],
+  ["Tempo inválido.", "Invalid time."],
   ["Só quem abriu a votação ou quem criou a mesa pode encerrar.", "Only whoever opened the vote or created the table can close it."],
   ["Só quem criou a mesa pode salvar.", "Only whoever created the table can save."],
   ["Só quem criou a mesa pode voltar a um ponto de salvamento.", "Only whoever created the table can go back to a save point."],
