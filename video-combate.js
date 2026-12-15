@@ -346,7 +346,12 @@ async function renderizar(p) {
       const ult = golpes.filter((gl) => gl.id === id && gl.acertou).pop();
       return r2(ult ? ult.t + 0.3 : ps.mov + 0.5);
     };
-    // 1) estouros e anéis atrás das peças
+    // 0) os caídos, por baixo de tudo: quem vivo pisa na mesma casa aparece por cima
+    for (const pc of pecas) {
+      if ((pvAntes[pc.id] ?? 1) <= 0) camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], null]);
+      else if (!final && ps.caem.includes(pc.id)) camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], `gte(t,${quedaEm(pc.id)})`]);
+    }
+    // 1) estouros e anéis atrás das peças vivas
     for (const gl of golpes) {
       const alvo = posB(gl.id);
       if (gl.acertou) {
@@ -356,16 +361,11 @@ async function renderizar(p) {
       }
       if (gl.de && !gl.area && movX[gl.de]) camadas.push([entrada("anel.png"), `${movX[gl.de]}-7`, `${movY[gl.de]}-7`, `between(t,${r2(gl.t - 0.5)},${r2(gl.t + 0.4)})`]);
     }
-    // 2) as peças (a que cai troca pela versão caída no instante da queda)
+    // 2) as peças vivas (a que cai troca pela versão caída no instante da queda; os caídos já foram desenhados embaixo)
     for (const pc of pecas) {
-      const jaCaido = (pvAntes[pc.id] ?? 1) <= 0;
+      if ((pvAntes[pc.id] ?? 1) <= 0) continue;
       const cai = !final && ps.caem.includes(pc.id);
-      if (jaCaido) camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], null]);
-      else if (cai) {
-        const tq = quedaEm(pc.id);
-        camadas.push([entrada(pc.arquivo), movX[pc.id], movY[pc.id], `lt(t,${tq})`]);
-        camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], `gte(t,${tq})`]);
-      } else camadas.push([entrada(pc.arquivo), movX[pc.id], movY[pc.id], null]);
+      camadas.push([entrada(pc.arquivo), movX[pc.id], movY[pc.id], cai ? `lt(t,${quedaEm(pc.id)})` : null]);
     }
     // 3) o clarão vermelho por cima de quem levou o golpe
     for (const gl of golpes) if (gl.acertou) camadas.push([entrada("clarao.png"), movX[gl.id], movY[gl.id], `between(t,${gl.t},${r2(gl.t + 0.24)})`]);
