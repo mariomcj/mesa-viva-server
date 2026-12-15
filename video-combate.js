@@ -188,16 +188,19 @@ async function renderizar(p) {
   fs.copyFileSync(p.fonte, path.join(pasta, "fonte.ttf"));
   const txt = (nome, t) => { fs.writeFileSync(path.join(pasta, nome), t, "utf8"); return nome; };
   const texto = (arquivo, extra) => `drawtext=fontfile=fonte.ttf:textfile=${arquivo}:${extra}`;
+  // várias linhas, cada uma centrada (o drawtext deixa as linhas de um mesmo texto alinhadas à esquerda)
+  const centrado = (nome, quebrado, tam, y, estilo) => quebrado.split("\n").map((linha, i) =>
+    texto(txt(`${nome}_${i}.txt`, linha), `fontsize=${tam}:x=(w-tw)/2:y=${y + i * Math.round(tam * 1.32)}:${estilo}`)).join(",");
   const clipes = [];
   let duracao = 0;
   const clipe = async (args, dur) => { const n = `c${String(clipes.length).padStart(3, "0")}.mp4`; await rodar(bin, [...args, ...enc, "-an", n], pasta); clipes.push(n); duracao += dur; };
 
   // fundo do replay: mapa (imagem ou tabuleiro) e o título no alto
-  const tit = txt("titulo.txt", quebrar(p.titulo, 26));
+  const tit = quebrar(p.titulo, 26);
   const mapaFiltro = p.mapaImg ? `[1]scale=${g.w}:${g.h}[m]` : `color=c=0x2b3a2a:s=${g.w}x${g.h},drawgrid=w=${g.lado}:h=${g.lado}:t=1:c=white@0.18[m]`;
   if (p.mapaImg) fs.copyFileSync(p.mapaImg, path.join(pasta, "mapa_orig"));
   await rodar(bin, ["-f", "lavfi", "-i", `color=c=0x111518:s=${L}x${A}`, ...(p.mapaImg ? ["-i", "mapa_orig"] : []), "-frames:v", "1", "-filter_complex",
-    `${mapaFiltro};[0][m]overlay=${g.ox}:${g.oy},${texto(tit, `fontsize=42:fontcolor=0xf2c14e:x=(w-tw)/2:y=40:line_spacing=6:borderw=2:bordercolor=black`)}`, "fundo.png"], pasta);
+    `${mapaFiltro};[0][m]overlay=${g.ox}:${g.oy},${centrado("titulo", tit, 42, 40, "fontcolor=0xf2c14e:borderw=2:bordercolor=black")}`, "fundo.png"], pasta);
 
   // peças: círculo com a borda da cor do lado e o retrato (ou as iniciais)
   for (const [i, pc] of p.pecas.entries()) {
@@ -218,18 +221,19 @@ async function renderizar(p) {
   const py = (pos) => g.oy + pos[1] * g.lado + Math.round((g.lado - S) / 2);
 
   const abertura = async () => {
-    const sub = txt("sub.txt", quebrar(p.subtitulo, 34));
+    const grande = quebrar(p.titulo, 18);      // letra grande: 18 letras por linha cabem em 720 px
+    const yTitulo = A / 2 - 30 - Math.round(grande.split("\n").length * 58 * 1.32 / 2);
     await clipe(["-loop", "1", "-t", String(DUR_ABERTURA), "-i", "fundo.png", "-vf",
-      `drawbox=x=0:y=${A / 2 - 170}:w=${L}:h=300:color=black@0.6:t=fill,${texto(tit, `fontsize=58:fontcolor=0xf2c14e:x=(w-tw)/2:y=${A / 2 - 130}:line_spacing=8:borderw=3:bordercolor=black`)},${texto(sub, `fontsize=32:fontcolor=white:x=(w-tw)/2:y=${A / 2 + 60}`)},fade=t=in:d=0.5`], DUR_ABERTURA);
+      `drawbox=x=0:y=${A / 2 - 170}:w=${L}:h=300:color=black@0.6:t=fill,${centrado("abertura", grande, 58, yTitulo, "fontcolor=0xf2c14e:borderw=3:bordercolor=black")},${centrado("sub", quebrar(p.subtitulo, 34), 32, A / 2 + 75, "fontcolor=white")},fade=t=in:d=0.5`], DUR_ABERTURA);
   };
   const cena = async (c, i, dur, faixa) => {
     fs.copyFileSync(c.img, path.join(pasta, `cena${i}`));
-    const leg = txt(`leg${i}.txt`, quebrar(c.legenda, 30));
+    const leg = quebrar(c.legenda, 30);
     const quadros = Math.round(dur * FPS);
     const faixaTxt = faixa ? txt(`faixa${i}.txt`, faixa) : null;
     await rodar(bin, ["-i", `cena${i}`, "-filter_complex",
       `[0]scale=${L * 2}:${A * 2}:force_original_aspect_ratio=increase,crop=${L * 2}:${A * 2},zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${quadros}:s=${L}x${A}:fps=${FPS},` +
-      `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${texto(leg, `fontsize=40:fontcolor=white:x=(w-tw)/2:y=${A - 250}:line_spacing=10`)}` +
+      `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${centrado(`leg${i}`, leg, 40, A - 250, "fontcolor=white")}` +
       (faixaTxt ? `,${texto(faixaTxt, `fontsize=86:fontcolor=0xf2c14e:x=(w-tw)/2:y=${A * 0.36}:borderw=4:bordercolor=black`)}` : "") +
       `,fade=t=in:d=0.35`, "-frames:v", String(quadros), ...enc, "-an", `c${String(clipes.length).padStart(3, "0")}.mp4`], pasta);
     clipes.push(`c${String(clipes.length).padStart(3, "0")}.mp4`);
@@ -256,8 +260,7 @@ async function renderizar(p) {
       extras.push(texto(n, `fontsize=${gl.acertou ? 40 : 28}:fontcolor=${gl.critico ? "0xf2c14e" : gl.acertou ? "white" : "0xb8c2c8"}:borderw=3:bordercolor=black:x=${cx + g.lado / 2}-tw/2:y=${cy - 8}-th-12*(t-${meio}):enable='gte(t\\,${meio})'`));
     });
     if (ps.legenda) {
-      const n = txt(`l${k}.txt`, quebrar(ps.legenda, 32));
-      extras.push(`drawbox=x=0:y=${A - 170}:w=${L}:h=130:color=black@0.5:t=fill`, texto(n, `fontsize=34:fontcolor=white:x=(w-tw)/2:y=${A - 150}:line_spacing=8`));
+      extras.push(`drawbox=x=0:y=${A - 170}:w=${L}:h=130:color=black@0.5:t=fill`, centrado(`l${k}`, quebrar(ps.legenda, 32), 34, A - 150, "fontcolor=white"));
     }
     const fim = extras.length ? `[${ant}]${extras.join(",")}[saida]` : `[${ant}]null[saida]`;
     await clipe(["-loop", "1", "-t", String(dur), "-i", "fundo.png", ...ins, "-filter_complex", `${f}${fim}`, "-map", "[saida]", "-t", String(dur)], dur);
