@@ -681,7 +681,8 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
   if (tentativa > 3) { console.error(`[imagem] ${prefixo}: sem imagem depois de 3 tentativas; fica a ilustração reserva`); return _fallbackImage(prompt, baseUrl); }
   if (tentativa === 1 && bloqueio("imagem")) { console.log(`[imagem] ${prefixo}: mesa sem créditos; fica a ilustração reserva`); return _fallbackImage(prompt, baseUrl); }
   const controller = new AbortController();
-  const limiteMs = prefixo === "mapa" ? 45_000 : 25_000;      // o mapa chega em segundo plano: pode esperar mais
+  // o mapa e as ilustrações do vídeo chegam em segundo plano: podem esperar mais
+  const limiteMs = prefixo === "video" ? 60_000 : prefixo === "mapa" ? 45_000 : 25_000;
   const timeout = setTimeout(() => controller.abort(), limiteMs);
   const modelos = listaImagem(prefixo);
   const modelo = modelos[Math.min(tentativa - 1, modelos.length - 1)];

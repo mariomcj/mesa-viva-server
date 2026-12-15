@@ -24,9 +24,11 @@ const { spawn, spawnSync } = require("child_process");
 const L = 720, A = 1280, FPS = 24;
 const N_CENAS = 4;
 const MIN_PASSOS = 3;                 // combate curto demais não vira vídeo
-const MAX_REPLAY_S = 40;              // o replay do mapa inteiro cabe em ~40 s
-const PASSO_MAX = 0.9, PASSO_MIN = 0.45;
-const DUR_CENA = 4, DUR_ABERTURA = 2.6, DUR_FIM = 4.5;
+const MAX_REPLAY_S = 45;              // o replay do mapa inteiro cabe em ~45 s
+// tempos de um passo (s), antes da escala: andar, cada golpe, o que sobra depois do último golpe, passo só de andar
+const T_ANDAR = 0.45, T_GOLPE = 0.9, T_CAUDA = 0.85, T_CAUDA_QUEDA = 1.05, T_SO_ANDAR = 0.55;
+const ESCALA_MIN = 0.55, ESCALA_PISO = 0.4;
+const DUR_CENA = 4, DUR_ABERTURA = 3.4, DUR_FIM = 4.5;
 const MAX_VIDEOS_POR_MESA = 10;
 const CUSTO_TEXTO_USD = 0.002;        // a chamada de texto que escreve as cenas (modo Rápido)
 
@@ -74,10 +76,28 @@ function legendaDoPasso(linhas, golpes, nomeDe, en, traduzir) {
   return ((en && traduzir ? traduzir(t) : null) || t).replace(/[.!]$/, "");
 }
 
+const r2 = (n) => Math.round(n * 100) / 100;
+/**
+ * Tempos de um passo, na escala `f`: `mov` (fim da andada), `t` de cada golpe (o instante do impacto; os golpes da
+ * mesma área batem juntos) e `dur`.
+ */
+function cronometrar(p, f) {
+  p.mov = p.moveu ? r2(T_ANDAR * f) : 0;
+  let n = 0, t = 0;
+  for (const g of p.golpes) {
+    if (!g.area || n === 0) { t = p.mov + (0.3 + n * T_GOLPE) * f; n++; }
+    g.t = r2(t);
+  }
+  const cauda = p.caem.length ? T_CAUDA_QUEDA : T_CAUDA;
+  p.dur = r2(n ? p.mov + (0.3 + (n - 1) * T_GOLPE + cauda) * f : p.caem.length ? p.mov + 1.1 * f : Math.max(p.mov, T_SO_ANDAR * f) + 0.1 * f);
+}
+const totalDe = (passos) => passos.reduce((s, p) => s + p.dur, 0);
+
 /**
  * O roteiro do replay. `dados`: { pjs, inimigos, idioma }; `quadros`: [{ pos: {id: [x, y]}, pv: {id: n}, logAte }],
  * em ordem; `logs`: linhas do diário do combate, em ordem de id.
- * Devolve { passos: [{ de, para, dur, legenda, golpes: [{ id, dano, acertou, critico }], caem: [id] }], destaques }.
+ * Devolve { passos: [{ de, para, pvAntes, pvDepois, moveu, mov, dur, legenda, golpes: [{ id, de, dano, acertou, critico, area, t }],
+ * caem: [id] }], destaques }.
  */
 function planejar(dados, quadros, logs, traduzir) {
   const en = dados?.idioma === "en";
@@ -85,31 +105,44 @@ function planejar(dados, quadros, logs, traduzir) {
   const porNome = new Map(pessoas.map((p) => [chave(p.nome), p]));
   const idDe = (nome) => porNome.get(chave(nome))?.id || null;
   const nomeDe = (nome) => porNome.get(chave(nome))?.nome || null;
+  const nomePorId = (id) => pessoas.find((x) => x.id === id)?.nome || id;
   let passos = [];
   for (let i = 1; i < (quadros || []).length; i++) {
     const a = quadros[i - 1], b = quadros[i];
     const linhas = (logs || []).filter((l) => l.id > (a.logAte || 0) && l.id <= (b.logAte || 0));
     const golpes = linhas.flatMap(golpesDaLinha);
     const caem = Object.keys(b.pv || {}).filter((id) => (a.pv?.[id] ?? 1) > 0 && b.pv[id] <= 0);
-    const moveu = Object.keys(b.pos || {}).some((id) => a.pos?.[id] && (a.pos[id][0] !== b.pos[id][0] || a.pos[id][1] !== b.pos[id][1]));
+    const moveu = Object.keys(b.pos || {}).some((id) => a.pos?.[id] && b.pos[id] && (a.pos[id][0] !== b.pos[id][0] || a.pos[id][1] !== b.pos[id][1]));
     if (!moveu && !golpes.length && !caem.length) continue;
-    passos.push({
-      de: a.pos || {}, para: b.pos || {}, pvAntes: a.pv || {}, legenda: legendaDoPasso(linhas, golpes, nomeDe, en, traduzir),
-      golpes: golpes.map((g) => ({ id: idDe(g.alvo), dano: g.dano, acertou: g.acertou, critico: g.critico })).filter((g) => g.id),
-      caem,
-    });
-  }
-  // longo demais: junta passos vizinhos (a posição do começo do primeiro e a do fim do último)
-  while (passos.length * PASSO_MIN > MAX_REPLAY_S && passos.length > 1) {
-    const juntos = [];
-    for (let i = 0; i < passos.length; i += 2) {
-      const p = passos[i], q = passos[i + 1];
-      juntos.push(q ? { de: p.de, para: q.para, pvAntes: p.pvAntes, legenda: q.legenda || p.legenda, golpes: [...p.golpes, ...q.golpes], caem: [...p.caem, ...q.caem] } : p);
+    // a área não diz quem lançou: é quem fez o golpe anterior da mesma linha do replay
+    let atacante = null;
+    const lista = [];
+    for (const g of golpes) {
+      if (!g.area) atacante = idDe(g.de);
+      const id = idDe(g.alvo);
+      if (id) lista.push({ id, de: g.area ? atacante : idDe(g.de), dano: g.dano, acertou: g.acertou, critico: g.critico, area: !!g.area });
     }
-    passos = juntos;
+    let legenda = legendaDoPasso(linhas, golpes, nomeDe, en, traduzir);
+    if (caem.length) {
+      const nomes = caem.map(nomePorId);
+      const queda = en ? `${nomes.join(", ")} ${nomes.length > 1 ? "fall" : "falls"}!` : `${nomes.join(", ")} ${nomes.length > 1 ? "caem" : "cai"}!`;
+      legenda = legenda ? `${legenda} — ${queda}` : queda;
+    }
+    passos.push({ de: a.pos || {}, para: b.pos || {}, pvAntes: a.pv || {}, pvDepois: b.pv || {}, moveu, legenda, golpes: lista, caem });
   }
-  const dur = Math.max(PASSO_MIN, Math.min(PASSO_MAX, MAX_REPLAY_S / Math.max(1, passos.length)));
-  for (const p of passos) p.dur = Math.round(dur * 100) / 100;
+  // o replay cabe em ~MAX_REPLAY_S: primeiro tudo mais rápido; depois os passos só de andar se juntam ao seguinte
+  let f = 1;
+  const medir = () => { for (const p of passos) cronometrar(p, f); return totalDe(passos); };
+  let total = medir();
+  if (total > MAX_REPLAY_S) { f = Math.max(ESCALA_MIN, MAX_REPLAY_S / total); total = medir(); }
+  for (let i = 0; total > MAX_REPLAY_S && i < passos.length - 1;) {
+    const p = passos[i], q = passos[i + 1];
+    if (p.golpes.length || p.caem.length) { i++; continue; }
+    passos.splice(i, 2, { ...q, de: p.de, pvAntes: p.pvAntes, moveu: true, legenda: q.legenda || p.legenda });
+    cronometrar(passos[i], f);
+    total = totalDe(passos);
+  }
+  if (total > MAX_REPLAY_S) { f = Math.max(ESCALA_PISO, f * MAX_REPLAY_S / total); medir(); }
   // destaques para a IA escrever as cenas: golpes que acertaram (os maiores primeiro), quedas e o fim
   const todos = (logs || []).flatMap((l) => golpesDaLinha(l).map((g) => ({ ...g, l })));
   const fortes = todos.filter((g) => g.acertou && !g.area).sort((x, y) => (y.critico - x.critico) || (y.dano - x.dano)).slice(0, 6);
@@ -131,11 +164,30 @@ function quebrar(texto, max) {
   return linhas.slice(0, 4).join("\n");
 }
 
-/** Geometria do mapa no vídeo: casa de `lado` px, canto em (ox, oy). */
-function geometria(mapa) {
+/** Casas onde a luta aconteceu ([c0, l0, c1, l1]), com uma casa de folga e um tamanho mínimo, dentro do mapa. */
+function caixaDaLuta(mapa, passos) {
   const col = Math.max(1, Number(mapa?.colunas) || 10), lin = Math.max(1, Number(mapa?.linhas) || 14);
-  const lado = Math.floor(Math.min((L - 40) / col, (A - 330) / lin));
-  return { col, lin, lado, w: lado * col, h: lado * lin, ox: Math.round((L - lado * col) / 2), oy: 150 };
+  const xs = [], ys = [];
+  for (const p of passos || []) for (const pos of [...Object.values(p.de || {}), ...Object.values(p.para || {})]) if (Array.isArray(pos)) { xs.push(pos[0]); ys.push(pos[1]); }
+  if (!xs.length) return [0, 0, col - 1, lin - 1];
+  const faixa = (a, b, min, max) => {
+    a -= 1; b += 1;
+    while (b - a + 1 < min) { if (a > 0) a--; if (b - a + 1 < min && b < max - 1) b++; if (a <= 0 && b >= max - 1) break; }
+    return [Math.max(0, a), Math.min(max - 1, b)];
+  };
+  const [c0, c1] = faixa(Math.min(...xs), Math.max(...xs), Math.min(col, 7), col);
+  const [l0, l1] = faixa(Math.min(...ys), Math.max(...ys), Math.min(lin, 9), lin);
+  return [c0, l0, c1, l1];
+}
+
+/** Geometria do mapa no vídeo: só a parte da luta (`caixa`), com casas de `lado` px e o canto em (ox, oy). */
+function geometria(mapa, caixa) {
+  const col = Math.max(1, Number(mapa?.colunas) || 10), lin = Math.max(1, Number(mapa?.linhas) || 14);
+  const [c0, l0, c1, l1] = caixa || [0, 0, col - 1, lin - 1];
+  const vc = c1 - c0 + 1, vl = l1 - l0 + 1;
+  const lado = Math.min(96, Math.floor(Math.min((L - 40) / vc, (A - 330) / vl)));
+  const w = lado * vc, h = lado * vl;
+  return { col, lin, c0, l0, vc, vl, lado, w, h, ox: Math.round((L - w) / 2), oy: 150 + Math.max(0, Math.floor((A - 330 - h) / 2)) };
 }
 
 /** Custo estimado em créditos: as ilustrações e a chamada de texto, pelo valor de 1 crédito. */
@@ -173,110 +225,271 @@ function ehImagem(arquivo) {
   } catch { return false; }
 }
 
-const COR_PJ = "0x6fd08c", COR_INI = "0xe05a4a";
-const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-r", String(FPS)];
+const COR_PJ = "0x6fd08c", COR_INI = "0xe05a4a", OURO = "0xf2c14e";
+const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", String(FPS)];
+/** Expressão do ffmpeg entre aspas, com as vírgulas escapadas (para caber dentro do filter_complex). */
+const ex = (e) => `'${String(e).replace(/,/g, "\\,")}'`;
+/** Nome que cabe em `max` letras; o número do fim ("Capanga Cultista VIII") fica, porque é ele que diz qual é. */
+const nomeCurto = (s, max = 18) => {
+  const t = limpo(s);
+  if (t.length <= max) return t;
+  const fim = (t.match(/\s(?:[IVXLC]+|\d+)$/) || [""])[0];
+  return `${t.slice(0, Math.max(3, max - 1 - fim.length)).trim()}…${fim}`;
+};
+/** "Capanga Cultista VIII" → "Capanga Cultista" (para juntar os inimigos iguais na abertura). */
+const nomeDoGrupo = (s) => limpo(s).replace(/\s+(?:[IVXLC]+|\d+)$/, "");
 
 /**
- * Monta o MP4. `p`: { bin, fonte, pasta (de trabalho, vazia), saida, titulo, subtitulo, mapaImg|null, mapa, pecas: [{ id, nome, pj, img|null }],
- * roteiro (de planejar), cenas: [{ img, legenda }] (só as que têm imagem), musica|null, fim: texto da faixa final }.
- * Devolve a duração em segundos.
+ * Monta o MP4. `p`: { bin, fonte, pasta (de trabalho, vazia), saida, en, titulo, subtitulo, mapaImg|null, mapa,
+ * pecas: [{ id, nome, pj, img|null }], roteiro (de planejar), cenas: [{ img, legenda }] (só as que têm imagem),
+ * musica|null, fim: texto da faixa final }. Devolve a duração em segundos.
  */
 async function renderizar(p) {
   const { bin, pasta } = p;
-  const g = geometria(p.mapa);
-  const S = Math.max(20, Math.round(g.lado * 0.82));
+  const ps = p.roteiro.passos || [];
+  const g = geometria(p.mapa, caixaDaLuta(p.mapa, ps));
+  const S = Math.max(20, Math.round(g.lado * 0.84));
   fs.copyFileSync(p.fonte, path.join(pasta, "fonte.ttf"));
-  const txt = (nome, t) => { fs.writeFileSync(path.join(pasta, nome), t, "utf8"); return nome; };
-  const texto = (arquivo, extra) => `drawtext=fontfile=fonte.ttf:textfile=${arquivo}:${extra}`;
+  let nTxt = 0;
+  const txt = (t) => { const nome = `t${nTxt++}.txt`; fs.writeFileSync(path.join(pasta, nome), t, "utf8"); return nome; };
+  const texto = (t, extra) => `drawtext=fontfile=fonte.ttf:textfile=${txt(t)}:${extra}`;
   // várias linhas, cada uma centrada (o drawtext deixa as linhas de um mesmo texto alinhadas à esquerda)
-  const centrado = (nome, quebrado, tam, y, estilo) => quebrado.split("\n").map((linha, i) =>
-    texto(txt(`${nome}_${i}.txt`, linha), `fontsize=${tam}:x=(w-tw)/2:y=${y + i * Math.round(tam * 1.32)}:${estilo}`)).join(",");
+  const centrado = (quebrado, tam, y, estilo) => quebrado.split("\n").map((linha, i) =>
+    texto(linha, `fontsize=${tam}:x=(w-tw)/2:y=${y + i * Math.round(tam * 1.32)}:${estilo}`)).join(",");
   const clipes = [];
   let duracao = 0;
   const clipe = async (args, dur) => { const n = `c${String(clipes.length).padStart(3, "0")}.mp4`; await rodar(bin, [...args, ...enc, "-an", n], pasta); clipes.push(n); duracao += dur; };
+  const png = (args, nome) => rodar(bin, [...args, "-frames:v", "1", nome], pasta);
+  const circulo = (lado, alfa = 255) => `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-${lado / 2},Y-${lado / 2}),${lado / 2}),${alfa},0)'`;
 
-  // fundo do replay: mapa (imagem ou tabuleiro) e o título no alto
+  // fundo do replay: a parte do mapa onde a luta aconteceu (imagem ou tabuleiro) e o título no alto
   const tit = quebrar(p.titulo, 26);
-  const mapaFiltro = p.mapaImg ? `[1]scale=${g.w}:${g.h}[m]` : `color=c=0x2b3a2a:s=${g.w}x${g.h},drawgrid=w=${g.lado}:h=${g.lado}:t=1:c=white@0.18[m]`;
+  const mapaFiltro = p.mapaImg
+    ? `[1]scale=${g.lado * g.col}:${g.lado * g.lin},crop=${g.w}:${g.h}:${g.c0 * g.lado}:${g.l0 * g.lado}[m]`
+    : `color=c=0x2b3a2a:s=${g.w}x${g.h},drawgrid=w=${g.lado}:h=${g.lado}:t=1:c=white@0.18[m]`;
   if (p.mapaImg) fs.copyFileSync(p.mapaImg, path.join(pasta, "mapa_orig"));
-  await rodar(bin, ["-f", "lavfi", "-i", `color=c=0x111518:s=${L}x${A}`, ...(p.mapaImg ? ["-i", "mapa_orig"] : []), "-frames:v", "1", "-filter_complex",
-    `${mapaFiltro};[0][m]overlay=${g.ox}:${g.oy},${centrado("titulo", tit, 42, 40, "fontcolor=0xf2c14e:borderw=2:bordercolor=black")}`, "fundo.png"], pasta);
+  await png(["-f", "lavfi", "-i", `color=c=0x111518:s=${L}x${A}`, ...(p.mapaImg ? ["-i", "mapa_orig"] : []), "-filter_complex",
+    `${mapaFiltro};[0][m]overlay=${g.ox}:${g.oy}`], "mapa_limpo.png");
+  await png(["-i", "mapa_limpo.png", "-vf", centrado(tit, 42, 40, `fontcolor=${OURO}:borderw=2:bordercolor=black`)], "fundo.png");
 
-  // peças: círculo com a borda da cor do lado e o retrato (ou as iniciais)
-  for (const [i, pc] of p.pecas.entries()) {
-    const cor = pc.pj ? COR_PJ : COR_INI, nome = `p${i}.png`;
-    const circulo = (lado) => `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-${lado / 2},Y-${lado / 2}),${lado / 2}),255,0)'`;
+  // peças: círculo com a borda da cor do lado e o retrato (ou as iniciais); a versão "caída" é cinza com um X vermelho
+  const peca = async (pc, lado, nome, chaveImg) => {
+    const cor = pc.pj ? COR_PJ : COR_INI, b = Math.max(3, Math.round(lado / 16));
     if (pc.img) {
-      fs.copyFileSync(pc.img, path.join(pasta, `r${i}`));
-      await rodar(bin, ["-f", "lavfi", "-i", `color=c=${cor}:s=${S}x${S}`, "-i", `r${i}`, "-frames:v", "1", "-filter_complex",
-        `[0]${circulo(S)}[b];[1]scale=${S - 6}:${S - 6}:force_original_aspect_ratio=increase,crop=${S - 6}:${S - 6},${circulo(S - 6)}[r];[b][r]overlay=3:3`, nome], pasta);
+      if (!fs.existsSync(path.join(pasta, chaveImg))) fs.copyFileSync(pc.img, path.join(pasta, chaveImg));
+      await png(["-f", "lavfi", "-i", `color=c=${cor}:s=${lado}x${lado}`, "-i", chaveImg, "-filter_complex",
+        `[0]${circulo(lado)}[b];[1]scale=${lado - 2 * b}:${lado - 2 * b}:force_original_aspect_ratio=increase,crop=${lado - 2 * b}:${lado - 2 * b},${circulo(lado - 2 * b)}[r];[b][r]overlay=${b}:${b}`], nome);
     } else {
-      const ini = txt(`i${i}.txt`, limpo(pc.nome).split(" ").filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "?");
-      await rodar(bin, ["-f", "lavfi", "-i", `color=c=0x1f2a30:s=${S}x${S}`, "-frames:v", "1", "-filter_complex",
-        `drawbox=x=0:y=0:w=${S}:h=${S}:color=${cor}:t=4,${texto(ini, `fontsize=${Math.round(S * 0.42)}:fontcolor=white:x=(w-tw)/2:y=(h-th)/2`)},${circulo(S)}`, nome], pasta);
+      const ini = limpo(pc.nome).split(" ").filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "?";
+      await png(["-f", "lavfi", "-i", `color=c=0x1f2a30:s=${lado}x${lado}`, "-filter_complex",
+        `drawbox=x=0:y=0:w=${lado}:h=${lado}:color=${cor}:t=${b + 1},${texto(ini, `fontsize=${Math.round(lado * 0.42)}:fontcolor=white:x=(w-tw)/2:y=(h-th)/2`)},${circulo(lado)}`], nome);
     }
-    pc.arquivo = nome;
+  };
+  const xa = Math.round(S * 0.2), xb = Math.round(S * 0.8), xt = Math.max(2, Math.round(S / 11));
+  for (const [i, pc] of p.pecas.entries()) {
+    pc.arquivo = `p${i}.png`; pc.caido = `k${i}.png`;
+    await peca(pc, S, pc.arquivo, `r${i}`);
+    await png(["-i", pc.arquivo, "-f", "lavfi", "-i", `color=c=black@0:s=${S}x${S}`, "-filter_complex",
+      `[0]format=rgba,colorchannelmixer=.2:.3:.07:0:.2:.3:.07:0:.2:.3:.07:0[cz];` +
+      `[1]format=rgba,geq=r='225':g='38':b='32':a='if(between(X,${xa},${xb})*between(Y,${xa},${xb})*(lt(abs(X-Y),${xt})+lt(abs(X+Y-${S}),${xt})),255,0)'[x];[cz][x]overlay`], pc.caido);
   }
-  const px = (pos) => g.ox + pos[0] * g.lado + Math.round((g.lado - S) / 2);
-  const py = (pos) => g.oy + pos[1] * g.lado + Math.round((g.lado - S) / 2);
+  // efeitos: anel de quem ataca, estouro do impacto (normal e crítico) e o clarão vermelho no alvo
+  const R = S + 14, B = Math.round(S * 2.1), BC = Math.round(S * 2.6);
+  await png(["-f", "lavfi", "-i", `color=c=black@0:s=${R}x${R}`, "-vf",
+    `format=rgba,geq=r='255':g='213':b='74':a='if(between(hypot(X-${R / 2},Y-${R / 2}),${R / 2 - 6},${R / 2}),255,0)'`], "anel.png");
+  const estouro = (lado, cor) => ["-f", "lavfi", "-i", `color=c=black@0:s=${lado}x${lado}`, "-vf",
+    `format=rgba,geq=r='255':g='${cor.g}-${cor.gq}*hypot(X-${lado / 2},Y-${lado / 2})/${lado / 2}':b='${cor.b}*(1-hypot(X-${lado / 2},Y-${lado / 2})/${lado / 2})':` +
+    `a='if(lt(hypot(X-${lado / 2},Y-${lado / 2})/${lado / 2},0.42+0.58*pow(abs(cos(5*atan2(Y-${lado / 2},X-${lado / 2}))),4)),235,0)'`];
+  await png(estouro(B, { g: 190, gq: 150, b: 60 }), "estouro.png");
+  await png(estouro(BC, { g: 240, gq: 60, b: 150 }), "estouroC.png");
+  await png(["-f", "lavfi", "-i", `color=c=0xff2a1a:s=${S}x${S}`, "-vf", circulo(S, 150)], "clarao.png");
 
-  const abertura = async () => {
-    const grande = quebrar(p.titulo, 18);      // letra grande: 18 letras por linha cabem em 720 px
-    const yTitulo = A / 2 - 30 - Math.round(grande.split("\n").length * 58 * 1.32 / 2);
-    await clipe(["-loop", "1", "-t", String(DUR_ABERTURA), "-i", "fundo.png", "-vf",
-      `drawbox=x=0:y=${A / 2 - 170}:w=${L}:h=300:color=black@0.6:t=fill,${centrado("abertura", grande, 58, yTitulo, "fontcolor=0xf2c14e:borderw=3:bordercolor=black")},${centrado("sub", quebrar(p.subtitulo, 34), 32, A / 2 + 75, "fontcolor=white")},fade=t=in:d=0.5`], DUR_ABERTURA);
-  };
-  const cena = async (c, i, dur, faixa) => {
-    fs.copyFileSync(c.img, path.join(pasta, `cena${i}`));
-    const leg = quebrar(c.legenda, 30);
-    const quadros = Math.round(dur * FPS);
-    const faixaTxt = faixa ? txt(`faixa${i}.txt`, faixa) : null;
-    await rodar(bin, ["-i", `cena${i}`, "-filter_complex",
-      `[0]scale=${L * 2}:${A * 2}:force_original_aspect_ratio=increase,crop=${L * 2}:${A * 2},zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${quadros}:s=${L}x${A}:fps=${FPS},` +
-      `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${centrado(`leg${i}`, leg, 40, A - 250, "fontcolor=white")}` +
-      (faixaTxt ? `,${texto(faixaTxt, `fontsize=86:fontcolor=0xf2c14e:x=(w-tw)/2:y=${A * 0.36}:borderw=4:bordercolor=black`)}` : "") +
-      `,fade=t=in:d=0.35`, "-frames:v", String(quadros), ...enc, "-an", `c${String(clipes.length).padStart(3, "0")}.mp4`], pasta);
-    clipes.push(`c${String(clipes.length).padStart(3, "0")}.mp4`);
-    duracao += dur;
-  };
-  const passo = async (ps, k) => {
-    const meio = Math.round(ps.dur * 0.5 * 100) / 100, dur = ps.dur;
-    const vivos = p.pecas.filter((pc) => ps.de[pc.id] && ps.para[pc.id] && ((ps.pvAntes?.[pc.id] ?? 1) > 0 || pc.pj));
-    const ins = vivos.flatMap((pc) => ["-i", pc.arquivo]);
+  const X = (pos) => g.ox + (pos[0] - g.c0) * g.lado + Math.round((g.lado - S) / 2);
+  const Y = (pos) => g.oy + (pos[1] - g.l0) * g.lado + Math.round((g.lado - S) / 2);
+  const caiu = p.en ? "DOWN" : "CAIU", errou = p.en ? "MISS" : "ERROU", critico = p.en ? "CRITICAL!" : "CRÍTICO!";
+
+  /** Um trecho do replay no mapa. `ps`: o passo; `final`: { faixa } para o quadro parado do fim. */
+  const passo = async (ps, final) => {
+    const dur = final ? DUR_FIM : ps.dur;
+    const posA = (id) => ps.de[id] || ps.para[id], posB = (id) => ps.para[id] || ps.de[id];
+    const pecas = p.pecas.filter((pc) => posA(pc.id) && posB(pc.id));
+    const golpes = final ? [] : (ps.golpes || []).filter((gl) => posB(gl.id));
+    const ins = [];
+    const entrada = (arq) => { ins.push("-i", arq); return ins.length / 2; };
+    const camadas = [];       // [rótulo da entrada, x, y, enable]
+    // onde cada peça está no instante t: a andada, o avanço de quem ataca, o tremor de quem leva e a esquiva de quem escapa
+    const movX = {}, movY = {};
+    for (const pc of pecas) {
+      const a = posA(pc.id), b = posB(pc.id);
+      const anda = !final && ps.mov > 0 && (a[0] !== b[0] || a[1] !== b[1]);
+      let x = anda ? `${X(a)}+(${X(b) - X(a)})*min(1,t/${ps.mov})` : `${X(b)}`;
+      let y = anda ? `${Y(a)}+(${Y(b) - Y(a)})*min(1,t/${ps.mov})` : `${Y(b)}`;
+      for (const gl of golpes) {
+        const alvo = posB(gl.id);
+        if (gl.de === pc.id && !gl.area && gl.id !== pc.id) {
+          // avança na direção do alvo: até 40% do caminho, no máximo 0,7 casa (de longe é só um tranco)
+          const dx = X(alvo) - X(b), dy = Y(alvo) - Y(b), k = Math.min(0.4, (0.7 * g.lado) / Math.max(1, Math.hypot(dx, dy)));
+          const curva = `sin(PI*clip((t-${r2(gl.t - 0.2)})/0.4,0,1))`;
+          x += `+${r2(dx * k)}*${curva}`; y += `+${r2(dy * k)}*${curva}`;
+        }
+        if (gl.id === pc.id && gl.acertou) x += `+${Math.max(3, Math.round(S / 9))}*sin(t*80)*between(t,${gl.t},${r2(gl.t + 0.3)})`;
+        if (gl.id === pc.id && !gl.acertou) {
+          const atk = gl.de && posB(gl.de);
+          const lado = atk && X(atk) > X(b) ? -1 : 1;
+          x += `+${Math.round(lado * g.lado * 0.32)}*sin(PI*clip((t-${r2(gl.t - 0.08)})/0.4,0,1))`;
+        }
+      }
+      movX[pc.id] = x; movY[pc.id] = y;
+    }
+    const pvAntes = final ? ps.pvDepois || {} : ps.pvAntes || {};
+    const quedaEm = (id) => {
+      const ult = golpes.filter((gl) => gl.id === id && gl.acertou).pop();
+      return r2(ult ? ult.t + 0.3 : ps.mov + 0.5);
+    };
+    // 1) estouros e anéis atrás das peças
+    for (const gl of golpes) {
+      const alvo = posB(gl.id);
+      if (gl.acertou) {
+        const lado = gl.critico ? BC : B;
+        camadas.push([entrada(gl.critico ? "estouroC.png" : "estouro.png"), `${X(alvo) + Math.round((S - lado) / 2)}`, `${Y(alvo) + Math.round((S - lado) / 2)}`,
+          `between(t,${gl.t},${r2(gl.t + 0.34)})`]);
+      }
+      if (gl.de && !gl.area && movX[gl.de]) camadas.push([entrada("anel.png"), `${movX[gl.de]}-7`, `${movY[gl.de]}-7`, `between(t,${r2(gl.t - 0.5)},${r2(gl.t + 0.4)})`]);
+    }
+    // 2) as peças (a que cai troca pela versão caída no instante da queda)
+    for (const pc of pecas) {
+      const jaCaido = (pvAntes[pc.id] ?? 1) <= 0;
+      const cai = !final && ps.caem.includes(pc.id);
+      if (jaCaido) camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], null]);
+      else if (cai) {
+        const tq = quedaEm(pc.id);
+        camadas.push([entrada(pc.arquivo), movX[pc.id], movY[pc.id], `lt(t,${tq})`]);
+        camadas.push([entrada(pc.caido), movX[pc.id], movY[pc.id], `gte(t,${tq})`]);
+      } else camadas.push([entrada(pc.arquivo), movX[pc.id], movY[pc.id], null]);
+    }
+    // 3) o clarão vermelho por cima de quem levou o golpe
+    for (const gl of golpes) if (gl.acertou) camadas.push([entrada("clarao.png"), movX[gl.id], movY[gl.id], `between(t,${gl.t},${r2(gl.t + 0.24)})`]);
+
     let f = "", ant = "0";
-    vivos.forEach((pc, j) => {
-      const a = ps.de[pc.id], b = ps.para[pc.id];
-      const x = `${px(a)}+(${px(b) - px(a)})*min(1\\,t/${meio})`, y = `${py(a)}+(${py(b) - py(a)})*min(1\\,t/${meio})`;
-      const some = !pc.pj && ps.caem.includes(pc.id) ? `:enable='lt(t\\,${(dur * 0.85).toFixed(2)})'` : "";
-      f += `[${ant}][${j + 1}]overlay=x='${x}':y='${y}'${some}[v${j}];`;
+    camadas.forEach(([n, x, y, en], j) => {
+      f += `[${ant}][${n}]overlay=x=${ex(x)}:y=${ex(y)}${en ? `:enable=${ex(en)}` : ""}[v${j}];`;
       ant = `v${j}`;
     });
+
+    // 4) textos: nomes de quem ataca (em cima, dourado) e de quem leva (embaixo), dano subindo, erro, crítico e queda
     const extras = [];
-    ps.golpes.forEach((gl, j) => {
-      const b = ps.para[gl.id]; if (!b) return;
-      const cx = g.ox + b[0] * g.lado, cy = g.oy + b[1] * g.lado;
-      if (gl.acertou) extras.push(`drawbox=x=${cx}:y=${cy}:w=${g.lado}:h=${g.lado}:color=${gl.critico ? "0xf2c14e" : "red"}@0.5:t=fill:enable='between(t\\,${meio}\\,${(meio + 0.22).toFixed(2)})'`);
-      const n = txt(`d${k}_${j}.txt`, gl.acertou ? `-${gl.dano}` : (p.en ? "miss" : "errou"));
-      extras.push(texto(n, `fontsize=${gl.acertou ? 40 : 28}:fontcolor=${gl.critico ? "0xf2c14e" : gl.acertou ? "white" : "0xb8c2c8"}:borderw=3:bordercolor=black:x=${cx + g.lado / 2}-tw/2:y=${cy - 8}-th-12*(t-${meio}):enable='gte(t\\,${meio})'`));
-    });
-    if (ps.legenda) {
-      extras.push(`drawbox=x=0:y=${A - 170}:w=${L}:h=130:color=black@0.5:t=fill`, centrado(`l${k}`, quebrar(ps.legenda, 32), 34, A - 150, "fontcolor=white"));
+    const noTopo = (pos) => Y(pos) - 8, embaixo = (pos) => Y(pos) + S + 6;
+    const cx = (pos) => X(pos) + S / 2;
+    const xCentro = (pos) => ex(`max(6,min(w-tw-6,${cx(pos)}-tw/2))`);
+    const sumir = (t0, t1) => ex(`if(lt(t,${t1}),1,max(0,1-(t-${t1})/0.3))`);
+    const tam = Math.max(18, Math.min(24, Math.round(S * 0.5))), alturaNome = tam + 16;
+    const nomeAcima = {};      // id → o nome do alvo ficou em cima da peça (o atacante vem de baixo)
+    for (const gl of golpes) {
+      const alvo = posB(gl.id);
+      const quem = gl.de && gl.de !== gl.id ? posB(gl.de) : null;
+      const deBaixo = !!quem && Y(quem) > Y(alvo);
+      if (!gl.area) {
+        const nome = (id) => p.pecas.find((x) => x.id === id)?.nome || "";
+        if (quem) extras.push(texto(nomeCurto(nome(gl.de)), `fontsize=${tam}:fontcolor=${OURO}:box=1:boxcolor=black@0.7:boxborderw=5:x=${xCentro(quem)}:y=${deBaixo ? embaixo(quem) : `${noTopo(quem)}-th-6`}:enable=${ex(`between(t,${r2(gl.t - 0.5)},${r2(gl.t + 0.55)})`)}`));
+        extras.push(texto(nomeCurto(nome(gl.id)), `fontsize=${tam}:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=5:x=${xCentro(alvo)}:y=${deBaixo ? `${noTopo(alvo)}-th-6` : embaixo(alvo)}:enable=${ex(`between(t,${r2(gl.t - 0.5)},${r2(gl.t + 0.75)})`)}`));
+      }
+      nomeAcima[gl.id] = deBaixo;
+      const sobe = (dy) => ex(`${noTopo(alvo) - dy - (deBaixo ? alturaNome : 0)}-th-48*(t-${gl.t})`);
+      if (gl.acertou) {
+        extras.push(texto(`-${gl.dano}`, `fontsize=${gl.critico ? 66 : 54}:fontcolor=${gl.critico ? "0xffd54a" : "0xff4d3d"}:borderw=4:bordercolor=black:x=${xCentro(alvo)}:y=${sobe(0)}:alpha=${sumir(gl.t, r2(gl.t + 0.6))}:enable=${ex(`gte(t,${gl.t})`)}`));
+        if (gl.critico) extras.push(texto(critico, `fontsize=32:fontcolor=0xffd54a:borderw=3:bordercolor=black:x=${xCentro(alvo)}:y=${sobe(70)}:alpha=${sumir(gl.t, r2(gl.t + 0.6))}:enable=${ex(`gte(t,${gl.t})`)}`));
+      } else {
+        extras.push(texto(errou, `fontsize=34:fontcolor=0xdfe6ea:borderw=3:bordercolor=black:x=${xCentro(alvo)}:y=${sobe(0)}:alpha=${sumir(gl.t, r2(gl.t + 0.5))}:enable=${ex(`gte(t,${gl.t})`)}`));
+      }
+    }
+    if (!final) for (const id of ps.caem) {
+      const pos = posB(id); if (!pos) continue;
+      extras.push(texto(caiu, `fontsize=30:fontcolor=0xff5a4a:borderw=3:bordercolor=black:x=${xCentro(pos)}:y=${embaixo(pos) + (nomeAcima[id] === false ? alturaNome : 0)}:enable=${ex(`gte(t,${quedaEm(id)})`)}`));
+    }
+    if (final) {
+      extras.push(`drawbox=x=0:y=${Math.round(A * 0.36) - 40}:w=${L}:h=190:color=black@0.6:t=fill`,
+        texto(final.faixa, `fontsize=86:fontcolor=${OURO}:x=(w-tw)/2:y=${Math.round(A * 0.36)}:borderw=4:bordercolor=black`), "fade=t=in:d=0.4");
+    } else if (ps.legenda) {
+      const leg = quebrar(ps.legenda, 34);
+      const n = leg.split("\n").length, alto = Math.max(130, 44 + n * 43), topo = A - 40 - alto;
+      extras.push(`drawbox=x=0:y=${topo}:w=${L}:h=${alto}:color=black@0.6:t=fill`, centrado(leg, 32, topo + 22, "fontcolor=white"));
     }
     const fim = extras.length ? `[${ant}]${extras.join(",")}[saida]` : `[${ant}]null[saida]`;
     await clipe(["-loop", "1", "-t", String(dur), "-i", "fundo.png", ...ins, "-filter_complex", `${f}${fim}`, "-map", "[saida]", "-t", String(dur)], dur);
   };
 
-  // a ordem: abertura, cena 1, metade do replay, cena 2, outra metade, cena 3, cena final
+  // abertura: o título e quem luta (os retratos dos personagens, "VS" e os inimigos, os iguais juntos)
+  const abertura = async () => {
+    const pjs = p.pecas.filter((x) => x.pj).slice(0, 8);
+    const grupos = [];
+    for (const x of p.pecas.filter((x) => !x.pj)) {
+      const k = chave(nomeDoGrupo(x.nome)), gr = grupos.find((y) => y.k === k);
+      if (gr) gr.n++; else grupos.push({ k, pc: x, nome: nomeDoGrupo(x.nome), n: 1 });
+    }
+    const inis = grupos.slice(0, 4);
+    const G = pjs.length <= 3 ? 172 : 140, GI = inis.length <= 3 ? 150 : 130;
+    const ins = [], camadas = [], extras = [];
+    const linhaDe = (lista, lado, y0) => {
+      const porLinha = 4;
+      lista.forEach((item, i) => {
+        const linha = Math.floor(i / porLinha), naLinha = Math.min(porLinha, lista.length - linha * porLinha), col = i % porLinha;
+        const passoX = Math.min(lado + 36, Math.floor((L - 20) / naLinha));
+        const x = Math.round(L / 2 - (naLinha * passoX) / 2 + col * passoX + (passoX - lado) / 2), y = y0 + linha * (lado + 60);
+        item.x = x; item.y = y; item.larg = naLinha === 1 ? L - 40 : passoX - 6;
+      });
+      return y0 + Math.ceil(lista.length / 4) * (lado + 60);
+    };
+    const titulo = quebrar(p.titulo, 18), nT = titulo.split("\n").length;
+    // altura de tudo, para centrar na tela
+    const linhasPj = Math.ceil(pjs.length / 4), linhasIni = Math.ceil(inis.length / 4);
+    const alto = nT * 77 + 50 + 70 + linhasPj * (G + 60) + (inis.length ? 120 + linhasIni * (GI + 60) : 0);
+    const topo = Math.max(60, Math.round((A - alto) / 2));
+    extras.push(centrado(titulo, 58, topo, `fontcolor=${OURO}:borderw=3:bordercolor=black`),
+      centrado(quebrar(p.subtitulo, 34), 30, topo + nT * 77 + 10, "fontcolor=white@0.85"));
+    let y = topo + nT * 77 + 120;
+    const itensPj = pjs.map((pc) => ({ pc, nome: pc.nome }));
+    y = linhaDe(itensPj, G, y);
+    const yVs = y;
+    const itensIni = inis.map((gr) => ({ pc: { ...gr.pc, nome: gr.nome }, nome: gr.n > 1 ? `${gr.nome} ×${gr.n}` : gr.nome }));
+    linhaDe(itensIni, GI, yVs + 120);
+    for (const [i, it] of [...itensPj.map((x) => [x, G]), ...itensIni.map((x) => [x, GI])].entries()) {
+      const [item, lado] = it;
+      const nome = `abre${i}.png`;
+      await peca(item.pc, lado, nome, `ra${i}`);
+      ins.push("-i", nome);
+      camadas.push([ins.length / 2, item.x, item.y]);
+      const tamNome = lado >= 150 ? 26 : 22;
+      extras.push(texto(nomeCurto(item.nome, Math.max(6, Math.floor(item.larg / (tamNome * 0.64)))), `fontsize=${tamNome}:fontcolor=white:borderw=2:bordercolor=black:x=${ex(`max(4,min(w-tw-4,${item.x + lado / 2}-tw/2))`)}:y=${item.y + lado + 10}`));
+    }
+    if (inis.length) extras.push(texto("VS", `fontsize=72:fontcolor=${OURO}:borderw=4:bordercolor=black:x=(w-tw)/2:y=${yVs + 10}`));
+    let f = `[0]colorchannelmixer=.35:0:0:0:0:.35:0:0:0:0:.35,boxblur=6[f0];`, ant = "f0";
+    camadas.forEach(([n, x, yy], j) => { f += `[${ant}][${n}]overlay=${x}:${yy}[a${j}];`; ant = `a${j}`; });
+    await clipe(["-loop", "1", "-t", String(DUR_ABERTURA), "-i", "mapa_limpo.png", ...ins, "-filter_complex",
+      `${f}[${ant}]${extras.join(",")},fade=t=in:d=0.5[saida]`, "-map", "[saida]", "-t", String(DUR_ABERTURA)], DUR_ABERTURA);
+  };
+  const cena = async (c, i, dur, faixa) => {
+    fs.copyFileSync(c.img, path.join(pasta, `cena${i}`));
+    const leg = quebrar(c.legenda, 30);
+    const quadros = Math.round(dur * FPS);
+    await clipe(["-i", `cena${i}`, "-filter_complex",
+      `[0]scale=${L * 2}:${A * 2}:force_original_aspect_ratio=increase,crop=${L * 2}:${A * 2},zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${quadros}:s=${L}x${A}:fps=${FPS},` +
+      `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${centrado(leg, 40, A - 250, "fontcolor=white")}` +
+      (faixa ? `,${texto(faixa, `fontsize=86:fontcolor=${OURO}:x=(w-tw)/2:y=${A * 0.36}:borderw=4:bordercolor=black`)}` : "") +
+      `,fade=t=in:d=0.35`, "-frames:v", String(quadros)], dur);
+  };
+
+  // a ordem: abertura, cena 1, metade do replay, cena 2, outra metade, cena 3, cena final (ou o mapa parado com a faixa)
   await abertura();
-  const cs = p.cenas || [], ps = p.roteiro.passos || [];
+  const cs = p.cenas || [];
   const metade = Math.ceil(ps.length / 2);
   if (cs[0]) await cena(cs[0], 0, DUR_CENA);
-  for (let k = 0; k < metade; k++) await passo(ps[k], k);
+  for (let k = 0; k < metade; k++) await passo(ps[k]);
   if (cs[1]) await cena(cs[1], 1, DUR_CENA);
-  for (let k = metade; k < ps.length; k++) await passo(ps[k], k);
+  for (let k = metade; k < ps.length; k++) await passo(ps[k]);
   if (cs[2] && cs.length > 3) await cena(cs[2], 2, DUR_CENA);
   const ultima = cs.length > 3 ? cs[3] : cs.length > 2 ? cs[2] : null;
   if (ultima) await cena(ultima, 3, DUR_FIM, p.fim);
+  else if (ps.length) await passo(ps[ps.length - 1], { faixa: p.fim });
 
   fs.writeFileSync(path.join(pasta, "lista.txt"), clipes.map((c) => `file '${c}'`).join("\n"));
   const musica = p.musica && fs.existsSync(p.musica) ? (fs.copyFileSync(p.musica, path.join(pasta, "musica.ogg")), "musica.ogg") : null;
@@ -448,7 +661,15 @@ function instalar(d) {
 
   /** Caminho local de uma imagem do jogo (/images/..., /icones/... ou o endereço do próprio servidor), ou baixa para `pasta`. */
   async function imagemLocal(url, pasta, nome) {
-    if (!url || typeof url !== "string" || url.startsWith("data:")) return null;
+    if (!url || typeof url !== "string") return null;
+    // a IA pode devolver a imagem dentro do endereço (data:image/png;base64,...); a reserva em SVG não serve
+    const dentro = url.match(/^data:image\/(?:png|jpeg|jpg|webp);base64,(.+)$/);
+    if (dentro) {
+      const arq = path.join(pasta, nome);
+      fs.writeFileSync(arq, Buffer.from(dentro[1], "base64"));
+      return ehImagem(arq) ? arq : null;
+    }
+    if (url.startsWith("data:")) return null;
     const base = d.baseUrl();
     let rel = url.startsWith(base) ? url.slice(base.length) : url.startsWith("/") ? url : null;
     if (rel) {
@@ -486,13 +707,18 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
 - "titulo": até 6 palavras, ${en ? "em inglês" : "em português"}, como o nome de um episódio.
 - "legenda": uma frase de até 14 palavras ${en ? "em inglês" : "em português"}, no passado, com os nomes.
 - "imagem": descrição visual em inglês para gerar a ilustração: quem aparece (raça, classe, roupa, arma), a ação, o lugar e a luz. Sem texto escrito na imagem.`;
-    try {
-      const r = await M.perguntar(d.chaveIA(), prompt, "rapido", 1500, 0.8);
-      const cenas = Array.isArray(r?.cenas) ? r.cenas.filter((c) => c && typeof c.imagem === "string" && c.imagem.trim()).slice(0, N_CENAS) : [];
-      if (cenas.length >= 2) return { titulo: limpo(r.titulo).slice(0, 60) || (en ? "The battle" : "A batalha"), cenas: cenas.map((c) => ({ legenda: limpo(c.legenda).slice(0, 120), imagem: limpo(c.imagem).slice(0, 600) })) };
-    } catch (e) { console.log(`[video] roteiro da IA falhou: ${e.message}`); }
+    // duas tentativas; o modelo Rápido às vezes gasta a resposta pensando: espaço de sobra
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      try {
+        const r = await M.perguntar(d.chaveIA(), prompt, "rapido", 4000, 0.8);
+        const cenas = Array.isArray(r?.cenas) ? r.cenas.filter((c) => c && typeof c.imagem === "string" && c.imagem.trim()).slice(0, N_CENAS) : [];
+        if (cenas.length >= 2) return { titulo: limpo(r.titulo).slice(0, 60) || (en ? "The battle" : "A batalha"), cenas: cenas.map((c) => ({ legenda: limpo(c.legenda).slice(0, 120), imagem: limpo(c.imagem).slice(0, 600) })) };
+        console.log(`[video] roteiro da IA sem cenas (tentativa ${tentativa}): ${JSON.stringify(r).slice(0, 200)}`);
+      } catch (e) { console.log(`[video] roteiro da IA falhou (tentativa ${tentativa}): ${e.message}`); }
+    }
     const nomes = dados.pjs.map((p) => p.nome).join(", ");
     return {
+      reserva: true,
       titulo: en ? "The battle" : "A batalha",
       cenas: [
         { legenda: en ? `${nomes} face the enemies.` : `${nomes} encaram os inimigos.`, imagem: `heroes facing ${inimigos} in ${dados.mapa.descricao || "a battlefield"}` },
@@ -527,12 +753,16 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
       if (roteiroMapa.passos.length < MIN_PASSOS) return falhar("combate curto demais para um vídeo");
       const roteiro = await escreverCenas(dados, roteiroMapa);
       const tema = T.temaPorId(dados.tema);
-      const cenas = [];
-      for (const [i, c] of roteiro.cenas.entries()) {
-        const url = await M.gerarImagem(d.chaveIA(), `${tema.estiloImagem}. ${c.imagem}. Cena de ação de um combate, enquadramento vertical, sem texto nem letras.`, d.baseUrl(), 1, "video", { aspect_ratio: "9:16" });
-        const arq = await imagemLocal(url, pasta, `ilustracao${i}`);
-        if (arq) cenas.push({ img: arq, legenda: c.legenda });
-      }
+      // as ilustrações, todas ao mesmo tempo; a que não vier fica de fora (e o motivo vai para o log)
+      const feitas = await Promise.all(roteiro.cenas.map(async (c, i) => {
+        try {
+          const url = await M.gerarImagem(d.chaveIA(), `${tema.estiloImagem}. ${c.imagem}. Cena de ação de um combate, enquadramento vertical, sem texto nem letras.`, d.baseUrl(), 1, "video", { aspect_ratio: "9:16" });
+          const arq = await imagemLocal(url, pasta, `ilustracao${i}`);
+          if (!arq) console.log(`[video] ${v.codigo}: ilustração ${i + 1} sem imagem (${!url ? "vazia" : String(url).startsWith("data:image/svg") ? "ficou a reserva: veja as linhas [imagem] video" : `não abriu: ${String(url).slice(0, 80)}`})`);
+          return arq ? { img: arq, legenda: c.legenda } : null;
+        } catch (e) { console.log(`[video] ${v.codigo}: ilustração ${i + 1} falhou: ${e.message}`); return null; }
+      }));
+      const cenas = feitas.filter(Boolean);
       const pecas = [];
       for (const [i, p] of [...dados.pjs.map((x) => ({ ...x, pj: true })), ...dados.inimigos].entries()) {
         pecas.push({ id: p.id, nome: p.nome, pj: !!p.pj, img: await imagemLocal(p.pj ? p.imagem : p.icone, pasta, `retrato${i}`) });
@@ -547,6 +777,7 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
         fim: dados.vitoria ? (en ? "VICTORY!" : "VITÓRIA!") : (en ? "DEFEAT" : "DERROTA"),
       });
       db.prepare("UPDATE videos_combate SET estado = 'pronto', titulo = ?, arquivo = ?, duracao = ?, atualizadoEm = ? WHERE id = ?").run(roteiro.titulo, arquivo, duracao, agora(), id);
+      console.log(`[video] ${v.codigo}: pronto, ${duracao} s, ${cenas.length} de ${roteiro.cenas.length} ilustrações${roteiro.reserva ? ", roteiro de reserva" : ""}`);
       registrar(v.codigo, { tipo: "sys", texto: `O vídeo do combate "${roteiro.titulo}" está pronto: baixe em Ajustes → Vídeos.` });
       broadcast(v.codigo, "atualizar", {});
     } catch (e) {
@@ -564,4 +795,4 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
   };
 }
 
-module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, custoEmCreditos, renderizar, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS };
+module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, caixaDaLuta, custoEmCreditos, renderizar, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS };

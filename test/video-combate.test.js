@@ -125,18 +125,42 @@ test("roteiro do replay: golpes do diário (personagem, inimigo, área), quedas,
   ];
   const p = V.planejar(dados, quadros, logs);
   assert.equal(p.passos.length, 2);
-  assert.equal(p.passos[0].legenda, "Crítico! Lia acerta Goblin 1: 12 de dano (+1)");
+  assert.equal(p.passos[0].legenda, "Crítico! Lia acerta Goblin 1: 12 de dano (+1) — Goblin 1 cai!");
   assert.deepEqual(p.passos[0].golpes.map((g) => [g.id, g.dano]), [["g1", 12], ["g2", 6]]);
+  // quem ataca (a área é de quem lançou) e o instante do impacto: os golpes da mesma área batem juntos
+  assert.deepEqual(p.passos[0].golpes.map((g) => [g.de, g.area]), [["u1", false], ["u1", true]]);
+  assert.equal(p.passos[0].golpes[0].t, p.passos[0].golpes[1].t);
+  assert.ok(p.passos[0].golpes[0].t > p.passos[0].mov && p.passos[0].golpes[0].t < p.passos[0].dur, JSON.stringify(p.passos[0]));
+  assert.deepEqual(p.passos[0].pvDepois, { u1: 10, g1: 0, g2: 1 });
   assert.deepEqual(p.passos[0].caem, ["g1"]);
   assert.equal(p.passos[1].legenda, "Goblin 2 erra Lia");
   assert.ok(p.destaques.includes("Lia acerta em cheio (crítico) Goblin 1 com 12 de dano") && p.destaques.includes("Goblin 1 cai"), p.destaques.join(" | "));
   assert.equal(V.planejar({ ...dados, idioma: "en" }, quadros, logs).passos[1].legenda, "Goblin 2 misses Lia");
 
-  // luta longa: os passos se juntam para o replay caber em ~40 s
+  // luta longa: tudo mais rápido e os passos só de andar se juntam, para o replay caber em ~45 s
   const muitos = Array.from({ length: 200 }, (_, i) => q({ u1: [i % 10, 9], g1: [1, 3] }, { u1: 10, g1: 7 }, i));
   const longo = V.planejar(dados, muitos, []);
-  assert.ok(longo.passos.length * longo.passos[0].dur <= 41, `${longo.passos.length} × ${longo.passos[0].dur}`);
-  assert.ok(longo.passos.length >= 40);
+  const total = longo.passos.reduce((s, x) => s + x.dur, 0);
+  assert.ok(total <= 46, `${longo.passos.length} passos, ${total} s`);
+  assert.ok(longo.passos.length >= 20, `${longo.passos.length} passos`);
+  // e com golpes em todo passo, cada golpe ainda tem tempo de ser visto
+  const golpeado = Array.from({ length: 60 }, (_, i) => q({ u1: [1, 9], g1: [1, 8] }, { u1: 10, g1: 7 }, i + 1));
+  const logsGolpes = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, tipo: "roll", texto: "Goblin 1 ataca Lia: 3+4 = 7 vs CA 14 → errou" }));
+  const brigado = V.planejar(dados, golpeado, logsGolpes);
+  assert.equal(brigado.passos.length, 59);
+  assert.ok(brigado.passos.every((x) => x.dur >= 0.5), String(brigado.passos[0].dur));
+});
+
+test("o vídeo mostra só a parte do mapa onde a luta aconteceu (com folga), com casas maiores", () => {
+  const mapa = { colunas: 16, linhas: 22 };
+  const passos = [{ de: { a: [8, 12], b: [10, 9] }, para: { a: [8, 13], b: [9, 12] } }];
+  const caixa = V.caixaDaLuta(mapa, passos);
+  assert.deepEqual(caixa, [6, 7, 12, 15], "7 colunas e 9 linhas no mínimo, em volta das peças");
+  const g = V.geometria(mapa, caixa), inteiro = V.geometria(mapa);
+  assert.ok(g.lado > inteiro.lado * 1.8, `${g.lado} × ${inteiro.lado}`);
+  assert.ok(g.w <= 680 && g.oy + g.h <= 1280 - 180);
+  assert.deepEqual(V.caixaDaLuta(mapa, []), [0, 0, 15, 21], "sem peças: o mapa todo");
+  assert.deepEqual(V.caixaDaLuta({ colunas: 5, linhas: 6 }, [{ de: { a: [0, 0] }, para: { a: [4, 5] } }]), [0, 0, 4, 5], "nunca passa da borda");
 });
 
 test("custo: 4 ilustrações e o texto, em créditos arredondados para cima; quebra de legenda", () => {
@@ -179,7 +203,7 @@ test("gerar: segundo plano, roteiro, ilustrações no tema, replay com peças; o
   const imagensAntes = falso.registro.pedidosImagem.length;
   const r = await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario);
   assert.equal(r.st, 200, JSON.stringify(r.d));
-  assert.equal((await estado(codigo, mario)).videos[0].estado, "gerando");
+  assert.ok(["gerando", "pronto"].includes((await estado(codigo, mario)).videos[0].estado), "em segundo plano (com a IA falsa, às vezes já acabou)");
   assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario)).st, 409, "não gera duas vezes");
   await video.esperar();
 
