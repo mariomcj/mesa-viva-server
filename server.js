@@ -351,6 +351,8 @@ function salvarMesa(codigo, campos) {
   db.prepare(`UPDATE mesas SET ${sets} WHERE codigo = ?`).run(...vals, codigo);
   // a vez passou para um jogador: aviso "Sua vez" por push (não espera a resposta do Google)
   if (gravaCombate && PUSH) { try { PUSH.aoGravarCombate(codigo, antes, json(c)); } catch (e) { console.log(`[push] ${e.message}`); } }
+  // um quadro do combate para o vídeo do fim da luta (só com mapa)
+  if (gravaCombate && VC && c) { try { VC.aoGravarCombate(codigo, json(c)); } catch (e) { console.error(`[video] ${e.message}`); } }
 }
 function salvarFicha(codigo, f) {
   db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(JSON.stringify(f), codigo, f.uid);
@@ -399,6 +401,7 @@ let MH = null;
 let VT = null, PJ = null, PUSH = null;
 // Créditos da mesa (só o líder gasta): ligados mais abaixo
 let CRA = null;
+let VC = null;   // vídeo do combate (video-combate.js)
 // Ritmo da mesa (empurrão quando a história empaca e evento de mesa parada): ligado mais abaixo
 let RT = null;
 /** XP por ação narrada. Padrão 5; XP_POR_ACAO no .env deixa a subida de nível mais lenta (recomendado: 2). */
@@ -1781,6 +1784,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { VT.mesaPublica(mesa, codigo, { uid: req.uid, versao: req.get("x-app-versao") }); } catch (e) { delete mesa.votacaoGrupo; }
   try { PJ.mesaPublica(mesa, codigo); } catch (e) {}
   try { CRA?.mesaPublica(mesa, codigo, req.uid, M.idiomaValido(req.get("x-idioma"))); } catch (e) { delete mesa.creditos; }
+  try { Object.assign(mesa, VC ? VC.paraMesa(codigo, req.uid, mesa.dono) : { videos: [], ofertaVideo: null }); } catch (e) { mesa.videos = []; mesa.ofertaVideo = null; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
   if (EN.idiomaDoPedido(req) === "en") mesaEmIngles(mesa, tema, codigo);
@@ -2488,6 +2492,7 @@ async function avancarCombate(ctx, quemAgiu) {
     salvarMesa(codigo, { combate: null });
     ctx.mesa.combate = null;
     MH.aoFimDoCombate(ctx);
+    try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // pergunta ao dono: gerar o vídeo?
     if (vivos.length) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
       for (const f of vivos) ganharXp(ctx, f, 25);
@@ -2526,6 +2531,11 @@ PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json,
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
 CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M });
+// ── Vídeo do combate: ao fim da luta, o dono decide se gera (gasta créditos); fica em Ajustes → Vídeos ──
+VC = require("./video-combate").instalar({ app, db, authMw, mesaDoMembro, erro, json, agora, broadcast, registrar, M, T,
+  CR: { config: () => CRA.config(), bloqueio: (...a) => CRA.bloqueio(...a), estimativa: CR.estimativa }, contextoMw: CR.contextoMw,
+  chaveIA: () => OPENROUTER_KEY, baseUrl: () => SERVER_BASE_URL, pastaPublica: require("path").join(__dirname, "public"),
+  pastaVideos: process.env.VIDEO_PASTA || require("path").join(__dirname, "videos"), idiomaDe, traduzir: EN.traduzir });
 
 // ── Ritmo: o Mestre empurra a história quando ela empaca e narra algo quando a mesa fica parada ──
 /**
@@ -2738,4 +2748,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC };

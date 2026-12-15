@@ -1,0 +1,223 @@
+/**
+ * Vídeo do combate (leva 24): o roteiro do replay a partir dos quadros e do diário, o custo em créditos e, com o
+ * servidor de verdade, a pergunta ao dono no fim da luta (só ele vê e decide), recusar, gerar (sem ffmpeg: montador
+ * falso) e baixar o arquivo pelo endereço com chave. Banco temporário, Mestre falso.
+ */
+"use strict";
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const os = require("os");
+const path = require("path");
+const fs = require("fs");
+
+const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "mesa-viva-video-"));
+process.env.DB_PATH = path.join(pasta, "teste.db");
+process.env.VIDEO_PASTA = path.join(pasta, "videos");
+process.env.OPENROUTER_API_KEY = "chave-falsa";
+process.env.LOG_REQUESTS = "0";
+process.env.IMAGENS_DE_FUNDO = "0";
+process.env.IMAGENS_DE_MAPA = "0";
+process.env.LIMITE_IA_MAX = "100000";
+process.env.RATE_MULTIPLICADOR = "1000";
+process.env.IA_AUSENTE = "0";
+delete process.env.ADMIN_PASS;
+const falso = require("./mestre-falso");
+const { server, db, video } = require("../server");
+const V = require("../video-combate");
+
+let base;
+after(() => { server.close(); server.closeAllConnections?.(); db.close(); fs.rmSync(pasta, { recursive: true, force: true }); });
+
+async function api(metodo, rota, { corpo, token } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const r = await fetch(base + rota, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined });
+  const txt = await r.text();
+  let d; try { d = JSON.parse(txt); } catch { d = txt; }
+  return { st: r.status, d, tipo: r.headers.get("content-type"), anexo: r.headers.get("content-disposition") };
+}
+const post = (rota, corpo, j) => api("POST", rota, { corpo, token: j?.token });
+const get = (rota, j) => api("GET", rota, { token: j?.token });
+async function conta(nome, email) {
+  const r = await post("/api/auth/registrar", { nome, email, senha: "senha123" });
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  return { token: r.d.token, id: r.d.usuario.id, nome };
+}
+const fichaBase = (nome) => ({ nome, raca: "Anão", classe: "Guerreiro", atributos: { for: 16, des: 12, con: 14, int: 8, sab: 12, car: 10 },
+  ca: 16, pericias: ["Atletismo"], ataques: [{ nome: "Machado de batalha", bonus: 5, dano: "1d8+3" }] });
+async function mesaEmJogo(jogadores) {
+  const [dono, ...outros] = jogadores;
+  const { d } = await post("/api/mesa/criar", { nome: dono.nome }, dono);
+  for (const j of outros) await post(`/api/mesa/entrar/${d.codigo}`, { nome: j.nome }, j);
+  for (const j of jogadores) {
+    db.prepare("DELETE FROM criacoes WHERE uid = ?").run(j.id);
+    assert.equal((await post("/api/salvar-ficha", { codigo: d.codigo, ficha: fichaBase(j.nome) }, j)).st, 200);
+  }
+  assert.equal((await post("/api/comecar-aventura", { codigo: d.codigo }, dono)).st, 200);
+  return d.codigo;
+}
+const gob = (i) => ({ id: `ini_${i}`, nome: `Goblin ${i + 1}`, pv: 1, pvMax: 1, ca: 5, ataque: 0, dano: "1", des: 0, alcance: "corpo" });
+function combateFixo(pjs) {
+  const inimigos = [gob(0), gob(1)];
+  return {
+    rodada: 1, vez: 0, inicioVez: Date.now(), id: `luta_${Math.random().toString(36).slice(2, 8)}`,
+    ordem: [...pjs.map((j) => ({ id: j.id, tipo: "pj", nome: j.nome, ini: 20 })), ...inimigos.map((i) => ({ id: i.id, tipo: "ini", nome: i.nome, ini: 5 }))],
+    inimigos,
+    mapa: { colunas: 10, linhas: 14, descricao: "Ponte velha", terreno: [], imagem: "" },
+    posicoes: { [pjs[0].id]: { x: 3, y: 9 }, [pjs[1].id]: { x: 6, y: 9 }, ini_0: { x: 3, y: 6 }, ini_1: { x: 6, y: 6 } }, deslocamento: {},
+  };
+}
+const espera = () => new Promise((ok) => setImmediate(ok));
+const estado = async (codigo, j) => (await get(`/api/mesa/${codigo}`, j)).d;
+
+/** Luta curta com mapa: cada um anda uma casa e derruba um goblin com 20 natural. */
+async function lutar(codigo, mario, lucia) {
+  db.prepare("UPDATE mesas SET combate = ?, rolagem = NULL WHERE codigo = ?").run(JSON.stringify(combateFixo([mario, lucia])), codigo);
+  assert.equal((await post("/api/mover", { codigo, x: 3, y: 8 }, mario)).st, 200);
+  assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  await espera();
+  if (JSON.parse(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate).vez === 0) await post("/api/encerrar-turno", { codigo }, mario);
+  assert.equal((await post("/api/mover", { codigo, x: 6, y: 7 }, lucia)).st, 200);
+  await espera();
+  assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_1" }, lucia)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, lucia)).st, 200);
+  for (let i = 0; i < 5; i++) await espera();
+  assert.equal(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, null, "o combate acabou");
+}
+
+let mario, lucia, montados = [];
+before(async () => {
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+  mario = await conta("Mário", "mario@video.br");
+  lucia = await conta("Lúcia", "lucia@video.br");
+  // sem ffmpeg nos testes: o montador falso grava um arquivo pequeno e guarda o que recebeu
+  video.usarRenderizador(async (p) => { montados.push(p); fs.writeFileSync(p.saida, Buffer.from("video-falso")); return 21.5; });
+});
+
+// ── Regras puras ──
+
+test("roteiro do replay: golpes do diário (personagem, inimigo, área), quedas, legendas e destaques", () => {
+  assert.deepEqual(V.golpesDaLinha({ tipo: "roll", texto: "Goblin 2 ataca Ana: 20+4 = 24 vs CA 14 → crítico, acertou, 9 de dano — Ana cai" }),
+    [{ de: "Goblin 2", alvo: "Ana", acertou: true, dano: 9, critico: true }]);
+  assert.deepEqual(V.golpesDaLinha({ tipo: "roll", texto: "Goblin 1 ataca Ana: 3+4 = 7 vs CA 14 → errou" }),
+    [{ de: "Goblin 1", alvo: "Ana", acertou: false, dano: 0, critico: false }]);
+  assert.deepEqual(V.golpesDaLinha({ tipo: "roll", texto: "Lia · Bola de Fogo vs Goblin 1: 14+5 = 19 vs CA 13 (dado real)", res: "acertou, 12 de dano", ok: true }),
+    [{ de: "Lia", alvo: "Goblin 1", acertou: true, dano: 12, critico: false }]);
+  assert.deepEqual(V.golpesDaLinha({ tipo: "sys", texto: "Goblin 2 se esquiva em parte da área: 6 de dano, e cai." }),
+    [{ de: "", alvo: "Goblin 2", acertou: true, dano: 6, critico: false, area: true }]);
+  assert.deepEqual(V.golpesDaLinha({ tipo: "roll", texto: "Lia · Salvaguarda de Destreza: 12+2 = 14 vs CD 13" }), []);
+
+  const dados = { pjs: [{ id: "u1", nome: "Lia" }], inimigos: [{ id: "g1", nome: "Goblin 1" }, { id: "g2", nome: "Goblin 2" }], idioma: "pt" };
+  const q = (pos, pv, logAte) => ({ pos, pv, logAte });
+  const quadros = [
+    q({ u1: [1, 9], g1: [1, 3], g2: [4, 3] }, { u1: 10, g1: 7, g2: 7 }, 1),
+    q({ u1: [1, 9], g1: [1, 3], g2: [4, 3] }, { u1: 10, g1: 7, g2: 7 }, 2),      // nada mudou: some do replay
+    q({ u1: [1, 8], g1: [1, 3], g2: [4, 3] }, { u1: 10, g1: 0, g2: 1 }, 5),
+    q({ u1: [1, 8], g1: [1, 3], g2: [4, 3] }, { u1: 10, g1: 0, g2: 1 }, 6),      // errou: só o diário andou
+  ];
+  const logs = [
+    { id: 2, tipo: "sys", texto: "Lia encerra o turno." },
+    { id: 3, tipo: "roll", texto: "Lia · Bola de Fogo vs Goblin 1: 20+5 = 25 vs CA 13", res: "acertou, 12 de dano", ok: true },
+    { id: 4, tipo: "sys", texto: "Goblin 2 também é atingido pela área: 6 de dano." },
+    { id: 6, tipo: "roll", texto: "Goblin 2 ataca Lia: 2+4 = 6 vs CA 14 → errou", ok: true },
+  ];
+  const p = V.planejar(dados, quadros, logs);
+  assert.equal(p.passos.length, 2);
+  assert.equal(p.passos[0].legenda, "Crítico! Lia acerta Goblin 1: 12 de dano (+1)");
+  assert.deepEqual(p.passos[0].golpes.map((g) => [g.id, g.dano]), [["g1", 12], ["g2", 6]]);
+  assert.deepEqual(p.passos[0].caem, ["g1"]);
+  assert.equal(p.passos[1].legenda, "Goblin 2 erra Lia");
+  assert.ok(p.destaques.includes("Lia acerta em cheio (crítico) Goblin 1 com 12 de dano") && p.destaques.includes("Goblin 1 cai"), p.destaques.join(" | "));
+  assert.equal(V.planejar({ ...dados, idioma: "en" }, quadros, logs).passos[1].legenda, "Goblin 2 misses Lia");
+
+  // luta longa: os passos se juntam para o replay caber em ~40 s
+  const muitos = Array.from({ length: 200 }, (_, i) => q({ u1: [i % 10, 9], g1: [1, 3] }, { u1: 10, g1: 7 }, i));
+  const longo = V.planejar(dados, muitos, []);
+  assert.ok(longo.passos.length * longo.passos[0].dur <= 41, `${longo.passos.length} × ${longo.passos[0].dur}`);
+  assert.ok(longo.passos.length >= 40);
+});
+
+test("custo: 4 ilustrações e o texto, em créditos arredondados para cima; quebra de legenda", () => {
+  assert.equal(V.custoEmCreditos(0.04, 0.15), 1.1);
+  assert.equal(V.custoEmCreditos(0.04, 0.5), 0.4);
+  assert.equal(V.custoEmCreditos(0, 10), 0.1, "nunca zero");
+  assert.equal(V.quebrar("Ana acerta em cheio o primeiro goblin da ponte velha", 20), "Ana acerta em cheio\no primeiro goblin da\nponte velha");
+});
+
+// ── Servidor ──
+
+test("fim da luta: só o dono vê a pergunta; recusar segue o jogo; outro jogador não decide", async () => {
+  const codigo = await mesaEmJogo([mario, lucia]);
+  await lutar(codigo, mario, lucia);
+  const doDono = await estado(codigo, mario);
+  assert.ok(doDono.ofertaVideo, "o dono recebe a pergunta");
+  assert.equal(doDono.ofertaVideo.estado, "oferta");
+  assert.equal(doDono.ofertaVideo.vitoria, true);
+  assert.equal(doDono.ofertaVideo.creditos, V.custoEmCreditos(0.04, 0.15));
+  const daLucia = await estado(codigo, lucia);
+  assert.equal(daLucia.ofertaVideo, null, "os outros não recebem a pergunta");
+  assert.equal(daLucia.videos.length, 1, "mas veem o combate na lista de Ajustes");
+
+  const id = doDono.ofertaVideo.id;
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, lucia)).st, 403);
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/recusar`, {}, lucia)).st, 403);
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/naoexiste/gerar`, {}, mario)).st, 404);
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/recusar`, {}, mario)).st, 200);
+  const depois = await estado(codigo, mario);
+  assert.equal(depois.ofertaVideo, null, "recusou: a pergunta some");
+  assert.equal(depois.videos[0].estado, "recusado", "e o combate fica em Ajustes para gerar depois");
+  assert.equal(depois.fase, "jogo");
+});
+
+test("gerar: segundo plano, roteiro, ilustrações no tema, replay com peças; o arquivo baixa pelo endereço com chave", async () => {
+  montados = [];
+  const codigo = await mesaEmJogo([mario, lucia]);
+  await lutar(codigo, mario, lucia);
+  const { id } = (await estado(codigo, mario)).ofertaVideo;
+  const imagensAntes = falso.registro.pedidosImagem.length;
+  const r = await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal((await estado(codigo, mario)).videos[0].estado, "gerando");
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario)).st, 409, "não gera duas vezes");
+  await video.esperar();
+
+  const pedidos = falso.registro.pedidosImagem.slice(imagensAntes);
+  assert.equal(pedidos.length, V.N_CENAS, "4 ilustrações");
+  assert.ok(pedidos.every((p) => p.aspect_ratio === "9:16"), "em pé, para celular");
+  assert.equal(montados.length, 1);
+  const p = montados[0];
+  assert.deepEqual(p.pecas.map((x) => [x.nome, x.pj]).sort(), [["Goblin 1", false], ["Goblin 2", false], ["Lúcia", true], ["Mário", true]]);
+  assert.ok(p.roteiro.passos.length >= V.MIN_PASSOS, JSON.stringify(p.roteiro.passos.map((x) => x.legenda)));
+  assert.ok(p.roteiro.passos.some((x) => /Mário acerta Goblin 1/.test(x.legenda)), JSON.stringify(p.roteiro.passos.map((x) => x.legenda)));
+  assert.equal(p.fim, "VITÓRIA!");
+  assert.ok(p.titulo);
+
+  const pronto = (await estado(codigo, lucia)).videos[0];
+  assert.equal(pronto.estado, "pronto");
+  assert.equal(pronto.duracao, 21.5);
+  assert.match(pronto.url, /\/videos\/[0-9a-f-]{36}-[0-9a-f]{24}\.mp4$/);
+  const caminho = new URL(pronto.baixar).pathname + new URL(pronto.baixar).search;
+  const arq = await get(caminho);
+  assert.equal(arq.st, 200);
+  assert.equal(arq.d, "video-falso");
+  assert.equal(arq.tipo, "video/mp4");
+  assert.match(arq.anexo || "", /attachment; filename="?mesa-viva-combate-\d{4}-\d{2}-\d{2}\.mp4/);
+  assert.equal((await get(caminho.replace(/-[0-9a-f]{24}\.mp4/, "-000000000000000000000000.mp4"))).st, 404, "sem a chave certa, nada");
+  assert.ok(db.prepare("SELECT texto FROM log WHERE codigo = ? ORDER BY id DESC LIMIT 5").all(codigo).some((l) => /O vídeo do combate ".+" está pronto/.test(l.texto)));
+});
+
+test("combate curto demais ou sem mapa não pergunta nada", async () => {
+  const codigo = await mesaEmJogo([mario, lucia]);
+  const c = combateFixo([mario, lucia]);
+  c.inimigos = [gob(0)];
+  c.ordem = c.ordem.filter((o) => o.id !== "ini_1");
+  delete c.posicoes.ini_1;
+  db.prepare("UPDATE mesas SET combate = ? WHERE codigo = ?").run(JSON.stringify(c), codigo);
+  assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  for (let i = 0; i < 5; i++) await espera();
+  assert.equal(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, null);
+  assert.equal((await estado(codigo, mario)).ofertaVideo, null, "um golpe só: sem vídeo");
+});

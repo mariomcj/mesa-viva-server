@@ -17,3 +17,6 @@ public/images/
 # Landing page: dependências e build locais (o build vai para public/)
 site-landing/node_modules/
 site-landing/dist/
+
+# Vídeos do combate gerados em produção
+videos/
