@@ -12,6 +12,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const PG = require("./progressao");
 let qrcode = null;
 try { qrcode = require("qrcode-generator"); } catch (e) { /* sem o pacote, a tela mostra só o código */ }
 
@@ -54,7 +55,7 @@ function svgDoQr(conteudo) {
 /** Ficha como a tela precisa: só o que aparece para todos. */
 function fichaPublica(f, online) {
   return { uid: f.uid, nome: f.nome, classe: f.classe, raca: f.raca, nivel: f.nivel, pv: f.pv, pvMax: f.pvMax, mana: f.mana, manaMax: f.manaMax,
-    ca: f.ca, imagem: f.imagem || "", status: Array.isArray(f.status) ? f.status : [], online: !!online };
+    ca: (Number(f.ca) || 10) + (PG.efeitos(f).ca || 0), imagem: f.imagem || "", status: Array.isArray(f.status) ? f.status : [], online: !!online };
 }
 
 /** Combate como a tela precisa (o mesmo que o app recebe, sem campos internos). */
