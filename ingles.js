@@ -493,6 +493,7 @@ const FRASES = [
   ["Só o dono pode reiniciar.", "Only the owner can restart."],
   ["Só o dono da mesa decide sobre o vídeo do combate.", "Only the table owner decides about the battle video."],
   ["O vídeo do combate não está disponível neste servidor.", "The battle video is not available on this server."],
+  ["O vídeo animado não está disponível neste servidor.", "The animated video is not available on this server."],
   ["Vídeo não encontrado.", "Video not found."],
   ["O vídeo já está sendo gerado.", "The video is already being made."],
   ["O vídeo já está pronto.", "The video is already ready."],

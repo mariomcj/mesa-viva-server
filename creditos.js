@@ -93,9 +93,12 @@ function idProdutoValido(v) {
 /** Identificador da conta enviado à Google Play na compra (obfuscatedAccountId: até 64 caracteres, sem dado pessoal). */
 const contaOfuscada = (conta) => crypto.createHash("sha256").update(`mesa-viva:${conta}`).digest("hex");
 
+/** Clipe animado do vídeo do combate (6 s em 720p no Grok Imagine 1.5 Lite: US$ 0,03/s + US$ 0,01 da imagem). */
+const CUSTO_CLIPE_USD = 0.19;
 /** Custo estimado (US$) de uma chamada sem custo informado pelo provedor. */
 function estimativa(tipo, modelo) {
   if (tipo === "imagem") return 0.04;
+  if (tipo === "video") return CUSTO_CLIPE_USD;
   const m = String(modelo || "").toLowerCase();
   const caprichado = (process.env.MODELO_CAPRICHADO && m === String(process.env.MODELO_CAPRICHADO).toLowerCase()) || m.includes("anthropic/") || m.includes("sonnet") || m.includes("opus");
   return caprichado ? 0.02 : 0.0015;
@@ -129,7 +132,7 @@ function medirSessoes(linhas) {
     mesas.add(l.codigo);
     atual.fim = l.t;
     atual.custo += Number(l.custo) || 0;
-    if (l.tipo === "imagem") atual.imagens++; else { atual.chamadas++; if (ehCaprichado(l.modelo)) atual.caprichado = true; }
+    if (l.tipo === "imagem" || l.tipo === "video") atual.imagens++; else { atual.chamadas++; if (ehCaprichado(l.modelo)) atual.caprichado = true; }
     if (l.estimado) estimado += Number(l.custo) || 0;
   }
   fechar();
@@ -285,7 +288,7 @@ function instalar(d) {
   const inserirUso = db.prepare(`INSERT INTO uso_ia_mesa (t, uid, conta, codigo, tipo, modelo, entrada, saida, custo, estimado, creditos, cobrado)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   function aoMedir({ tipo, modelo, uso }) {
-    if (tipo !== "texto" && tipo !== "imagem") return;     // fundos reaproveitados não custam nada
+    if (tipo !== "texto" && tipo !== "imagem" && tipo !== "video") return;     // fundos reaproveitados não custam nada
     const req = als.getStore()?.req;
     const codigo = mesaDoPedido(req);
     const conta = codigo ? liderDaMesa(codigo) : null;

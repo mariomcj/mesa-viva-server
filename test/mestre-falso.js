@@ -6,7 +6,12 @@
 
 const contagem = { texto: 0, imagem: 0, arco: 0 };
 // portaoImagem: se for uma Promise, as imagens esperam por ela (para testar imagem que chega atrasada)
-const registro = { ultimoPrompt: "", imagens: [], pedidosImagem: [], portaoImagem: null };
+const registro = { ultimoPrompt: "", imagens: [], pedidosImagem: [], portaoImagem: null,
+  // imagemDentro: as imagens vêm dentro do endereço (data:image/png), como em alguns modelos; pedidosVideo e
+  // videoFalha (números dos pedidos de vídeo, a partir de 1, que terminam em "failed") para a API de vídeo
+  imagemDentro: false, pedidosVideo: [], videoFalha: [] };
+// PNG de 1×1 (o ffmpeg dos testes não roda: basta o começo certo do arquivo)
+const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const fetchReal = globalThis.fetch;
 const resposta = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { "Content-Type": "application/json" } });
 
@@ -140,7 +145,20 @@ globalThis.fetch = async (url, opts) => {
     registro.imagens.push(JSON.parse(opts.body).prompt);
     registro.pedidosImagem.push({ url: u, ...JSON.parse(opts.body) });
     if (registro.portaoImagem) await registro.portaoImagem;
-    return resposta({ data: [{ url: `https://imagens.exemplo/img${n}.png` }] });
+    return resposta({ data: [{ url: registro.imagemDentro ? `data:image/png;base64,${PNG_1X1}` : `https://imagens.exemplo/img${n}.png` }] });
+  }
+  // API de vídeo (assíncrona): pede → consulta → baixa
+  const vid = u.match(/^https:\/\/openrouter\.ai\/api\/v1\/videos(?:\/([^/?]+))?(\/content)?/);
+  if (vid) {
+    if (!vid[1] && opts?.method === "POST") {
+      registro.pedidosVideo.push(JSON.parse(opts.body));
+      const id = `gen-vid-${registro.pedidosVideo.length}`;
+      return resposta({ id, status: "pending", polling_url: `https://openrouter.ai/api/v1/videos/${id}` });
+    }
+    const n = Number(String(vid[1] || "").replace("gen-vid-", ""));
+    if (vid[2]) return new Response(Buffer.from(`clipe-falso-${n}`.padEnd(2000, ".")), { status: 200, headers: { "Content-Type": "video/mp4" } });
+    if (registro.videoFalha.includes(n)) return resposta({ id: vid[1], status: "failed", error: "Generated video rejected by content moderation." });
+    return resposta({ id: vid[1], status: "completed", unsigned_urls: [`https://openrouter.ai/api/v1/videos/${vid[1]}/content?index=0`], usage: { cost: 0.19 } });
   }
   if (u.startsWith("https://openrouter.ai/api/v1/chat")) {
     contagem.texto++;

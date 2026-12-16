@@ -8,6 +8,9 @@
  *   2. pede ao modelo de imagem as 4 ilustrações (as mesmas imagens baratas dos fundos e do mapa);
  *   3. monta o vídeo com o ffmpeg: abertura, as ilustrações intercaladas com o replay da luta no mapa
  *      (peças andando, golpes, dano e quedas) e a música de combate. MP4 em pé (720×1280), para celular.
+ * No vídeo animado (mais caro), cada ilustração vira um clipe de 6 s com som pela API de vídeo do OpenRouter
+ * (Grok Imagine 1.5 Lite): o som do clipe toca por cima da música, que abaixa durante ele. Clipe que falhar volta a
+ * ser a ilustração parada.
  * O vídeo fica em Ajustes → Vídeos para todos da mesa baixarem. Se o dono recusar, o jogo segue; ele ainda pode
  * gerar depois, por Ajustes. Sem o ffmpeg no servidor (ou VIDEO_COMBATE=0), nada disso aparece.
  *
@@ -31,6 +34,9 @@ const ESCALA_MIN = 0.55, ESCALA_PISO = 0.4;
 const DUR_CENA = 4, DUR_ABERTURA = 3.4, DUR_FIM = 4.5;
 const MAX_VIDEOS_POR_MESA = 10;
 const CUSTO_TEXTO_USD = 0.002;        // a chamada de texto que escreve as cenas (modo Rápido)
+const DUR_CLIPE = 6;                  // cada clipe animado (s)
+const CUSTO_CLIPE_USD = 0.19;         // 6 s em 720p no Grok Imagine 1.5 Lite (US$ 0,03/s) + US$ 0,01 da imagem
+const VOLUME_MUSICA = 0.9, VOLUME_MUSICA_SOB_CLIPE = 0.3;
 
 // ── Planejamento (puro: sem banco nem ffmpeg) ──
 
@@ -190,9 +196,9 @@ function geometria(mapa, caixa) {
   return { col, lin, c0, l0, vc, vl, lado, w, h, ox: Math.round((L - w) / 2), oy: 150 + Math.max(0, Math.floor((A - 330 - h) / 2)) };
 }
 
-/** Custo estimado em créditos: as ilustrações e a chamada de texto, pelo valor de 1 crédito. */
-function custoEmCreditos(custoImagemUsd, creditoUsd) {
-  const usd = N_CENAS * (Number(custoImagemUsd) || 0.04) + CUSTO_TEXTO_USD;
+/** Custo estimado em créditos: as ilustrações e a chamada de texto (e, no animado, os clipes), pelo valor de 1 crédito. */
+function custoEmCreditos(custoImagemUsd, creditoUsd, animado = false) {
+  const usd = N_CENAS * (Number(custoImagemUsd) || 0.04) + CUSTO_TEXTO_USD + (animado ? N_CENAS * CUSTO_CLIPE_USD : 0);
   return Math.max(0.1, Math.ceil((usd / (Number(creditoUsd) || 0.15)) * 10) / 10);
 }
 
@@ -216,6 +222,30 @@ function rodar(bin, args, cwd) {
     p.on("error", falha);
     p.on("close", (c) => (c === 0 ? ok() : falha(new Error(`ffmpeg saiu com ${c}: ${erro.trim().slice(-400)}`))));
   });
+}
+/** O arquivo de vídeo tem som? (o ffmpeg -i lista as faixas na saída de erro) */
+function temAudio(bin, arquivo) {
+  try { const r = spawnSync(bin, ["-hide_banner", "-i", arquivo], { timeout: 15000 }); return /Stream #.*Audio:/.test(String(r.stderr || "")); } catch { return false; }
+}
+/** Tipo da imagem pelo começo do arquivo (para mandar como data URL), ou "" se não for imagem. */
+function tipoDaImagem(arquivo) {
+  try {
+    const b = Buffer.alloc(12), fd = fs.openSync(arquivo, "r"); fs.readSync(fd, b, 0, 12, 0); fs.closeSync(fd);
+    if (b[0] === 0x89 && b[1] === 0x50) return "image/png";
+    if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+    if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  } catch {}
+  return "";
+}
+/** A ilustração como data URL para a IA de vídeo: um JPEG de 720 px de largura (pedido leve), ou o arquivo como está. */
+function imagemParaClipe(bin, arquivo) {
+  try {
+    const jpg = `${arquivo}-clipe.jpg`;
+    const r = spawnSync(bin, ["-hide_banner", "-loglevel", "error", "-y", "-i", arquivo, "-vf", `scale='min(${L},iw)':-2`, "-q:v", "3", "-frames:v", "1", jpg], { timeout: 20000 });
+    if (r.status === 0 && tipoDaImagem(jpg) === "image/jpeg") return `data:image/jpeg;base64,${fs.readFileSync(jpg).toString("base64")}`;
+  } catch {}
+  const tipo = tipoDaImagem(arquivo);
+  return tipo ? `data:${tipo};base64,${fs.readFileSync(arquivo).toString("base64")}` : "";
 }
 /** É uma imagem que o ffmpeg lê? (PNG, JPEG ou WEBP; o reserva em SVG fica de fora) */
 function ehImagem(arquivo) {
@@ -241,7 +271,8 @@ const nomeDoGrupo = (s) => limpo(s).replace(/\s+(?:[IVXLC]+|\d+)$/, "");
 
 /**
  * Monta o MP4. `p`: { bin, fonte, pasta (de trabalho, vazia), saida, en, titulo, subtitulo, mapaImg|null, mapa,
- * pecas: [{ id, nome, pj, img|null }], roteiro (de planejar), cenas: [{ img, legenda }] (só as que têm imagem),
+ * pecas: [{ id, nome, pj, img|null }], roteiro (de planejar), cenas: [{ img, legenda, clip? }] (só as que têm imagem;
+ * `clip` é o MP4 animado da cena, que entra no lugar da ilustração parada, com o som por cima da música),
  * musica|null, fim: texto da faixa final }. Devolve a duração em segundos.
  */
 async function renderizar(p) {
@@ -257,6 +288,7 @@ async function renderizar(p) {
   const centrado = (quebrado, tam, y, estilo) => quebrado.split("\n").map((linha, i) =>
     texto(linha, `fontsize=${tam}:x=(w-tw)/2:y=${y + i * Math.round(tam * 1.32)}:${estilo}`)).join(",");
   const clipes = [];
+  const sons = [];                    // o som dos clipes animados: { arq, inicio, dur }
   let duracao = 0;
   const clipe = async (args, dur) => { const n = `c${String(clipes.length).padStart(3, "0")}.mp4`; await rodar(bin, [...args, ...enc, "-an", n], pasta); clipes.push(n); duracao += dur; };
   const png = (args, nome) => rodar(bin, [...args, "-frames:v", "1", nome], pasta);
@@ -468,14 +500,25 @@ async function renderizar(p) {
       `${f}[${ant}]${extras.join(",")},fade=t=in:d=0.5[saida]`, "-map", "[saida]", "-t", String(DUR_ABERTURA)], DUR_ABERTURA);
   };
   const cena = async (c, i, dur, faixa) => {
-    fs.copyFileSync(c.img, path.join(pasta, `cena${i}`));
     const leg = quebrar(c.legenda, 30);
+    const sobre = `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${centrado(leg, 40, A - 250, "fontcolor=white")}` +
+      (faixa ? `,${texto(faixa, `fontsize=86:fontcolor=${OURO}:x=(w-tw)/2:y=${A * 0.36}:borderw=4:bordercolor=black`)}` : "") +
+      `,fade=t=in:d=0.35`;
+    if (c.clip) {
+      // o clipe animado: em pé, 24 quadros/s, completado com o último quadro se vier mais curto; o som entra na mistura do fim
+      const d2 = DUR_CLIPE, quadros = Math.round(d2 * FPS);
+      fs.copyFileSync(c.clip, path.join(pasta, `anim${i}.mp4`));
+      if (temAudio(bin, path.join(pasta, `anim${i}.mp4`))) sons.push({ arq: `anim${i}.mp4`, inicio: duracao, dur: d2 });
+      await clipe(["-i", `anim${i}.mp4`, "-filter_complex",
+        `[0:v]scale=${L}:${A}:force_original_aspect_ratio=increase,crop=${L}:${A},fps=${FPS},tpad=stop_mode=clone:stop_duration=${d2},trim=duration=${d2},setpts=PTS-STARTPTS,${sobre}`,
+        "-frames:v", String(quadros)], d2);
+      return;
+    }
+    fs.copyFileSync(c.img, path.join(pasta, `cena${i}`));
     const quadros = Math.round(dur * FPS);
     await clipe(["-i", `cena${i}`, "-filter_complex",
       `[0]scale=${L * 2}:${A * 2}:force_original_aspect_ratio=increase,crop=${L * 2}:${A * 2},zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${quadros}:s=${L}x${A}:fps=${FPS},` +
-      `drawbox=x=0:y=${A - 300}:w=${L}:h=300:color=black@0.55:t=fill,${centrado(leg, 40, A - 250, "fontcolor=white")}` +
-      (faixa ? `,${texto(faixa, `fontsize=86:fontcolor=${OURO}:x=(w-tw)/2:y=${A * 0.36}:borderw=4:bordercolor=black`)}` : "") +
-      `,fade=t=in:d=0.35`, "-frames:v", String(quadros)], dur);
+      `${sobre}`, "-frames:v", String(quadros)], dur);
   };
 
   // a ordem: abertura, cena 1, metade do replay, cena 2, outra metade, cena 3, cena final (ou o mapa parado com a faixa)
@@ -494,11 +537,42 @@ async function renderizar(p) {
   fs.writeFileSync(path.join(pasta, "lista.txt"), clipes.map((c) => `file '${c}'`).join("\n"));
   const musica = p.musica && fs.existsSync(p.musica) ? (fs.copyFileSync(p.musica, path.join(pasta, "musica.ogg")), "musica.ogg") : null;
   const total = Math.round(duracao * 100) / 100;
-  await rodar(bin, ["-f", "concat", "-safe", "0", "-i", "lista.txt", ...(musica ? ["-stream_loop", "-1", "-i", musica] : []),
-    "-map", "0:v", ...(musica ? ["-map", "1:a", "-c:a", "aac", "-b:a", "128k", "-af", `volume=0.9,afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2`] : []),
+  const { entradas, filtro } = mixagem(musica, sons, total);
+  await rodar(bin, ["-f", "concat", "-safe", "0", "-i", "lista.txt", ...entradas,
+    "-map", "0:v", ...(filtro ? ["-filter_complex", filtro, "-map", "[som]", "-c:a", "aac", "-b:a", "128k"] : []),
     "-c:v", "copy", "-t", String(total), "-movflags", "+faststart", "saida.mp4"], pasta);
   fs.renameSync(path.join(pasta, "saida.mp4"), p.saida);
   return total;
+}
+
+/**
+ * O som do vídeo: a música de combate (em laço) e, por cima, o som de cada clipe animado na hora em que ele passa.
+ * Durante os clipes a música abaixa. Devolve as entradas do ffmpeg (depois do vídeo, que é a entrada 0) e o filtro
+ * que termina em [som], ou filtro null quando não há som nenhum.
+ */
+function mixagem(musica, sons, total) {
+  const entradas = [], partes = [], rotulos = [];
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const fmt = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo";
+  let n = 1;
+  if (musica) {
+    entradas.push("-stream_loop", "-1", "-i", musica);
+    const janelas = sons.map((s) => `between(t,${r2(s.inicio)},${r2(s.inicio + s.dur)})`).join("+");
+    const vol = janelas ? `volume=${ex(`if(${janelas},${VOLUME_MUSICA_SOB_CLIPE},${VOLUME_MUSICA})`)}:eval=frame` : `volume=${VOLUME_MUSICA}`;
+    partes.push(`[${n}:a]${fmt},${vol},afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2[mus]`);
+    rotulos.push("[mus]"); n++;
+  }
+  for (const [k, s] of sons.entries()) {
+    entradas.push("-i", s.arq);
+    const ms = Math.round(s.inicio * 1000);
+    partes.push(`[${n}:a]${fmt},atrim=0:${s.dur},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st=${Math.max(0, s.dur - 0.4).toFixed(2)}:d=0.4,adelay=${ms}|${ms}[s${k}]`);
+    rotulos.push(`[s${k}]`); n++;
+  }
+  if (!rotulos.length) return { entradas, filtro: null };
+  const filtro = rotulos.length === 1
+    ? `${partes[0].replace(/\[(mus|s0)\]$/, "")},apad[som]`
+    : `${partes.join(";")};${rotulos.join("")}amix=inputs=${rotulos.length}:normalize=0:duration=longest,apad[som]`;
+  return { entradas, filtro };
 }
 
 // ── Servidor ──
@@ -517,6 +591,8 @@ function instalar(d) {
       criadoEm INTEGER NOT NULL, atualizadoEm INTEGER NOT NULL, dados TEXT NOT NULL, chave TEXT NOT NULL, titulo TEXT, arquivo TEXT,
       duracao REAL, creditos REAL, falha TEXT);
     CREATE INDEX IF NOT EXISTS videos_combate_mesa ON videos_combate (codigo, criadoEm);`);
+  // simples (ilustrações paradas) ou animado (clipes com som); as linhas antigas são simples
+  if (!db.prepare("PRAGMA table_info(videos_combate)").all().some((c) => c.name === "tipo")) db.exec("ALTER TABLE videos_combate ADD COLUMN tipo TEXT");
   // o servidor reiniciou no meio de uma geração: o dono pode tentar de novo em Ajustes
   db.prepare("UPDATE videos_combate SET estado = 'erro', falha = 'o servidor reiniciou durante a geração' WHERE estado = 'gerando'").run();
   const desligado = process.env.VIDEO_COMBATE === "0";
@@ -526,6 +602,7 @@ function instalar(d) {
   if (!desligado && !bin) console.log("[video] ffmpeg não encontrado: o vídeo do combate fica desligado (instale o ffmpeg para ligar).");
   else if (!desligado && !fonte) console.log("[video] nenhuma fonte encontrada (instale fonts-dejavu-core): o vídeo do combate fica desligado.");
   const ligado = () => !desligado && !!bin && !!fonte;
+  const animadoLigado = () => ligado() && process.env.VIDEO_ANIMADO !== "0" && typeof M.gerarClipe === "function";
   const pastaVideos = d.pastaVideos;
   const ultimoQuadro = new Map();      // `${codigo}:${combate}` → { n, assinatura }
 
@@ -561,7 +638,7 @@ function instalar(d) {
     });
   }
 
-  const custoAtual = () => custoEmCreditos(CR.estimativa("imagem"), CR.config()?.creditoUsd);
+  const custoAtual = (animado = false) => custoEmCreditos(CR.estimativa("imagem"), CR.config()?.creditoUsd, animado);
 
   /** O combate acabou: guarda o que o vídeo precisa e oferece ao dono (depois do último quadro e das linhas finais). */
   function aoFimDoCombate(ctx, c, vitoria) {
@@ -607,7 +684,9 @@ function instalar(d) {
     if (!ligado()) return { videos: [], ofertaVideo: null };
     const lista = db.prepare("SELECT * FROM videos_combate WHERE codigo = ? AND estado IN ('oferta', 'recusado', 'gerando', 'pronto', 'erro') ORDER BY criadoEm DESC LIMIT ?").all(codigo, MAX_VIDEOS_POR_MESA);
     const cobranca = !!CR.config?.().cobrancaAtiva;
+    const animado = animadoLigado() ? custoAtual(true) : 0;
     const videos = lista.map((v) => ({ id: v.id, estado: v.estado, criadoEm: v.criadoEm, titulo: v.titulo || "", creditos: v.creditos || custoAtual(), cobranca,
+      creditosAnimado: animado, tipo: v.tipo === "animado" ? "animado" : "simples",
       vitoria: !!json(v.dados)?.vitoria, ...(v.estado === "pronto" ? { url: urlDe(v, false), baixar: urlDe(v, true), duracao: v.duracao || 0 } : {}) }));
     const oferta = uid === dono ? videos.find((v) => v.estado === "oferta") || null : null;
     return { videos, ofertaVideo: oferta };
@@ -630,14 +709,19 @@ function instalar(d) {
     if (v.estado === "pronto") return erro(res, 409, "O vídeo já está pronto.");
     if (v.estado === "expirado") return erro(res, 409, "Esse combate não tem mais vídeo para gerar.");
     if (!d.chaveIA()) return erro(res, 503, "API key não configurada.");
+    if (req.body?.tipo === "animado" && !animadoLigado()) return erro(res, 503, "O vídeo animado não está disponível neste servidor.");
+    const tipo = req.body?.tipo === "animado" ? "animado" : "simples";
     const sem = CR.bloqueio ? CR.bloqueio(codigo, req.uid, d.idiomaDe(req)) : null;
     if (sem) return erro(res, 402, sem);
-    db.prepare("UPDATE videos_combate SET estado = 'gerando', falha = NULL, atualizadoEm = ? WHERE id = ?").run(agora(), v.id);
+    db.prepare("UPDATE videos_combate SET estado = 'gerando', tipo = ?, falha = NULL, atualizadoEm = ? WHERE id = ?").run(tipo, agora(), v.id);
     broadcast(codigo, "atualizar", {});
     res.json({ ok: true });
-    // em segundo plano, um vídeo por vez, no contexto do dono: o custo da IA entra na conta dele
+    // em segundo plano, no contexto do dono (o custo da IA entra na conta dele). A IA (roteiro, ilustrações e
+    // clipes) roda já; a montagem com o ffmpeg é uma por vez, na fila
     const pedido = { uid: req.uid, body: { codigo }, params: {}, path: "", get: () => "" };
-    fila = fila.then(() => new Promise((ok) => d.contextoMw(pedido, null, () => ok(gerar(v.id))))).catch((e) => console.error(`[video] ${e.message}`));
+    const tarefa = new Promise((ok) => d.contextoMw(pedido, null, () => ok(gerar(v.id)))).catch((e) => console.error(`[video] ${e.message}`));
+    ativos.add(tarefa);
+    tarefa.finally(() => ativos.delete(tarefa));
   });
 
   app.post("/api/mesa/:codigo/video-combate/:id/recusar", authMw, (req, res) => {
@@ -658,6 +742,9 @@ function instalar(d) {
   });
 
   let fila = Promise.resolve();
+  const ativos = new Set();
+  /** A montagem com o ffmpeg, uma por vez (a parte pesada para o servidor). */
+  const naFila = (fn) => { const r = fila.then(fn); fila = r.catch(() => {}); return r; };
 
   /** Caminho local de uma imagem do jogo (/images/..., /icones/... ou o endereço do próprio servidor), ou baixa para `pasta`. */
   async function imagemLocal(url, pasta, nome) {
@@ -691,7 +778,7 @@ function instalar(d) {
   }
 
   /** Título e cenas pela IA; se falhar, um roteiro simples a partir dos destaques. */
-  async function escreverCenas(dados, plano) {
+  async function escreverCenas(dados, plano, animado = false) {
     const tema = T.temaPorId(dados.tema), en = dados.idioma === "en";
     const pjs = dados.pjs.map((p) => `${p.nome} (${[p.raca, p.classe].filter(Boolean).join(" ")}${p.aparencia ? `; ${p.aparencia}` : ""})`).join("; ");
     const inimigos = [...new Set(dados.inimigos.map((i) => i.nome.replace(/\s+\d+$/, "")))].join(", ");
@@ -706,13 +793,14 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
 1) o grupo encara os inimigos; 2) o momento mais forte da luta; 3) a virada; 4) ${dados.vitoria ? "a vitória" : "a queda do grupo"}.
 - "titulo": até 6 palavras, ${en ? "em inglês" : "em português"}, como o nome de um episódio.
 - "legenda": uma frase de até 14 palavras ${en ? "em inglês" : "em português"}, no passado, com os nomes.
-- "imagem": descrição visual em inglês para gerar a ilustração: quem aparece (raça, classe, roupa, arma), a ação, o lugar e a luz. Sem texto escrito na imagem.`;
+- "imagem": descrição visual em inglês para gerar a ilustração: quem aparece (raça, classe, roupa, arma), a ação, o lugar e a luz. Sem texto escrito na imagem.${animado ? `
+- "movimento": em inglês, o que acontece nos 6 segundos em que a ilustração ganha vida: o golpe ou a magia em ação, como os outros reagem, o movimento da câmera e os sons da cena (impactos, magia, gritos, sem música nem falas). Ação sem sangue.` : ""}`;
     // duas tentativas; o modelo Rápido às vezes gasta a resposta pensando: espaço de sobra
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
       try {
         const r = await M.perguntar(d.chaveIA(), prompt, "rapido", 4000, 0.8);
         const cenas = Array.isArray(r?.cenas) ? r.cenas.filter((c) => c && typeof c.imagem === "string" && c.imagem.trim()).slice(0, N_CENAS) : [];
-        if (cenas.length >= 2) return { titulo: limpo(r.titulo).slice(0, 60) || (en ? "The battle" : "A batalha"), cenas: cenas.map((c) => ({ legenda: limpo(c.legenda).slice(0, 120), imagem: limpo(c.imagem).slice(0, 600) })) };
+        if (cenas.length >= 2) return { titulo: limpo(r.titulo).slice(0, 60) || (en ? "The battle" : "A batalha"), cenas: cenas.map((c) => ({ legenda: limpo(c.legenda).slice(0, 120), imagem: limpo(c.imagem).slice(0, 600), movimento: limpo(c.movimento).slice(0, 600) })) };
         console.log(`[video] roteiro da IA sem cenas (tentativa ${tentativa}): ${JSON.stringify(r).slice(0, 200)}`);
       } catch (e) { console.log(`[video] roteiro da IA falhou (tentativa ${tentativa}): ${e.message}`); }
     }
@@ -751,7 +839,8 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
     try {
       const roteiroMapa = plano(v.codigo, v.combate, dados);
       if (roteiroMapa.passos.length < MIN_PASSOS) return falhar("combate curto demais para um vídeo");
-      const roteiro = await escreverCenas(dados, roteiroMapa);
+      const animado = v.tipo === "animado" && animadoLigado();
+      const roteiro = await escreverCenas(dados, roteiroMapa, animado);
       const tema = T.temaPorId(dados.tema);
       // as ilustrações, todas ao mesmo tempo; a que não vier fica de fora (e o motivo vai para o log)
       const feitas = await Promise.all(roteiro.cenas.map(async (c, i) => {
@@ -759,7 +848,20 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
           const url = await M.gerarImagem(d.chaveIA(), `${tema.estiloImagem}. ${c.imagem}. Cena de ação de um combate, enquadramento vertical, sem texto nem letras.`, d.baseUrl(), 1, "video", { aspect_ratio: "9:16" });
           const arq = await imagemLocal(url, pasta, `ilustracao${i}`);
           if (!arq) console.log(`[video] ${v.codigo}: ilustração ${i + 1} sem imagem (${!url ? "vazia" : String(url).startsWith("data:image/svg") ? "ficou a reserva: veja as linhas [imagem] video" : `não abriu: ${String(url).slice(0, 80)}`})`);
-          return arq ? { img: arq, legenda: c.legenda } : null;
+          if (!arq) return null;
+          const cena = { img: arq, legenda: c.legenda };
+          // no animado, a ilustração vira o primeiro quadro de um clipe com som; se falhar, fica a ilustração parada
+          if (animado) {
+            const imagem = imagemParaClipe(bin, arq);
+            const clipe = imagem && await M.gerarClipe(d.chaveIA(), {
+              prompt: `The painted illustration comes to life. ${c.movimento || c.imagem}. Keep the painted art style, the same characters and the same place. ` +
+                "No text, no blood. Sound: only the sounds of the scene (impacts, magic, battle cries); no music, no speech.",
+              imagem, duracao: DUR_CLIPE, som: true,
+            }, `${v.codigo} cena ${i + 1}`);
+            if (clipe) { cena.clip = path.join(pasta, `clipe${i}.mp4`); fs.writeFileSync(cena.clip, clipe); }
+            else console.log(`[video] ${v.codigo}: cena ${i + 1} sem animação; fica a ilustração parada`);
+          }
+          return cena;
         } catch (e) { console.log(`[video] ${v.codigo}: ilustração ${i + 1} falhou: ${e.message}`); return null; }
       }));
       const cenas = feitas.filter(Boolean);
@@ -770,14 +872,15 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
       const en = dados.idioma === "en";
       fs.mkdirSync(pastaVideos, { recursive: true });
       const arquivo = `${id}.mp4`;
-      const duracao = await render({
+      const mapaImg = await imagemLocal(dados.mapa.imagem, pasta, "mapa");
+      const duracao = await naFila(() => render({
         bin, fonte, pasta, saida: path.join(pastaVideos, arquivo), en,
-        titulo: roteiro.titulo, subtitulo: tema.nome, mapa: dados.mapa, mapaImg: await imagemLocal(dados.mapa.imagem, pasta, "mapa"),
+        titulo: roteiro.titulo, subtitulo: tema.nome, mapa: dados.mapa, mapaImg,
         pecas, roteiro: roteiroMapa, cenas, musica: path.join(d.pastaPublica, "sons", "musica_combate.ogg"),
         fim: dados.vitoria ? (en ? "VICTORY!" : "VITÓRIA!") : (en ? "DEFEAT" : "DERROTA"),
-      });
+      }));
       db.prepare("UPDATE videos_combate SET estado = 'pronto', titulo = ?, arquivo = ?, duracao = ?, atualizadoEm = ? WHERE id = ?").run(roteiro.titulo, arquivo, duracao, agora(), id);
-      console.log(`[video] ${v.codigo}: pronto, ${duracao} s, ${cenas.length} de ${roteiro.cenas.length} ilustrações${roteiro.reserva ? ", roteiro de reserva" : ""}`);
+      console.log(`[video] ${v.codigo}: pronto, ${duracao} s, ${cenas.length} de ${roteiro.cenas.length} ilustrações${animado ? `, ${cenas.filter((c) => c.clip).length} animadas` : ""}${roteiro.reserva ? ", roteiro de reserva" : ""}`);
       registrar(v.codigo, { tipo: "sys", texto: `O vídeo do combate "${roteiro.titulo}" está pronto: baixe em Ajustes → Vídeos.` });
       broadcast(v.codigo, "atualizar", {});
     } catch (e) {
@@ -791,8 +894,8 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
     aoGravarCombate, aoFimDoCombate, paraMesa, ligado,
     /** Testes: troca o montador do vídeo (sem ffmpeg) e liga o recurso. */
     usarRenderizador(fn) { render = fn; bin = bin || "ffmpeg"; fonte = fonte || __filename; },
-    esperar: () => fila,
+    esperar: async () => { while (ativos.size) await Promise.all([...ativos]); await fila; },
   };
 }
 
-module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, caixaDaLuta, custoEmCreditos, renderizar, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS };
+module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, caixaDaLuta, custoEmCreditos, renderizar, mixagem, imagemParaClipe, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS, DUR_CLIPE };

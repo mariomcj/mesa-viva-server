@@ -20,6 +20,7 @@ process.env.IMAGENS_DE_MAPA = "0";
 process.env.LIMITE_IA_MAX = "100000";
 process.env.RATE_MULTIPLICADOR = "1000";
 process.env.IA_AUSENTE = "0";
+process.env.VIDEO_CLIPE_ESPERA_MS = "10";      // a API de vídeo falsa responde na hora
 delete process.env.ADMIN_PASS;
 const falso = require("./mestre-falso");
 const { server, db, video } = require("../server");
@@ -167,6 +168,8 @@ test("custo: 4 ilustrações e o texto, em créditos arredondados para cima; que
   assert.equal(V.custoEmCreditos(0.04, 0.15), 1.1);
   assert.equal(V.custoEmCreditos(0.04, 0.5), 0.4);
   assert.equal(V.custoEmCreditos(0, 10), 0.1, "nunca zero");
+  // animado: + 4 clipes de US$ 0,19 → (0,16 + 0,002 + 0,76) / 0,15 = 6,15 → 6,2
+  assert.equal(V.custoEmCreditos(0.04, 0.15, true), 6.2);
   assert.equal(V.quebrar("Ana acerta em cheio o primeiro goblin da ponte velha", 20), "Ana acerta em cheio\no primeiro goblin da\nponte velha");
 });
 
@@ -180,6 +183,8 @@ test("fim da luta: só o dono vê a pergunta; recusar segue o jogo; outro jogado
   assert.equal(doDono.ofertaVideo.estado, "oferta");
   assert.equal(doDono.ofertaVideo.vitoria, true);
   assert.equal(doDono.ofertaVideo.creditos, V.custoEmCreditos(0.04, 0.15));
+  assert.equal(doDono.ofertaVideo.creditosAnimado, V.custoEmCreditos(0.04, 0.15, true), "o animado aparece com o seu custo");
+  assert.equal(doDono.ofertaVideo.tipo, "simples");
   const daLucia = await estado(codigo, lucia);
   assert.equal(daLucia.ofertaVideo, null, "os outros não recebem a pergunta");
   assert.equal(daLucia.videos.length, 1, "mas veem o combate na lista de Ajustes");
@@ -230,6 +235,58 @@ test("gerar: segundo plano, roteiro, ilustrações no tema, replay com peças; o
   assert.match(arq.anexo || "", /attachment; filename="?mesa-viva-combate-\d{4}-\d{2}-\d{2}\.mp4/);
   assert.equal((await get(caminho.replace(/-[0-9a-f]{24}\.mp4/, "-000000000000000000000000.mp4"))).st, 404, "sem a chave certa, nada");
   assert.ok(db.prepare("SELECT texto FROM log WHERE codigo = ? ORDER BY id DESC LIMIT 5").all(codigo).some((l) => /O vídeo do combate ".+" está pronto/.test(l.texto)));
+});
+
+test("vídeo animado: cada ilustração vira um clipe com som no Grok; clipe que falha fica parado; o custo é medido", async () => {
+  montados = [];
+  falso.registro.imagemDentro = true;
+  falso.registro.pedidosVideo = [];
+  falso.registro.videoFalha = [2];
+  try {
+    const codigo = await mesaEmJogo([mario, lucia]);
+    await lutar(codigo, mario, lucia);
+    const { id } = (await estado(codigo, mario)).ofertaVideo;
+    const r = await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, { tipo: "animado" }, mario);
+    assert.equal(r.st, 200, JSON.stringify(r.d));
+    await video.esperar();
+
+    const pedidos = falso.registro.pedidosVideo;
+    assert.equal(pedidos.length, V.N_CENAS, "um clipe por ilustração");
+    for (const p of pedidos) {
+      assert.equal(p.model, "x-ai/grok-imagine-video-1.5-lite");
+      assert.deepEqual([p.duration, p.resolution, p.aspect_ratio, p.generate_audio], [V.DUR_CLIPE, "720p", "9:16", true]);
+      assert.equal(p.frame_images[0].frame_type, "first_frame");
+      assert.match(p.frame_images[0].image_url.url, /^data:image\/(?:jpeg|png);base64,/, "a ilustração vai junto, como primeiro quadro (em JPEG, se o ffmpeg converter)");
+      assert.match(p.prompt, /no music, no speech/, "som da cena, sem música (a do combate toca por baixo)");
+    }
+    assert.equal(montados.length, 1);
+    const cenas = montados[0].cenas;
+    assert.equal(cenas.length, V.N_CENAS);
+    assert.equal(cenas.filter((c) => c.clip).length, V.N_CENAS - 1, "o clipe recusado volta a ser a ilustração parada");
+    assert.ok(cenas.every((c) => c.img), "todas as cenas têm a ilustração");
+
+    const v = (await estado(codigo, lucia)).videos[0];
+    assert.equal(v.estado, "pronto");
+    assert.equal(v.tipo, "animado");
+    const usos = db.prepare("SELECT modelo, custo, estimado FROM uso_ia_mesa WHERE codigo = ? AND tipo = 'video'").all(codigo);
+    assert.equal(usos.length, V.N_CENAS - 1, "cada clipe pronto entra na conta (o recusado não informou custo)");
+    assert.ok(usos.every((u) => u.custo === 0.19 && u.estimado === 0 && u.modelo === "x-ai/grok-imagine-video-1.5-lite"), JSON.stringify(usos));
+  } finally {
+    falso.registro.imagemDentro = false;
+    falso.registro.videoFalha = [];
+  }
+});
+
+test("vídeo animado desligado (VIDEO_ANIMADO=0): só o simples", async () => {
+  process.env.VIDEO_ANIMADO = "0";
+  try {
+    const codigo = await mesaEmJogo([mario, lucia]);
+    await lutar(codigo, mario, lucia);
+    const { id, creditosAnimado } = (await estado(codigo, mario)).ofertaVideo;
+    assert.equal(creditosAnimado, 0, "o app não mostra a opção");
+    assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, { tipo: "animado" }, mario)).st, 503);
+    assert.equal((await estado(codigo, mario)).ofertaVideo.estado, "oferta", "nada mudou");
+  } finally { delete process.env.VIDEO_ANIMADO; }
 });
 
 test("combate curto demais ou sem mapa não pergunta nada", async () => {

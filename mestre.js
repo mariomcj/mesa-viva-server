@@ -776,9 +776,67 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
       return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     }
 
+/**
+ * Clipe animado a partir de uma imagem (API de vídeo do OpenRouter, assíncrona): pede, consulta até ficar pronto e
+ * devolve o MP4 (Buffer), ou null com o motivo no log. `imagem` é um data URL (data:image/png;base64,...).
+ * O custo informado pelo OpenRouter entra no medidor como "video". Pedido recusado no envio não é cobrado.
+ */
+const MODELO_VIDEO = process.env.VIDEO_ANIMADO_MODELO || "x-ai/grok-imagine-video-1.5-lite";
+async function gerarClipe(apiKey, { prompt, imagem, duracao = 6, resolucao = "720p", proporcao = "9:16", som = true }, rotulo = "clipe") {
+  if (bloqueio("video")) { console.log(`[clipe] ${rotulo}: mesa sem créditos; fica a ilustração parada`); return null; }
+  const cab = { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}`, "HTTP-Referer": "https://mesa-viva.local", "X-Title": "Mesa Viva" };
+  const esperaMs = Math.max(10, Number(process.env.VIDEO_CLIPE_ESPERA_MS) || 10_000);
+  const limiteMs = Math.max(esperaMs * 3, Number(process.env.VIDEO_CLIPE_LIMITE_MS) || 10 * 60_000);
+  const lerJson = async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return { texto: t.slice(0, 300) }; } };
+  try {
+    const r = await fetch("https://openrouter.ai/api/v1/videos", {
+      method: "POST", headers: cab, signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: MODELO_VIDEO, prompt, duration: duracao, resolution: resolucao, aspect_ratio: proporcao, generate_audio: !!som,
+        frame_images: [{ type: "image_url", image_url: { url: imagem }, frame_type: "first_frame" }] }),
+    });
+    const job = await lerJson(r);
+    if (!r.ok || !job?.id) { console.log(`[clipe] ${rotulo}: recusado no envio (HTTP ${r.status}): ${JSON.stringify(job).slice(0, 300)}`); return null; }
+    const consulta = job.polling_url || `https://openrouter.ai/api/v1/videos/${job.id}`;
+    const inicio = Date.now();
+    let s = job;
+    while (["pending", "in_progress", undefined].includes(s?.status) && Date.now() - inicio < limiteMs) {
+      await new Promise((ok) => setTimeout(ok, esperaMs));
+      try {
+        const q = await fetch(consulta, { headers: cab, signal: AbortSignal.timeout(30_000) });
+        if (q.status === 429 || q.status >= 500) continue;     // ocupado: tenta de novo na próxima volta
+        s = await lerJson(q);
+      } catch { /* rede: tenta de novo */ }
+    }
+    if (s?.status !== "completed") {
+      if (s?.usage) medir("video", MODELO_VIDEO, s.usage);   // pode ter sido cobrado (ex.: recusado pela moderação no fim)
+      console.log(`[clipe] ${rotulo}: não terminou (${s?.status || "?"}${s?.error ? `: ${String(s.error).slice(0, 200)}` : ""})`);
+      return null;
+    }
+    medir("video", MODELO_VIDEO, s.usage || {});
+    const url = (Array.isArray(s.unsigned_urls) && s.unsigned_urls[0]) || `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`;
+    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+      try {
+        const v = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(60_000) });
+        if (v.ok) {
+          const buf = Buffer.from(await v.arrayBuffer());
+          if (buf.length > 1000 && buf.length < 80 * 1024 * 1024) return buf;
+          console.log(`[clipe] ${rotulo}: arquivo estranho (${buf.length} bytes)`); return null;
+        }
+        if (v.status === 404 || v.status === 410) { console.log(`[clipe] ${rotulo}: o vídeo sumiu (HTTP ${v.status})`); return null; }
+      } catch { /* tenta de novo */ }
+      await new Promise((ok) => setTimeout(ok, esperaMs));
+    }
+    console.log(`[clipe] ${rotulo}: pronto, mas o download falhou`);
+    return null;
+  } catch (e) {
+    console.log(`[clipe] ${rotulo}: ${e.message}`);
+    return null;
+  }
+}
+
 const { mod, sinal, ATRIBUTOS, PERICIAS } = require("./regras");
 
 module.exports = { IDIOMAS, idiomaValido, blocoIdioma, definirExtraDoContexto, acrescentarAoContexto, definirMedidor, acrescentarMedidor, definirPorteiro,
-  REGRAS, FORMATO, CRICACAO, contexto, elementosDaCena, perguntar, gerarImagem, ErroMestre, resumoFicha, blocoNomes, lerJson,
+  REGRAS, FORMATO, CRICACAO, contexto, elementosDaCena, perguntar, gerarImagem, gerarClipe, MODELO_VIDEO, ErroMestre, resumoFicha, blocoNomes, lerJson,
   promptCriacao, promptImagem, promptImagemMapa, promptArco, normalizarArco, arcoPedraFunda, arcoMinimo, arcoEfetivo, arcoPublico, numAto,
 };
