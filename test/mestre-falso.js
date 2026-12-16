@@ -9,7 +9,9 @@ const contagem = { texto: 0, imagem: 0, arco: 0 };
 const registro = { ultimoPrompt: "", imagens: [], pedidosImagem: [], portaoImagem: null,
   // imagemDentro: as imagens vêm dentro do endereço (data:image/png), como em alguns modelos; pedidosVideo e
   // videoFalha (números dos pedidos de vídeo, a partir de 1, que terminam em "failed") para a API de vídeo
-  imagemDentro: false, pedidosVideo: [], videoFalha: [] };
+  imagemDentro: false, pedidosVideo: [], videoFalha: [],
+  // recusarReferencias: a API de imagem responde 400 a pedidos com imagens de referência (input_references)
+  recusarReferencias: false };
 // PNG de 1×1 (o ffmpeg dos testes não roda: basta o começo certo do arquivo)
 const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const fetchReal = globalThis.fetch;
@@ -144,9 +146,13 @@ globalThis.fetch = async (url, opts) => {
     const n = ++contagem.imagem;
     registro.imagens.push(JSON.parse(opts.body).prompt);
     registro.pedidosImagem.push({ url: u, ...JSON.parse(opts.body) });
+    if (registro.recusarReferencias && JSON.parse(opts.body).input_references)
+      return new Response(JSON.stringify({ error: { message: "input_references is not supported for this model" } }), { status: 400 });
     if (registro.portaoImagem) await registro.portaoImagem;
     return resposta({ data: [{ url: registro.imagemDentro ? `data:image/png;base64,${PNG_1X1}` : `https://imagens.exemplo/img${n}.png` }] });
   }
+  // retratos e ícones guardados fora do servidor (https): um PNG pequeno
+  if (u.startsWith("https://imagens.exemplo/retrato/")) return new Response(Buffer.from(PNG_1X1, "base64"), { status: 200, headers: { "Content-Type": "image/png" } });
   // API de vídeo (assíncrona): pede → consulta → baixa
   const vid = u.match(/^https:\/\/openrouter\.ai\/api\/v1\/videos(?:\/([^/?]+))?(\/content)?/);
   if (vid) {

@@ -277,6 +277,56 @@ test("vídeo animado: cada ilustração vira um clipe com som no Grok; clipe que
   }
 });
 
+test("as ilustrações levam a aparência dos heróis (retrato) e de cada tipo de inimigo (ícone); modelo que recusa: sem elas", async () => {
+  const codigo = await mesaEmJogo([mario, lucia]);
+  await lutar(codigo, mario, lucia);
+  const { id } = (await estado(codigo, mario)).ofertaVideo;
+  // o retrato do Mário e o ícone dos goblins (a Lúcia fica sem retrato)
+  const linha = db.prepare("SELECT dados FROM videos_combate WHERE id = ?").get(id);
+  const dados = JSON.parse(linha.dados);
+  dados.pjs.find((p) => p.id === mario.id).imagem = "https://imagens.exemplo/retrato/mario.png";
+  for (const i of dados.inimigos) i.icone = "https://imagens.exemplo/retrato/goblin.png";
+  db.prepare("UPDATE videos_combate SET dados = ? WHERE id = ?").run(JSON.stringify(dados), id);
+
+  const antes = falso.registro.pedidosImagem.length;
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario)).st, 200);
+  await video.esperar();
+  const pedidos = falso.registro.pedidosImagem.slice(antes);
+  assert.equal(pedidos.length, V.N_CENAS);
+  for (const p of pedidos) {
+    const refs = p.input_references || [];
+    assert.ok(refs.length >= 1 && refs.length <= 3, "uma folha com todos (ou, sem ffmpeg, até 3 soltas)");
+    assert.ok(refs.every((r) => r.type === "image_url" && /^data:image\/(?:jpeg|png);base64,/.test(r.image_url.url)));
+    assert.match(p.prompt, /Mário, Anão Guerreiro/, "quem é quem na referência");
+    assert.match(p.prompt, /Goblin(?! \d)/, "um retrato por tipo de inimigo");
+    assert.doesNotMatch(p.prompt, /Lúcia/, "sem retrato, fica de fora da referência");
+    assert.match(p.prompt, /not for the art style/, "a referência é só a aparência");
+    assert.equal(p.aspect_ratio, "9:16");
+  }
+  const ilustradas = montados.at(-1).pecas;
+  assert.ok(ilustradas.find((x) => x.nome === "Mário").img, "o retrato também vira a peça do mapa");
+
+  // um modelo que não aceita referências: a ilustração sai pelo texto, como antes
+  const codigo2 = await mesaEmJogo([mario, lucia]);
+  await lutar(codigo2, mario, lucia);
+  const oferta2 = (await estado(codigo2, mario)).ofertaVideo;
+  const d2 = JSON.parse(db.prepare("SELECT dados FROM videos_combate WHERE id = ?").get(oferta2.id).dados);
+  for (const i of d2.inimigos) i.icone = "https://imagens.exemplo/retrato/goblin.png";
+  db.prepare("UPDATE videos_combate SET dados = ? WHERE id = ?").run(JSON.stringify(d2), oferta2.id);
+  falso.registro.recusarReferencias = true;
+  try {
+    const antes2 = falso.registro.pedidosImagem.length;
+    assert.equal((await post(`/api/mesa/${codigo2}/video-combate/${oferta2.id}/gerar`, {}, mario)).st, 200);
+    await video.esperar();
+    const p2 = falso.registro.pedidosImagem.slice(antes2);
+    assert.equal(p2.filter((p) => p.input_references).length, V.N_CENAS, "cada ilustração tenta com a referência");
+    const sem = p2.filter((p) => !p.input_references);
+    assert.equal(sem.length, V.N_CENAS, "e, recusada, tenta de novo sem ela");
+    assert.ok(sem.every((p) => !/Reference/.test(p.prompt)), "sem falar da referência que não foi");
+    assert.equal((await estado(codigo2, mario)).videos[0].estado, "pronto");
+  } finally { falso.registro.recusarReferencias = false; }
+});
+
 test("vídeo animado desligado (VIDEO_ANIMADO=0): só o simples", async () => {
   process.env.VIDEO_ANIMADO = "0";
   try {

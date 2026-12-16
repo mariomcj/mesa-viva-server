@@ -679,7 +679,9 @@ const listaImagem = (prefixo) => {
   return escolhida.length ? escolhida : _IMG_PADRAO;
 };
 
-/** `extra`: campos a mais no pedido (ex.: `{ aspect_ratio: "3:4" }` no mapa). */
+/** `extra`: campos a mais no pedido (ex.: `{ aspect_ratio: "3:4" }` no mapa).
+ *  `extra.referencias = { imagens: [url ou data URL], texto }`: imagens de referência (a aparência dos personagens);
+ *  o texto entra no fim do pedido. Se o modelo recusar as referências, tenta de novo sem elas. */
 async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "img", extra = {}) {
   if (tentativa > 3) { console.error(`[imagem] ${prefixo}: sem imagem depois de 3 tentativas; fica a ilustração reserva`); return _fallbackImage(prompt, baseUrl); }
   if (tentativa === 1 && bloqueio("imagem")) { console.log(`[imagem] ${prefixo}: mesa sem créditos; fica a ilustração reserva`); return _fallbackImage(prompt, baseUrl); }
@@ -700,7 +702,7 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
         "HTTP-Referer": "https://mesa-viva.local",
         "X-Title": "Mesa Viva",
       },
-      body: JSON.stringify({ ...extra, model: modelo, prompt }),
+      body: JSON.stringify(corpoImagem(extra, modelo, prompt)),
       signal: controller.signal,
     });
     clearTimeout(timeout);
@@ -710,6 +712,11 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
       // registrar para o log bater com a OpenRouter.
       try { const u = JSON.parse(e)?.usage; if (u) medir("imagem", modelo, u); } catch {}
       if (res.status === 401) throw new ErroMestre(`Imagem: 401 ${e.slice(0, 200)}`);   // chave recusada: repetir não adianta
+      if ((res.status === 400 || res.status === 422) && extra.referencias) {
+        console.error(`[imagem] ${prefixo} · ${modelo}: recusou as imagens de referência (HTTP ${res.status} ${e.slice(0, 160)}); tentando sem elas`);
+        const { referencias, ...semReferencias } = extra;
+        return gerarImagem(apiKey, prompt, baseUrl, tentativa, prefixo, semReferencias);
+      }
       if ((res.status === 404 || res.status === 405) && rota === ROTA_IMAGEM) {
         console.error(`[imagem] a rota ${ROTA_IMAGEM} respondeu ${res.status}; usando ${ROTA_IMAGEM_ANTIGA}`);
         rotaImagem = ROTA_IMAGEM_ANTIGA;
@@ -742,6 +749,18 @@ async function gerarImagem(apiKey, prompt, baseUrl, tentativa = 1, prefixo = "im
   console.error(`[imagem] ${prefixo} · ${modelo} · tentativa ${tentativa}: ${falha}`);
   if (espera) await new Promise((r) => setTimeout(r, espera));
   return gerarImagem(apiKey, prompt, baseUrl, tentativa + 1, prefixo, extra);
+}
+
+/** O corpo do pedido de imagem: `extra.referencias` vira `input_references` e o texto dela vai no fim do pedido. */
+function corpoImagem(extra, modelo, prompt) {
+  const { referencias, ...resto } = extra || {};
+  const imagens = (referencias?.imagens || []).filter(Boolean);
+  if (!imagens.length) return { ...resto, model: modelo, prompt };
+  return {
+    ...resto, model: modelo,
+    prompt: referencias.texto ? `${prompt} ${referencias.texto}` : prompt,
+    input_references: imagens.map((url) => ({ type: "image_url", image_url: { url } })),
+  };
 }
 
     function _fallbackImage(conceito, baseUrl) {

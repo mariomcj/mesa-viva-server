@@ -247,6 +247,49 @@ function imagemParaClipe(bin, arquivo) {
   const tipo = tipoDaImagem(arquivo);
   return tipo ? `data:${tipo};base64,${fs.readFileSync(arquivo).toString("base64")}` : "";
 }
+/** Folha de referência para a IA de imagem: os retratos inteiros em quadrados de 256 px, os heróis numa linha e os
+ *  inimigos na outra, num JPEG leve. `linhas`: listas de arquivos (as vazias ficam de fora). Devolve o arquivo ou null. */
+function folhaDeReferencia(bin, linhas, saida) {
+  const grupos = linhas.filter((l) => l.length);
+  if (!grupos.length) return null;
+  const Q = 256, B = 8, larg = Math.max(...grupos.map((l) => l.length)) * (Q + 2 * B);
+  const args = ["-hide_banner", "-loglevel", "error", "-y"];
+  const partes = [];
+  let k = 0;
+  grupos.forEach((l, r) => {
+    const ids = l.map((arq) => {
+      args.push("-i", arq);
+      const j = k++;
+      partes.push(`[${j}:v]scale=${Q}:${Q}:force_original_aspect_ratio=decrease,setsar=1,format=rgb24,pad=${Q + 2 * B}:${Q + 2 * B}:(ow-iw)/2:(oh-ih)/2:color=white[q${j}]`);
+      return `[q${j}]`;
+    });
+    partes.push(`${ids.join("")}${ids.length > 1 ? `hstack=inputs=${ids.length},` : ""}pad=${larg}:${Q + 2 * B}:0:0:color=white[l${r}]`);
+  });
+  partes.push(grupos.length > 1 ? `${grupos.map((_, r) => `[l${r}]`).join("")}vstack=inputs=${grupos.length}[folha]` : "[l0]null[folha]");
+  args.push("-filter_complex", partes.join(";"), "-map", "[folha]", "-frames:v", "1", "-q:v", "4", saida);
+  try {
+    const r = spawnSync(bin, args, { timeout: 30000 });
+    return r.status === 0 && tipoDaImagem(saida) === "image/jpeg" ? saida : null;
+  } catch { return null; }
+}
+/** As referências das ilustrações: a aparência dos heróis (retrato da ficha) e de cada tipo de inimigo (ícone).
+ *  `herois`/`inimigos`: [{ arq, rotulo }]. Uma folha só com todos; sem ffmpeg, até 3 imagens soltas. */
+function referenciasDoVideo(bin, pasta, herois, inimigos) {
+  herois = herois.filter((x) => x.arq).slice(0, 6);
+  inimigos = inimigos.filter((x) => x.arq).slice(0, 6);
+  if (!herois.length && !inimigos.length) return null;
+  const regra = "Draw the characters who appear in the scene with these same looks (face, hair, skin, clothes, colors, weapons); " +
+    "use the reference only for their appearance, not for the art style, the pose or the framing, and do not draw the reference sheet itself.";
+  const folha = bin && folhaDeReferencia(bin, [herois.map((x) => x.arq), inimigos.map((x) => x.arq)], path.join(pasta, "referencia.jpg"));
+  if (folha) {
+    const linhas = [herois, inimigos].filter((l) => l.length);
+    const nomes = linhas.map((l, r) => `${linhas.length > 1 ? (r === 0 ? "top row" : "bottom row") : "one row"}, left to right: ${l.map((x) => x.rotulo).join("; ")}`);
+    return { imagens: [`data:image/jpeg;base64,${fs.readFileSync(folha).toString("base64")}`], texto: `Reference image of the characters (${nomes.join(". ")}). ${regra}` };
+  }
+  const soltas = [...herois, ...inimigos].slice(0, 3).map((x) => ({ ...x, url: imagemParaClipe(bin || "ffmpeg", x.arq) })).filter((x) => x.url);
+  if (!soltas.length) return null;
+  return { imagens: soltas.map((x) => x.url), texto: `Reference images of the characters, in order: ${soltas.map((x) => x.rotulo).join("; ")}. ${regra}` };
+}
 /** É uma imagem que o ffmpeg lê? (PNG, JPEG ou WEBP; o reserva em SVG fica de fora) */
 function ehImagem(arquivo) {
   try {
@@ -842,10 +885,27 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
       const animado = v.tipo === "animado" && animadoLigado();
       const roteiro = await escreverCenas(dados, roteiroMapa, animado);
       const tema = T.temaPorId(dados.tema);
+      // os retratos: as peças do mapa e a referência de aparência para as ilustrações
+      const pecas = [];
+      for (const [i, p] of [...dados.pjs.map((x) => ({ ...x, pj: true })), ...dados.inimigos].entries()) {
+        pecas.push({ id: p.id, nome: p.nome, pj: !!p.pj, img: await imagemLocal(p.pj ? p.imagem : p.icone, pasta, `retrato${i}`) });
+      }
+      const herois = dados.pjs.map((p) => {
+        const peca = pecas.find((x) => x.id === p.id);
+        return { arq: peca?.img, rotulo: [p.nome, [p.raca, p.classe].filter(Boolean).join(" ")].filter(Boolean).join(", ") };
+      });
+      const tipos = new Map();   // um retrato por tipo de inimigo ("Goblin 1" e "Goblin 2" são "Goblin")
+      for (const p of pecas.filter((x) => !x.pj && x.img)) {
+        const tipo = p.nome.replace(/\s+\d+$/, "");
+        if (!tipos.has(tipo)) tipos.set(tipo, { arq: p.img, rotulo: tipo });
+      }
+      const referencias = referenciasDoVideo(bin, pasta, herois, [...tipos.values()]);
+      if (referencias) console.log(`[video] ${v.codigo}: ilustrações com referência de ${herois.filter((x) => x.arq).length} herói(s) e ${tipos.size} tipo(s) de inimigo`);
       // as ilustrações, todas ao mesmo tempo; a que não vier fica de fora (e o motivo vai para o log)
       const feitas = await Promise.all(roteiro.cenas.map(async (c, i) => {
         try {
-          const url = await M.gerarImagem(d.chaveIA(), `${tema.estiloImagem}. ${c.imagem}. Cena de ação de um combate, enquadramento vertical, sem texto nem letras.`, d.baseUrl(), 1, "video", { aspect_ratio: "9:16" });
+          const url = await M.gerarImagem(d.chaveIA(), `${tema.estiloImagem}. ${c.imagem}. Cena de ação de um combate, enquadramento vertical, sem texto nem letras.`, d.baseUrl(), 1, "video",
+            referencias ? { aspect_ratio: "9:16", referencias } : { aspect_ratio: "9:16" });
           const arq = await imagemLocal(url, pasta, `ilustracao${i}`);
           if (!arq) console.log(`[video] ${v.codigo}: ilustração ${i + 1} sem imagem (${!url ? "vazia" : String(url).startsWith("data:image/svg") ? "ficou a reserva: veja as linhas [imagem] video" : `não abriu: ${String(url).slice(0, 80)}`})`);
           if (!arq) return null;
@@ -865,10 +925,6 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
         } catch (e) { console.log(`[video] ${v.codigo}: ilustração ${i + 1} falhou: ${e.message}`); return null; }
       }));
       const cenas = feitas.filter(Boolean);
-      const pecas = [];
-      for (const [i, p] of [...dados.pjs.map((x) => ({ ...x, pj: true })), ...dados.inimigos].entries()) {
-        pecas.push({ id: p.id, nome: p.nome, pj: !!p.pj, img: await imagemLocal(p.pj ? p.imagem : p.icone, pasta, `retrato${i}`) });
-      }
       const en = dados.idioma === "en";
       fs.mkdirSync(pastaVideos, { recursive: true });
       const arquivo = `${id}.mp4`;
@@ -898,4 +954,4 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
   };
 }
 
-module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, caixaDaLuta, custoEmCreditos, renderizar, mixagem, imagemParaClipe, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS, DUR_CLIPE };
+module.exports = { instalar, planejar, golpesDaLinha, quebrar, geometria, caixaDaLuta, custoEmCreditos, renderizar, mixagem, imagemParaClipe, folhaDeReferencia, referenciasDoVideo, procurarFfmpeg, procurarFonte, ehImagem, N_CENAS, MIN_PASSOS, DUR_CLIPE };
