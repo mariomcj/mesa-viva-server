@@ -2,8 +2,8 @@ import { AnimatePresence, m } from 'framer-motion'
 import { useEffect, useId, useState } from 'react'
 import { useI18n, type Lang } from '../i18n'
 import { scrollToId } from '../lib/motion'
-import { PlayIcon } from './ui'
-import { GOOGLE_PLAY_URL } from '../config'
+import { Icon, PlayIcon } from './ui'
+import { GOOGLE_PLAY_URL, RULEBOOK_URL } from '../config'
 
 export function LangToggle() {
   const { lang, setLang, t } = useI18n()
@@ -67,6 +67,11 @@ export function Nav() {
               </a>
             </li>
           ))}
+          <li>
+            <a href={RULEBOOK_URL} className="inline-flex items-center gap-1.5 rounded-lg border border-ouro/30 px-3 py-1.5 text-pergaminho transition-colors hover:border-ouro hover:text-ouro">
+              <Icon name="book" className="size-4" /> {t.nav.rulebook}
+            </a>
+          </li>
         </ul>
         <div className="flex items-center gap-3">
           <LangToggle />
@@ -90,6 +95,11 @@ export function Nav() {
                 </a>
               </li>
             ))}
+            <li className="border-t border-white/5">
+              <a href={RULEBOOK_URL} className="flex items-center gap-2.5 py-4 font-titulo text-lg text-pergaminho">
+                <Icon name="book" className="size-5 text-ouro" /> {t.nav.rulebook}
+              </a>
+            </li>
             <li className="border-t border-white/5 py-4">
               <a href={GOOGLE_PLAY_URL} target="_blank" rel="noopener" className="inline-flex items-center gap-2 rounded-xl bg-brasa px-4 py-3 font-bold text-noite">
                 <PlayIcon className="size-5" /> {t.play.cta}

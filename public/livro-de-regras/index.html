@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livro de regras do Mesa Viva</title>
+<meta name="description" content="Livro de regras do Mesa Viva, o RPG de mesa em que a IA é o mestre: raças, classes, evolução do nível 1 ao 20, magias e técnicas com dano e nível, armas e combate.">
+<link rel="canonical" href="https://mesa-viva.proflow.online/livro-de-regras/">
+<link rel="icon" href="/site/icone.svg" type="image/svg+xml">
+<meta property="og:type" content="website"><meta property="og:title" content="Livro de regras do Mesa Viva"><meta property="og:description" content="Livro de regras do Mesa Viva, o RPG de mesa em que a IA é o mestre: raças, classes, evolução do nível 1 ao 20, magias e técnicas com dano e nível, armas e combate.">
+<meta property="og:url" content="https://mesa-viva.proflow.online/livro-de-regras/"><meta property="og:image" content="https://mesa-viva.proflow.online/livro-de-regras/img/00-capa.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--noite:#0b0806;--carvao:#150e0a;--brasa:#ff6a1a;--ouro:#e8b04a;--perg:#f3e6d3;--cinza:#b8a693;--arcano:#2a1450;--azul:#5b8cff;
+--borda:rgb(232 176 74/.18);--vidro:linear-gradient(160deg,rgb(255 255 255/.06),rgb(255 255 255/.015));--tit:Cinzel,"Cormorant Garamond",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px;background:var(--noite)}
+body{margin:0;background:var(--noite);color:var(--perg);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ouro);outline-offset:3px;border-radius:6px}
+h1,h2,h3,h4{font-family:var(--tit);font-weight:700;line-height:1.08;margin:0}
+h2{font-size:clamp(30px,4.4vw,48px);margin-bottom:14px}
+h3{font-size:clamp(22px,2.4vw,28px)}
+p{margin:0 0 12px;max-width:68ch}
+.lead{color:var(--cinza);font-size:17px}
+.band{position:relative;padding-block:clamp(48px,7vw,96px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{position:relative;max-width:1240px;margin:0 auto}
+.vidro{background:var(--vidro);border:1px solid var(--borda);border-radius:18px}
+.brilho{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;opacity:.6}
+.titulo-brasa{background:linear-gradient(180deg,#fff1c9 0%,#e8b04a 45%,#ff6a1a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* barra do topo */
+.topo-bar{position:sticky;top:0;z-index:20;background:rgb(11 8 6/.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgb(232 176 74/.12)}
+.topo-bar .in{display:flex;align-items:center;gap:18px;height:62px;padding:0 max(5vw,16px);max-width:none}
+.marca{flex:none;display:flex;align-items:center;gap:10px;font:700 18px var(--tit);text-decoration:none;white-space:nowrap}
+.marca svg{width:28px;height:28px;color:var(--ouro)}
+.topo-bar nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-left:auto}
+.topo-bar nav a{flex:none;text-decoration:none;color:var(--cinza);font-size:14px;font-weight:600;padding:10px 11px;border-radius:10px}
+.topo-bar nav a:hover{color:var(--perg);background:rgb(255 255 255/.05)}
+.voltar{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;background:var(--brasa);color:#1a0b03;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}.voltar:hover{filter:brightness(1.1)}
+@media(max-width:1180px){.marca span{display:none}}
+
+/* capa */
+.capa{overflow:hidden;background:radial-gradient(70% 70% at 72% 40%,rgb(255 106 26/.22),transparent 70%),var(--noite)}
+.capa .in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,5vw,72px);align-items:center}
+.capa h1{font-size:clamp(46px,7.4vw,96px);line-height:.95}
+.capa .sub{font:600 clamp(19px,2.2vw,26px)/1.3 var(--tit);margin:14px 0 14px}
+.capa .lead{max-width:52ch}
+.acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border-radius:14px;font-weight:700;text-decoration:none}
+.btn.cheio{background:linear-gradient(180deg,#ff8a3d,#ff6a1a);color:#1a0b03;box-shadow:0 10px 30px -10px rgb(255 106 26/.7)}
+.btn.linha{border:1px solid rgb(232 176 74/.35);color:var(--perg)}
+.btn:hover{filter:brightness(1.1)}
+.numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:30px;max-width:520px}
+.numeros span{padding:12px 14px;color:var(--cinza);font-size:14px}
+.numeros b{display:block;font:700 30px/1 var(--tit);color:var(--ouro);margin-bottom:4px}
+.quadro{position:relative}
+.quadro img,.quadro .falta{border-radius:22px;border:1px solid rgb(232 176 74/.3);aspect-ratio:3/4;object-fit:cover;width:100%;max-height:82vh;box-shadow:0 40px 90px -30px rgb(255 106 26/.55),0 0 0 6px rgb(11 8 6/.6)}
+@media(max-width:820px){.capa .in{grid-template-columns:minmax(0,1fr)}.quadro{order:-1;max-width:460px}.quadro img{max-height:56vh}}
+
+/* criação */
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.caixa{padding:22px 24px}
+.caixa h3{margin-bottom:10px;font-size:22px}
+.caixa ul{margin:0;padding-left:1.1em;color:var(--perg)}.caixa li{margin:6px 0}.caixa li::marker{color:var(--brasa)}
+.mods{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;margin-top:14px}
+.mods span{text-align:center;padding:10px 4px;border-radius:12px;background:rgb(255 255 255/.04);border:1px solid var(--borda)}
+.mods small{display:block;color:var(--cinza);font-size:13px}.mods b{font:700 20px var(--tit);color:var(--ouro)}
+@media(max-width:640px){.mods{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.rotulo{font-weight:600;color:var(--ouro);font-size:15px;margin:26px 0 0}
+
+/* raças */
+.racas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:28px}
+@media(max-width:1100px){.racas{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.racas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.raca{overflow:hidden;display:flex;flex-direction:column}
+.raca img,.raca .falta{aspect-ratio:4/5;object-fit:cover;width:100%;object-position:top}
+.raca .txt{padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.raca h3{font-size:21px}.raca p{font-size:14.5px;color:var(--cinza);margin:0;flex:1}
+.passo{align-self:flex-start;font-size:13px;font-weight:700;padding:4px 11px;border-radius:99px;background:rgb(255 106 26/.14);color:#ffb27a;border:1px solid rgb(255 106 26/.35)}
+.passo.curto{background:rgb(91 140 255/.14);color:#b9c8ff;border-color:rgb(91 140 255/.4)}
+
+/* classes */
+.classes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
+@media(max-width:960px){.classes{grid-template-columns:minmax(0,1fr)}}
+.classe{overflow:hidden;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr)}
+@media(max-width:520px){.classe{grid-template-columns:minmax(0,1fr)}.classe .foto img{aspect-ratio:4/3}}
+.classe .foto img,.classe .foto .falta{width:100%;height:100%;object-fit:cover;aspect-ratio:3/4}
+.classe .corpo{padding:22px 22px 24px}
+.classe h3{margin-bottom:8px}.classe p{color:var(--cinza);font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+.stats span{padding:9px 12px;border-radius:12px;background:rgb(255 255 255/.04);border:1px solid var(--borda)}
+.stats small{display:block;color:var(--cinza);font-size:12.5px}.stats b{font-size:15px;color:var(--perg)}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;margin:6px 0 0;font-size:14.5px}
+dt{color:var(--ouro);font-weight:600}dd{margin:0;color:var(--perg)}
+@media(max-width:420px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
+.classe h4{font:600 15px Inter,sans-serif;color:var(--ouro);margin:16px 0 8px}
+.subs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.subc{padding:10px 12px;border-radius:12px;background:rgb(42 20 80/.45);border:1px solid rgb(91 140 255/.25);font-size:14px}
+.subc b{display:block;font-family:var(--tit);font-size:16px;color:#d9e2ff}.subc span{color:#c5c9e6}
+
+/* evolução */
+.abre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center;margin-bottom:34px}
+.abre img,.abre .falta{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:20px;border:1px solid rgb(232 176 74/.25);box-shadow:0 30px 70px -30px rgb(255 106 26/.45)}
+@media(max-width:820px){.abre{grid-template-columns:minmax(0,1fr)}}
+.trilha{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:12px}
+.nv{padding:14px 15px 15px;border-radius:16px;background:var(--vidro);border:1px solid var(--borda);transition:border-color .2s,box-shadow .2s}
+.nv .topo{display:flex;align-items:baseline;gap:10px}
+.nv .topo b{font:700 34px/1 var(--tit);color:var(--ouro)}.nv .topo span{color:var(--cinza);font-size:13px}
+.nv .mini{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 8px}
+.nv .mini span{font-size:12.5px;padding:2px 8px;border-radius:99px;background:rgb(255 255 255/.05);color:var(--cinza)}
+.nv ul{margin:0;padding:0;list-style:none;font-size:14px}
+.nv li{padding:3px 0 3px 14px;position:relative}.nv li::before{content:"";position:absolute;left:0;top:11px;width:6px;height:6px;border-radius:50%;background:var(--brasa)}
+.nv li.forte{color:#ffd3b0;font-weight:600}.nv li.fraco{color:var(--cinza)}.nv li.fraco::before{background:rgb(184 166 147/.5)}
+.nv.atual{border-color:var(--brasa);box-shadow:0 0 0 1px var(--brasa),0 18px 40px -20px rgb(255 106 26/.6)}
+.duas.tabelas{margin-top:30px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;color:var(--ouro);font-weight:600;padding:10px 12px;border-bottom:1px solid rgb(232 176 74/.3);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid rgb(255 255 255/.06);vertical-align:top}
+tbody tr:hover td{background:rgb(255 255 255/.025)}
+.num td,.num th{text-align:center}.num td:first-child,.num th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.nota{color:var(--cinza);font-size:14px}
+
+/* filtro e cartas */
+.filtro{position:sticky;top:62px;z-index:10;display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;padding:14px 16px;margin:8px 0 26px;background:rgb(21 14 10/.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+@media(max-width:900px){.filtro{position:static}}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:14px;background:rgb(11 8 6/.7);border:1px solid var(--borda)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{min-height:38px;display:inline-flex;align-items:center;padding:0 12px;border-radius:10px;font-size:14px;font-weight:600;color:var(--cinza);cursor:pointer}
+.seg input:checked+label{background:var(--ouro);color:#1a0f05}
+.seg input:focus-visible+label{outline:2px solid var(--ouro);outline-offset:2px}
+.nivel{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--cinza)}
+.nivel input{width:min(220px,46vw);accent-color:var(--brasa);height:28px}
+.nivel output{font:700 22px var(--tit);color:var(--ouro);min-width:1.6em}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--cinza);min-height:40px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--brasa)}
+.contagem{margin-left:auto;color:var(--cinza);font-size:14px}
+.grupo{margin-bottom:34px}.grupo[hidden]{display:none}
+.grupo h3{margin-bottom:14px}.grupo h3 small{font:500 14px Inter,sans-serif;color:var(--cinza);margin-left:8px}
+.cartas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px}
+.carta{position:relative;display:flex;flex-direction:column;gap:8px;padding:16px 16px 14px;border-radius:16px;background:var(--vidro);border:1px solid var(--borda);overflow:hidden}
+.carta[hidden]{display:none}
+.carta.com-area{border-color:rgb(255 106 26/.45);background:linear-gradient(160deg,rgb(255 106 26/.1),rgb(255 255 255/.015))}
+.carta .cab{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.carta h4{font-size:19px}
+.selo{flex:none;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:rgb(232 176 74/.14);color:var(--ouro);border:1px solid rgb(232 176 74/.3)}
+.efeito{display:flex;align-items:baseline;gap:8px}
+.efeito b{font:800 25px/1.1 Inter,sans-serif;letter-spacing:-.01em;color:#ffb27a}.efeito span{color:var(--cinza);font-size:13.5px}
+.t-cura .efeito b{color:#9fe3b8}.efeito.util b{font-size:16px;font-weight:700;color:#b9c8ff}
+.onde{font-size:13.5px;color:var(--perg);margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tag-area{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:#ffb27a}.tag-area svg{width:15px;height:15px}
+.desc{font-size:14px;color:var(--cinza);margin:0;flex:1}
+.pe{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--cinza);padding-top:8px;border-top:1px solid rgb(255 255 255/.07)}
+.pe b{color:var(--perg)}
+.trava{display:none;position:absolute;top:12px;right:12px;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:#2a1450;color:#d9e2ff;border:1px solid rgb(91 140 255/.4)}
+.carta.travada{opacity:.42}.carta.travada .selo{visibility:hidden}.carta.travada .trava{display:block}
+.vazio{color:var(--cinza);padding:20px 0}
+.barras{display:grid;gap:7px;font-size:14px;margin-top:10px}
+.barra{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 3em;gap:12px;align-items:center}
+.barra .t{height:12px;border-radius:99px;background:rgb(255 255 255/.06);overflow:hidden}
+.barra i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8a5a1c,var(--ouro))}
+.barra.a i{background:linear-gradient(90deg,#c0392b,var(--brasa))}
+.barra small{color:var(--cinza)}.barra .v{text-align:right;font-weight:700;color:var(--perg)}
+@media(max-width:560px){.barra{grid-template-columns:minmax(0,1fr) 3em}.barra .n{grid-column:1/-1}}
+.legenda{display:flex;gap:18px;flex-wrap:wrap;font-size:13.5px;color:var(--cinza);margin-top:6px}
+.legenda span::before{content:"";display:inline-block;width:22px;height:8px;border-radius:99px;margin-right:6px;vertical-align:middle;background:var(--ouro)}
+.legenda span.a::before{background:var(--brasa)}
+
+/* armas */
+.tabela{padding:6px 8px}
+.dado{font:800 15px Inter,sans-serif;color:#ffb27a}td small{color:var(--cinza)}
+.cl{display:inline-block;font-size:12.5px;padding:2px 8px;margin:0 4px 4px 0;border-radius:99px;background:rgb(255 255 255/.05);border:1px solid rgb(255 255 255/.08)}
+
+/* combate e talentos */
+.quatro{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.regra{padding:20px 20px 18px}
+.regra .ic{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:rgb(255 106 26/.14);color:var(--brasa);margin-bottom:12px}
+.regra .ic svg{width:24px;height:24px}
+.regra h3{font-size:20px;margin-bottom:8px}
+.regra ul{margin:0;padding-left:1.05em;font-size:14.5px;color:var(--perg)}.regra li{margin:5px 0}.regra li::marker{color:var(--brasa)}
+.talentos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;margin-top:18px}
+.talento{padding:14px 16px}.talento b{display:block;font:700 17px var(--tit);color:var(--ouro);margin-bottom:4px}.talento span{font-size:14.5px;color:var(--perg)}
+.falta{display:grid;place-items:center;background:linear-gradient(160deg,#2a1450,#150e0a);color:var(--cinza);font:600 16px var(--tit);text-align:center;padding:16px}
+.escuro{background:var(--carvao)}
+.arcano{background:radial-gradient(80% 60% at 20% 0%,rgb(42 20 80/.55),transparent 70%),var(--noite)}
+footer{border-top:1px solid rgb(232 176 74/.1);background:#080605;color:var(--cinza);font-size:14px}
+footer .in{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid rgb(255 255 255/.08)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--ouro);font-weight:600}tbody tr:hover td{background:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="topo-bar"><div class="in">
+  <a class="marca" href="#topo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 2 7.5 9.5h9zM3 7l4.5 2.5L12 17l4.5-7.5L21 7M7.5 9.5 3 17h18l-4.5-7.5M12 17v5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" opacity=".75"/></svg><span>Mesa Viva · Livro de regras</span></a>
+  <nav aria-label="Capítulos"><a href="#criacao">Criação</a><a href="#racas">Raças</a><a href="#classes">Classes</a><a href="#evolucao">Evolução</a><a href="#magias">Magias e técnicas</a><a href="#armas">Armas</a><a href="#combate">Combate</a><a href="#talentos">Talentos</a></nav><a class="voltar" href="/">Site do jogo</a>
+</div></header>
+
+<section class="band capa" id="topo"><div class="in">
+  <div>
+    <h1 class="titulo-brasa">Livro de regras</h1>
+    <p class="sub">Do primeiro dado ao nível 20</p>
+    <p class="lead">As raças, as classes, cada magia e cada técnica com o dano, o custo e o nível em que libera, as armas e o combate no mapa. Tudo tirado das regras que o Mestre de IA usa no jogo.</p>
+    <div class="acoes"><a class="btn cheio" href="#criacao">Criar um herói</a><a class="btn linha" href="#magias">Ver magias e técnicas</a></div>
+    <div class="numeros"><span class="vidro"><b>5</b>raças</span><span class="vidro"><b>4</b>classes</span><span class="vidro"><b>20</b>níveis</span><span class="vidro"><b>33</b>magias</span><span class="vidro"><b>13</b>técnicas</span><span class="vidro"><b>34</b>armas</span></div>
+  </div>
+  <div class="quadro"><img class="" src="img/00-capa.jpg" alt="Ilustração da capa: um grupo de aventureiros na entrada de uma masmorra" loading="lazy"></div>
+</div></section>
+
+<section class="band escuro" id="criacao"><div class="in">
+  <h2>Criação do herói</h2>
+  <p class="lead">O Mestre de IA monta a ficha a partir da ideia do jogador, sempre dentro destas regras. Os nomes de raças, classes e magias mudam com o tema da mesa (no faroeste, a Bola de Fogo vira Dinamite Encantada), mas as regras são as mesmas.</p>
+  <div class="duas" style="margin-top:22px">
+    <div class="caixa vidro"><h3>Seis atributos</h3><p>Força, Destreza, Constituição, Inteligência, Sabedoria e Carisma, cada um de 8 a 17 na criação, com soma de até 72. Nos níveis 4, 8, 12, 16, 19 o herói ganha +2 pontos para distribuir, até 20 em cada.</p></div>
+    <div class="caixa vidro"><h3>O que sai na ficha</h3><ul>
+      <li><b>Pontos de vida:</b> o dado de vida da classe + Constituição.</li>
+      <li><b>Armadura (CA):</b> 10 + Destreza (+2 Guerreiro, +1 Clérigo), mais o que estiver vestido.</li>
+      <li><b>Perícias treinadas:</b> 2 + Inteligência, no mínimo 1.</li>
+      <li><b>Proficiência:</b> +2 no nível 1, até +6 no 20.</li>
+      <li><b>Bolsa:</b> 15 de ouro e 2 Poções de cura (2d4+2).</li></ul></div>
+  </div>
+  <p class="rotulo">Modificador de cada valor de atributo (entra no acerto, no dano e nos testes)</p>
+  <div class="mods"><span><small>3–4</small><b>-4</b></span><span><small>4–5</small><b>-3</b></span><span><small>6–7</small><b>-2</b></span><span><small>8–9</small><b>-1</b></span><span><small>10–11</small><b>+0</b></span><span><small>12–13</small><b>+1</b></span><span><small>14–15</small><b>+2</b></span><span><small>16–17</small><b>+3</b></span><span><small>18–19</small><b>+4</b></span><span><small>20</small><b>+5</b></span></div>
+</div></section>
+
+<section class="band" id="racas"><div class="in">
+  <h2>Raças</h2>
+  <p class="lead">A raça dá o visual, a origem e o jeito de ser do herói, e o Mestre narra de acordo. A única regra que muda é o deslocamento no mapa: Anão e Halfling andam 5 casas por turno; as outras raças, 6.</p>
+  <div class="racas"><article class="raca vidro"><img class="" src="img/01-humano.jpg" alt="Ilustração: Humano" loading="lazy"><div class="txt"><h3>Humano</h3><p>Gente de toda parte: camponeses, nobres, soldados e viajantes. Ambiciosos e adaptáveis, aparecem em qualquer história.</p><span class="passo">6 casas por turno</span></div></article><article class="raca vidro"><img class="" src="img/02-anao.jpg" alt="Ilustração: Anão" loading="lazy"><div class="txt"><h3>Anão</h3><p>Baixos, largos e teimosos, vêm dos salões de pedra das montanhas. Mestres da forja e da mineração, lembram de toda dívida.</p><span class="passo curto">5 casas por turno</span></div></article><article class="raca vidro"><img class="" src="img/03-elfo.jpg" alt="Ilustração: Elfo" loading="lazy"><div class="txt"><h3>Elfo</h3><p>Altos, graciosos e de vida longa, vêm das florestas antigas. Têm olhos atentos e uma paciência que os outros povos estranham.</p><span class="passo">6 casas por turno</span></div></article><article class="raca vidro"><img class="" src="img/04-halfling.jpg" alt="Ilustração: Halfling" loading="lazy"><div class="txt"><h3>Halfling</h3><p>Pequenos, de pés descalços e bom humor, gostam de comida farta e de casa aquecida. Passam despercebidos quando querem.</p><span class="passo curto">5 casas por turno</span></div></article><article class="raca vidro"><img class="" src="img/05-meio-orc.jpg" alt="Ilustração: Meio-orc" loading="lazy"><div class="txt"><h3>Meio-orc</h3><p>Filhos de dois povos, fortes e de pele acinzentada, com presas pequenas. Muitos carregam o peso do olhar desconfiado dos outros.</p><span class="passo">6 casas por turno</span></div></article></div>
+</div></section>
+
+<section class="band arcano" id="classes"><div class="in">
+  <h2>Classes</h2>
+  <p class="lead">Guerreiro e Ladino crescem com técnicas de combate; Mago e Clérigo, com magias e mana. No nível 3, cada classe escolhe uma de duas subclasses.</p>
+  <div class="classes"><article class="classe vidro" id="classe-guerreiro">
+  <div class="foto"><img class="" src="img/06-guerreiro.jpg" alt="Ilustração: Guerreiro" loading="lazy"></div>
+  <div class="corpo">
+    <h3>Guerreiro</h3><p>Mestre das armas e da armadura. Fica na linha da frente, aguenta os golpes e decide a luta com técnicas de combate.</p>
+    <div class="stats"><span><small>Vida</small><b>d10</b></span><span><small>Atributo</small><b>Força</b></span><span><small>Armadura</small><b>10 + Des + 2</b></span><span><small>Cresce com</small><b>técnicas</b></span></div>
+    <dl><dt>Papel</dt><dd>Linha de frente</dd><dt>Pontos de vida</dt><dd>10 + Constituição no nível 1; +6 + Constituição a cada nível</dd><dt>Armas</dt><dd>todas as simples; todas as marciais</dd><dt>Ataques iniciais</dt><dd>Espada longa (1d8+2) e Golpe de escudo (1d6+1) (exemplo; o Mestre adapta ao conceito)</dd><dt>Técnicas</dt><dd>uma nova nos níveis 2, 3, 5, 7, 9, 11, 13, 15, 17, 19</dd></dl>
+    <h4>Subclasses no nível 3</h4><div class="subs"><div class="subc"><b>Campeão</b><span>Crítico com 19 ou 20 no dado.</span></div><div class="subc"><b>Guardião</b><span>+1 na CA.</span></div></div>
+  </div></article><article class="classe vidro" id="classe-ladino">
+  <div class="foto"><img class="" src="img/07-ladino.jpg" alt="Ilustração: Ladino" loading="lazy"></div>
+  <div class="corpo">
+    <h3>Ladino</h3><p>Ágil, silencioso e esperto. Ataca o ponto fraco do inimigo, das sombras ou de longe, e resolve o que a força não resolve.</p>
+    <div class="stats"><span><small>Vida</small><b>d8</b></span><span><small>Atributo</small><b>Destreza</b></span><span><small>Armadura</small><b>10 + Des</b></span><span><small>Cresce com</small><b>técnicas</b></span></div>
+    <dl><dt>Papel</dt><dd>Dano certeiro e furtividade</dd><dt>Pontos de vida</dt><dd>8 + Constituição no nível 1; +5 + Constituição a cada nível</dd><dt>Armas</dt><dd>todas as simples; besta de mão, espada longa, rapieira, espada curta</dd><dt>Ataques iniciais</dt><dd>Adaga (1d6) e Arco curto (1d6+1) (exemplo; o Mestre adapta ao conceito)</dd><dt>Técnicas</dt><dd>uma nova nos níveis 2, 3, 5, 7, 9, 11, 13, 15, 17, 19</dd></dl>
+    <h4>Subclasses no nível 3</h4><div class="subs"><div class="subc"><b>Assassino</b><span>+2 de dano nos ataques.</span></div><div class="subc"><b>Trapaceiro</b><span>+2 em Prestidigitação e Furtividade.</span></div></div>
+  </div></article><article class="classe vidro" id="classe-mago">
+  <div class="foto"><img class="" src="img/08-mago.jpg" alt="Ilustração: Mago" loading="lazy"></div>
+  <div class="corpo">
+    <h3>Mago</h3><p>Estudioso das artes arcanas. Frágil de corpo, mas com magias que queimam, congelam e fulminam vários inimigos de uma vez.</p>
+    <div class="stats"><span><small>Vida</small><b>d6</b></span><span><small>Atributo</small><b>Inteligência</b></span><span><small>Armadura</small><b>10 + Des</b></span><span><small>Cresce com</small><b>magias</b></span></div>
+    <dl><dt>Papel</dt><dd>Magia de dano e de área</dd><dt>Pontos de vida</dt><dd>6 + Constituição no nível 1; +4 + Constituição a cada nível</dd><dt>Armas</dt><dd>adaga, dardo, funda, bordão, besta leve</dd><dt>Ataques iniciais</dt><dd>Cajado (1d4) e Centelha Arcana (1d6) (exemplo; o Mestre adapta ao conceito)</dd><dt>Mana</dt><dd>2 + 2 × nível + Inteligência</dd><dt>Magias</dt><dd>3 na criação (1 ou 2 truques); +2 a cada nível</dd></dl>
+    <h4>Subclasses no nível 3</h4><div class="subs"><div class="subc"><b>Destruidor</b><span>+2 de dano com magias.</span></div><div class="subc"><b>Protetor</b><span>+1 na CA e +1 em Arcanismo.</span></div></div>
+  </div></article><article class="classe vidro" id="classe-clerigo">
+  <div class="foto"><img class="" src="img/09-clerigo.jpg" alt="Ilustração: Clérigo" loading="lazy"></div>
+  <div class="corpo">
+    <h3>Clérigo</h3><p>Servo de uma fé ou de uma luz maior. Cura os aliados, abençoa o grupo e também sabe ferir quem ameaça os seus.</p>
+    <div class="stats"><span><small>Vida</small><b>d8</b></span><span><small>Atributo</small><b>Sabedoria</b></span><span><small>Armadura</small><b>10 + Des + 1</b></span><span><small>Cresce com</small><b>magias</b></span></div>
+    <dl><dt>Papel</dt><dd>Cura e apoio</dd><dt>Pontos de vida</dt><dd>8 + Constituição no nível 1; +5 + Constituição a cada nível</dd><dt>Armas</dt><dd>todas as simples</dd><dt>Ataques iniciais</dt><dd>Martelo (1d6+1) e Luz Sagrada (1d6) (exemplo; o Mestre adapta ao conceito)</dd><dt>Mana</dt><dd>2 + 2 × nível + Sabedoria</dd><dt>Magias</dt><dd>2 na criação; +1 a cada nível</dd></dl>
+    <h4>Subclasses no nível 3</h4><div class="subs"><div class="subc"><b>Curandeiro</b><span>+2 em toda cura que você conjura.</span></div><div class="subc"><b>Combatente</b><span>+1 nos ataques.</span></div></div>
+  </div></article></div>
+</div></section>
+
+<section class="band escuro" id="evolucao"><div class="in">
+  <div class="abre"><div><h2>Evolução do nível 1 ao 20</h2>
+  <p class="lead">Vitórias e marcos da história dão XP. Para subir, o herói precisa de 100 × o nível atual. Os PV e a mana máximos crescem sozinhos; pontos, magias, técnicas e talentos novos esperam o jogador escolher na ficha.</p></div>
+  <img class="" src="img/12-evolucao.jpg" alt="Ilustração: tesouro de um dragão numa caverna" loading="lazy"></div>
+  <ol class="trilha"><li class="nv" data-n="1"><div class="topo"><b>1</b><span>100 XP para o 2</span></div><div class="mini"><span>Proficiência +2</span><span>Círculo 1º</span></div><ul><li class="">criação do herói</li></ul></li><li class="nv" data-n="2"><div class="topo"><b>2</b><span>200 XP para o 3</span></div><div class="mini"><span>Proficiência +2</span><span>Círculo 1º</span></div><ul><li class="forte">técnicas: Golpe poderoso, Arremesso de lança, Ataque furtivo</li><li class="">talento</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="3"><div class="topo"><b>3</b><span>300 XP para o 4</span></div><div class="mini"><span>Proficiência +2</span><span>Círculo 2º</span></div><ul><li class="forte">magias do 2º círculo</li><li class="forte">técnicas: Investida, Tiro furtivo</li><li class="forte">subclasse</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="4"><div class="topo"><b>4</b><span>400 XP para o 5</span></div><div class="mini"><span>Proficiência +2</span><span>Círculo 2º</span></div><ul><li class="">+2 em atributos</li><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="5"><div class="topo"><b>5</b><span>500 XP para o 6</span></div><div class="mini"><span>Proficiência +3</span><span>Círculo 3º</span></div><ul><li class="forte">magias do 3º círculo</li><li class="forte">técnicas: Golpe giratório, Golpe nas costas</li><li class="">truques: +1 dado</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="6"><div class="topo"><b>6</b><span>600 XP para o 7</span></div><div class="mini"><span>Proficiência +3</span><span>Círculo 3º</span></div><ul><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="7"><div class="topo"><b>7</b><span>700 XP para o 8</span></div><div class="mini"><span>Proficiência +3</span><span>Círculo 4º</span></div><ul><li class="forte">magias do 4º círculo</li><li class="forte">técnicas: Golpe esmagador, Disparo preciso</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="8"><div class="topo"><b>8</b><span>800 XP para o 9</span></div><div class="mini"><span>Proficiência +3</span><span>Círculo 4º</span></div><ul><li class="">+2 em atributos</li><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="9"><div class="topo"><b>9</b><span>900 XP para o 10</span></div><div class="mini"><span>Proficiência +4</span><span>Círculo 5º</span></div><ul><li class="forte">magias do 5º círculo</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="10"><div class="topo"><b>10</b><span>1000 XP para o 11</span></div><div class="mini"><span>Proficiência +4</span><span>Círculo 5º</span></div><ul><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="11"><div class="topo"><b>11</b><span>1100 XP para o 12</span></div><div class="mini"><span>Proficiência +4</span><span>Círculo 5º</span></div><ul><li class="forte">técnicas: Fúria do campeão, Golpe mortal</li><li class="">truques: +1 dado</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="12"><div class="topo"><b>12</b><span>1200 XP para o 13</span></div><div class="mini"><span>Proficiência +4</span><span>Círculo 5º</span></div><ul><li class="">+2 em atributos</li><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="13"><div class="topo"><b>13</b><span>1300 XP para o 14</span></div><div class="mini"><span>Proficiência +5</span><span>Círculo 5º</span></div><ul><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="14"><div class="topo"><b>14</b><span>1400 XP para o 15</span></div><div class="mini"><span>Proficiência +5</span><span>Círculo 5º</span></div><ul><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="15"><div class="topo"><b>15</b><span>1500 XP para o 16</span></div><div class="mini"><span>Proficiência +5</span><span>Círculo 5º</span></div><ul><li class="forte">técnicas: Golpe devastador, Lâmina na sombra</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="16"><div class="topo"><b>16</b><span>1600 XP para o 17</span></div><div class="mini"><span>Proficiência +5</span><span>Círculo 5º</span></div><ul><li class="">+2 em atributos</li><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="17"><div class="topo"><b>17</b><span>1700 XP para o 18</span></div><div class="mini"><span>Proficiência +6</span><span>Círculo 5º</span></div><ul><li class="">truques: +1 dado</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="18"><div class="topo"><b>18</b><span>1800 XP para o 19</span></div><div class="mini"><span>Proficiência +6</span><span>Círculo 5º</span></div><ul><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="19"><div class="topo"><b>19</b><span>1900 XP para o 20</span></div><div class="mini"><span>Proficiência +6</span><span>Círculo 5º</span></div><ul><li class="">+2 em atributos</li><li class="fraco">Guerreiro e Ladino: +1 técnica</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li><li class="nv" data-n="20"><div class="topo"><b>20</b><span>nível máximo</span></div><div class="mini"><span>Proficiência +6</span><span>Círculo 5º</span></div><ul><li class="">talento</li><li class="fraco">Mago +2 e Clérigo +1 magia</li></ul></li></ol>
+  <div class="duas tabelas">
+    <div class="caixa vidro"><h3>Pontos de vida</h3><p class="nota">Com Constituição 10. Some o modificador de Constituição uma vez por nível.</p><div class="scroll"><table class="num"><thead><tr><th>Classe</th><th>Nv 1</th><th>Nv 3</th><th>Nv 5</th><th>Nv 10</th><th>Nv 15</th><th>Nv 20</th></tr></thead><tbody><tr><td><b>Guerreiro</b></td><td>10</td><td>22</td><td>34</td><td>64</td><td>94</td><td>124</td></tr><tr><td><b>Ladino</b></td><td>8</td><td>18</td><td>28</td><td>53</td><td>78</td><td>103</td></tr><tr><td><b>Mago</b></td><td>6</td><td>14</td><td>22</td><td>42</td><td>62</td><td>82</td></tr><tr><td><b>Clérigo</b></td><td>8</td><td>18</td><td>28</td><td>53</td><td>78</td><td>103</td></tr></tbody></table></div></div>
+    <div class="caixa vidro"><h3>Mana de Mago e Clérigo</h3><p class="nota">2 + 2 × nível + Inteligência (Mago) ou Sabedoria (Clérigo). Um descanso curto por ato devolve metade dos PV e da mana máximos.</p><div class="scroll"><table class="num"><thead><tr><th>Modificador</th><th>Nv 1</th><th>Nv 3</th><th>Nv 5</th><th>Nv 7</th><th>Nv 9</th><th>Nv 20</th></tr></thead><tbody><tr><td><b>+0</b></td><td>4</td><td>8</td><td>12</td><td>16</td><td>20</td><td>42</td></tr><tr><td><b>+2</b></td><td>6</td><td>10</td><td>14</td><td>18</td><td>22</td><td>44</td></tr><tr><td><b>+3</b></td><td>7</td><td>11</td><td>15</td><td>19</td><td>23</td><td>45</td></tr><tr><td><b>+4</b></td><td>8</td><td>12</td><td>16</td><td>20</td><td>24</td><td>46</td></tr><tr><td><b>+5</b></td><td>9</td><td>13</td><td>17</td><td>21</td><td>25</td><td>47</td></tr></tbody></table></div></div>
+  </div>
+</div></section>
+
+<section class="band" id="magias"><div class="in">
+  <div class="abre"><div><h2>Magias e técnicas</h2>
+  <p class="lead">O círculo de magia libera a cada 2 níveis: truques e 1º círculo no nível 1, 2º no 3, 3º no 5, 4º no 7 e 5º no 9. A magia custa círculo + 1 de mana, e o truque é grátis. O acerto é d20 + proficiência + Inteligência ou Sabedoria, e o dano da magia não soma atributo. Por turno, só uma magia de círculo; a outra ação tem de ser um truque.</p>
+  <p class="lead">Guerreiro e Ladino aprendem uma técnica nos níveis 2, 3, 5, 7, 9, 11, 13, 15, 17, 19. Ela acerta com d20 + proficiência + atributo (+ o bônus extra) e soma o atributo ao dano.</p></div>
+  <img class="" src="img/10-magias.jpg" alt="Ilustração: um grimório aberto com runas e chamas" loading="lazy"></div>
+
+  <form class="filtro vidro" id="filtro" aria-label="Filtrar magias e técnicas">
+    <div class="seg" role="radiogroup" aria-label="Classe"><input type="radio" name="classe" id="cl-todas" value="" checked><label for="cl-todas">Todas</label><input type="radio" name="classe" id="cl-mago" value="Mago"><label for="cl-mago">Mago</label><input type="radio" name="classe" id="cl-clerigo" value="Clérigo"><label for="cl-clerigo">Clérigo</label><input type="radio" name="classe" id="cl-guerreiro" value="Guerreiro"><label for="cl-guerreiro">Guerreiro</label><input type="radio" name="classe" id="cl-ladino" value="Ladino"><label for="cl-ladino">Ladino</label></div>
+    <div class="seg" role="radiogroup" aria-label="Tipo"><input type="radio" name="tipo" id="tp-todos" value="" checked><label for="tp-todos">Todos</label><input type="radio" name="tipo" id="tp-dano" value="dano"><label for="tp-dano">Dano</label><input type="radio" name="tipo" id="tp-cura" value="cura"><label for="tp-cura">Cura</label><input type="radio" name="tipo" id="tp-utilidade" value="utilidade"><label for="tp-utilidade">Utilidade</label></div>
+    <label class="check" for="so-area"><input type="checkbox" id="so-area"> Só de área</label>
+    <label class="nivel" for="nivel">Seu nível <input type="range" id="nivel" min="1" max="20" value="20"> <output id="nivel-v" for="nivel">20</output></label>
+    <span class="contagem" id="contagem" aria-live="polite"></span>
+  </form>
+  <div id="cartas"><section class="grupo" data-grupo="Mago"><h3>Mago <small>18 magias de Inteligência</small></h3><div class="cartas"><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Escudo Arcano</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Em si mesmo</p>
+  <p class="desc">Uma barreira invisível que desvia golpes por um instante.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano com-area" data-classe="Mago" data-tipo="dano" data-area="1" data-nivel="1">
+  <div class="cab"><h4>Mãos Flamejantes</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito"><b data-escala="">3d6</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>Corpo a corpo · cone de 3 casas à frente</p>
+  <p class="desc">Um leque de chamas sai das mãos abertas e queima quem está à frente, até 3 casas.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Mãos Mágicas</h4><span class="selo">truque</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma mão espectral que pega, empurra ou abre coisas leves à distância.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>0 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Mago" data-tipo="dano" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Mísseis Mágicos</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito"><b data-escala="">3d4+3</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Três dardos de energia que buscam o alvo.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Passos Longos</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Em si mesmo</p>
+  <p class="desc">Os passos ficam leves e rápidos por uma hora.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Mago" data-tipo="dano" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Raio de Gelo</h4><span class="selo">truque</span></div>
+  <div class="efeito"><b data-escala="1d8">1d8</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Um raio gelado que fere e deixa o alvo mais lento.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>0 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Sono</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma névoa sonolenta que derruba criaturas fracas.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Mago" data-tipo="dano" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Toque Chocante</h4><span class="selo">truque</span></div>
+  <div class="efeito"><b data-escala="1d8">1d8</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Uma descarga elétrica na ponta dos dedos.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>0 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Passo Nebuloso</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Em si mesmo · até 6 casas que enxerga · ação bônus</p>
+  <p class="desc">Some numa névoa prateada e reaparece até 6 casas adiante, num lugar que enxerga. Ação bônus.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-dano" data-classe="Mago" data-tipo="dano" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Raio Ardente</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito"><b data-escala="">4d6</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Três feixes de fogo disparados de uma vez.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Visão das Sombras</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Em si mesmo</p>
+  <p class="desc">Enxerga no escuro como se fosse dia.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-dano com-area" data-classe="Mago" data-tipo="dano" data-area="1" data-nivel="5">
+  <div class="cab"><h4>Bola de Fogo</h4><span class="selo">3º círculo</span></div>
+  <div class="efeito"><b data-escala="">8d6</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>À distância · explosão de 2 casas em volta do alvo</p>
+  <p class="desc">Uma esfera de fogo que explode no alvo e queima quem está até 2 casas dele.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>4 de mana</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="5">
+  <div class="cab"><h4>Contramágica</h4><span class="selo">3º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Desfaz uma magia que está sendo lançada.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>4 de mana</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-dano com-area" data-classe="Mago" data-tipo="dano" data-area="1" data-nivel="5">
+  <div class="cab"><h4>Relâmpago</h4><span class="selo">3º círculo</span></div>
+  <div class="efeito"><b data-escala="">8d6</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>À distância · linha de 12 casas</p>
+  <p class="desc">Um raio que atravessa o ar com um estrondo e fere todos na linha, até 12 casas.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>4 de mana</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="7">
+  <div class="cab"><h4>Porta Dimensional</h4><span class="selo">4º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Em si mesmo · qualquer casa livre do mapa</p>
+  <p class="desc">Abre uma passagem para um lugar que se vê ou conhece: qualquer casa livre do mapa.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>5 de mana</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano com-area" data-classe="Mago" data-tipo="dano" data-area="1" data-nivel="7">
+  <div class="cab"><h4>Tempestade de Gelo</h4><span class="selo">4º círculo</span></div>
+  <div class="efeito"><b data-escala="">2d8+4d6</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>À distância · explosão de 2 casas em volta do alvo</p>
+  <p class="desc">Granizo pesado despenca sobre o alvo e sobre quem está até 2 casas dele.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>5 de mana</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano com-area" data-classe="Mago" data-tipo="dano" data-area="1" data-nivel="9">
+  <div class="cab"><h4>Cone de Frio</h4><span class="selo">5º círculo</span></div>
+  <div class="efeito"><b data-escala="">8d8</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>À distância · cone de 6 casas à frente</p>
+  <p class="desc">Um sopro de frio cortante que congela tudo à frente, até 6 casas.</p>
+  <div class="pe"><span>Libera no nível <b>9</b></span><span>6 de mana</span></div>
+  <div class="trava">Libera no nível 9</div></article><article class="carta t-utilidade" data-classe="Mago" data-tipo="utilidade" data-area="0" data-nivel="9">
+  <div class="cab"><h4>Muralha de Pedra</h4><span class="selo">5º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Ergue uma parede de pedra sólida.</p>
+  <div class="pe"><span>Libera no nível <b>9</b></span><span>6 de mana</span></div>
+  <div class="trava">Libera no nível 9</div></article></div></section><section class="grupo" data-grupo="Clérigo"><h3>Clérigo <small>15 magias de Sabedoria</small></h3><div class="cartas"><article class="carta t-utilidade" data-classe="Clérigo" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Bênção</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Os aliados se sentem mais firmes e certeiros.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Clérigo" data-tipo="dano" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Chama Sagrada</h4><span class="selo">truque</span></div>
+  <div class="efeito"><b data-escala="1d8">1d8</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma luz que desce do alto e queima o alvo.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>0 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Curar Ferimentos Leves</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito"><b data-escala="">1d8+3</b><span>de cura</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um toque que fecha cortes e alivia a dor.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Clérigo" data-tipo="dano" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Infligir Ferimentos</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito"><b data-escala="">3d10</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um toque que abre feridas no inimigo.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-utilidade" data-classe="Clérigo" data-tipo="utilidade" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Orientação</h4><span class="selo">truque</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Uma bênção rápida que ajuda um aliado na próxima tarefa.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>0 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="1">
+  <div class="cab"><h4>Palavra Curativa</h4><span class="selo">1º círculo</span></div>
+  <div class="efeito"><b data-escala="">1d4+3</b><span>de cura</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma palavra de fé que cura um aliado à distância.</p>
+  <div class="pe"><span>Libera no nível <b>1</b></span><span>2 de mana</span></div>
+  <div class="trava">Libera no nível 1</div></article><article class="carta t-dano" data-classe="Clérigo" data-tipo="dano" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Arma Espiritual</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito"><b data-escala="">2d8</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma arma de luz que flutua e golpeia o inimigo.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Oração Curativa</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito"><b data-escala="">2d8+3</b><span>de cura</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma prece curta que restaura as forças de um aliado.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-utilidade" data-classe="Clérigo" data-tipo="utilidade" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Restauração Menor</h4><span class="selo">2º círculo</span></div>
+  <div class="efeito util"><b>efeito narrado</b><span>pelo Mestre</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Tira um veneno, uma doença ou uma paralisia.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>3 de mana</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-dano com-area" data-classe="Clérigo" data-tipo="dano" data-area="1" data-nivel="5">
+  <div class="cab"><h4>Espíritos Guardiões</h4><span class="selo">3º círculo</span></div>
+  <div class="efeito"><b data-escala="">3d8+2d6</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>Corpo a corpo · 2 casas em volta de você</p>
+  <p class="desc">Espíritos protetores ferem os inimigos até 2 casas de você.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>4 de mana</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="5">
+  <div class="cab"><h4>Revivificar</h4><span class="selo">3º círculo</span></div>
+  <div class="efeito"><b data-escala="">4d8+4</b><span>de cura</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Traz de volta quem acabou de cair.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>4 de mana</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="7">
+  <div class="cab"><h4>Curar Ferimentos Graves</h4><span class="selo">4º círculo</span></div>
+  <div class="efeito"><b data-escala="">4d8+6</b><span>de cura</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Uma luz intensa que fecha feridas profundas.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>5 de mana</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano" data-classe="Clérigo" data-tipo="dano" data-area="0" data-nivel="7">
+  <div class="cab"><h4>Guardião da Fé</h4><span class="selo">4º círculo</span></div>
+  <div class="efeito"><b data-escala="">6d10</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Um guardião espectral golpeia o inimigo.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>5 de mana</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano com-area" data-classe="Clérigo" data-tipo="dano" data-area="1" data-nivel="9">
+  <div class="cab"><h4>Coluna de Chamas</h4><span class="selo">5º círculo</span></div>
+  <div class="efeito"><b data-escala="">8d8</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>À distância · explosão de 1 casa em volta do alvo</p>
+  <p class="desc">Uma coluna de fogo sagrado desce do céu sobre o alvo e quem está ao lado dele.</p>
+  <div class="pe"><span>Libera no nível <b>9</b></span><span>6 de mana</span></div>
+  <div class="trava">Libera no nível 9</div></article><article class="carta t-cura" data-classe="Clérigo" data-tipo="cura" data-area="0" data-nivel="9">
+  <div class="cab"><h4>Cura Divina</h4><span class="selo">5º círculo</span></div>
+  <div class="efeito"><b data-escala="">6d8+8</b><span>de cura</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Uma onda de luz que restaura quase toda a vida de um aliado.</p>
+  <div class="pe"><span>Libera no nível <b>9</b></span><span>6 de mana</span></div>
+  <div class="trava">Libera no nível 9</div></article></div></section><section class="grupo" data-grupo="Guerreiro"><h3>Guerreiro <small>7 técnicas de Força</small></h3><div class="cartas"><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="2">
+  <div class="cab"><h4>Arremesso de lança</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d8 + Força</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Arremessa uma arma com força e precisão.</p>
+  <div class="pe"><span>Libera no nível <b>2</b></span><span>acerto: proficiência + Força</span></div>
+  <div class="trava">Libera no nível 2</div></article><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="2">
+  <div class="cab"><h4>Golpe poderoso</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d10 + Força</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um golpe com todo o peso do corpo.</p>
+  <div class="pe"><span>Libera no nível <b>2</b></span><span>acerto: proficiência + Força</span></div>
+  <div class="trava">Libera no nível 2</div></article><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Investida</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d8+2 + Força</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Avança e golpeia com o impulso da corrida.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>acerto: proficiência + Força + 1</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-dano com-area" data-classe="Guerreiro" data-tipo="dano" data-area="1" data-nivel="5">
+  <div class="cab"><h4>Golpe giratório</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">2d8 + Força</b><span>de dano</span></div>
+  <p class="onde"><span class="tag-area"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg>área</span>Corpo a corpo · 1 casa em volta de você</p>
+  <p class="desc">Um giro amplo que acerta o alvo e todos os inimigos colados em você.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>acerto: proficiência + Força</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="7">
+  <div class="cab"><h4>Golpe esmagador</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">2d10+2 + Força</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um golpe que quebra escudos e ossos.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>acerto: proficiência + Força</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="11">
+  <div class="cab"><h4>Fúria do campeão</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">3d10+2 + Força</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Uma sequência de golpes de quem já venceu mil lutas.</p>
+  <div class="pe"><span>Libera no nível <b>11</b></span><span>acerto: proficiência + Força + 1</span></div>
+  <div class="trava">Libera no nível 11</div></article><article class="carta t-dano" data-classe="Guerreiro" data-tipo="dano" data-area="0" data-nivel="15">
+  <div class="cab"><h4>Golpe devastador</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">4d10+4 + Força</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um único golpe que decide a batalha.</p>
+  <div class="pe"><span>Libera no nível <b>15</b></span><span>acerto: proficiência + Força + 2</span></div>
+  <div class="trava">Libera no nível 15</div></article></div></section><section class="grupo" data-grupo="Ladino"><h3>Ladino <small>6 técnicas de Destreza</small></h3><div class="cartas"><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="2">
+  <div class="cab"><h4>Ataque furtivo</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d6+2d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Arma leve no ponto fraco, quando o alvo se distrai.</p>
+  <div class="pe"><span>Libera no nível <b>2</b></span><span>acerto: proficiência + Destreza</span></div>
+  <div class="trava">Libera no nível 2</div></article><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="3">
+  <div class="cab"><h4>Tiro furtivo</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d6+2d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Um disparo certeiro das sombras.</p>
+  <div class="pe"><span>Libera no nível <b>3</b></span><span>acerto: proficiência + Destreza</span></div>
+  <div class="trava">Libera no nível 3</div></article><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="5">
+  <div class="cab"><h4>Golpe nas costas</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d6+4d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Aparece atrás do alvo e golpeia onde dói mais.</p>
+  <div class="pe"><span>Libera no nível <b>5</b></span><span>acerto: proficiência + Destreza</span></div>
+  <div class="trava">Libera no nível 5</div></article><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="7">
+  <div class="cab"><h4>Disparo preciso</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d8+4d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">À distância</p>
+  <p class="desc">Mira com calma e acerta a fresta da armadura.</p>
+  <div class="pe"><span>Libera no nível <b>7</b></span><span>acerto: proficiência + Destreza + 2</span></div>
+  <div class="trava">Libera no nível 7</div></article><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="11">
+  <div class="cab"><h4>Golpe mortal</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d6+6d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Um golpe silencioso que derruba quase qualquer um.</p>
+  <div class="pe"><span>Libera no nível <b>11</b></span><span>acerto: proficiência + Destreza + 1</span></div>
+  <div class="trava">Libera no nível 11</div></article><article class="carta t-dano" data-classe="Ladino" data-tipo="dano" data-area="0" data-nivel="15">
+  <div class="cab"><h4>Lâmina na sombra</h4><span class="selo">técnica</span></div>
+  <div class="efeito"><b data-escala="">1d6+8d6 + Destreza</b><span>de dano</span></div>
+  <p class="onde">Corpo a corpo</p>
+  <p class="desc">Some na sombra e reaparece com a lâmina no alvo.</p>
+  <div class="pe"><span>Libera no nível <b>15</b></span><span>acerto: proficiência + Destreza + 2</span></div>
+  <div class="trava">Libera no nível 15</div></article></div></section><p class="vazio" id="vazio" hidden>Nada com esses filtros.</p></div>
+
+  <h3 style="margin-top:20px">Dano médio das magias de dano</h3>
+  <div class="legenda"><span>um alvo</span><span class="a">área</span></div>
+  <div class="barras"><div class="barra"><span class="n">Raio de Gelo <small>Mago · nível 1</small></span><span class="t"><i style="width:12.5%"></i></span><span class="v">4,5</span></div><div class="barra"><span class="n">Toque Chocante <small>Mago · nível 1</small></span><span class="t"><i style="width:12.5%"></i></span><span class="v">4,5</span></div><div class="barra"><span class="n">Chama Sagrada <small>Clérigo · nível 1</small></span><span class="t"><i style="width:12.5%"></i></span><span class="v">4,5</span></div><div class="barra"><span class="n">Mísseis Mágicos <small>Mago · nível 1</small></span><span class="t"><i style="width:29.2%"></i></span><span class="v">10,5</span></div><div class="barra a"><span class="n">Mãos Flamejantes <small>Mago · nível 1</small></span><span class="t"><i style="width:29.2%"></i></span><span class="v">10,5</span></div><div class="barra"><span class="n">Infligir Ferimentos <small>Clérigo · nível 1</small></span><span class="t"><i style="width:45.8%"></i></span><span class="v">16,5</span></div><div class="barra"><span class="n">Arma Espiritual <small>Clérigo · nível 3</small></span><span class="t"><i style="width:25.0%"></i></span><span class="v">9</span></div><div class="barra"><span class="n">Raio Ardente <small>Mago · nível 3</small></span><span class="t"><i style="width:38.9%"></i></span><span class="v">14</span></div><div class="barra a"><span class="n">Espíritos Guardiões <small>Clérigo · nível 5</small></span><span class="t"><i style="width:56.9%"></i></span><span class="v">20,5</span></div><div class="barra a"><span class="n">Bola de Fogo <small>Mago · nível 5</small></span><span class="t"><i style="width:77.8%"></i></span><span class="v">28</span></div><div class="barra a"><span class="n">Relâmpago <small>Mago · nível 5</small></span><span class="t"><i style="width:77.8%"></i></span><span class="v">28</span></div><div class="barra a"><span class="n">Tempestade de Gelo <small>Mago · nível 7</small></span><span class="t"><i style="width:63.9%"></i></span><span class="v">23</span></div><div class="barra"><span class="n">Guardião da Fé <small>Clérigo · nível 7</small></span><span class="t"><i style="width:91.7%"></i></span><span class="v">33</span></div><div class="barra a"><span class="n">Cone de Frio <small>Mago · nível 9</small></span><span class="t"><i style="width:100.0%"></i></span><span class="v">36</span></div><div class="barra a"><span class="n">Coluna de Chamas <small>Clérigo · nível 9</small></span><span class="t"><i style="width:100.0%"></i></span><span class="v">36</span></div></div>
+</div></section>
+
+<section class="band escuro" id="armas"><div class="in">
+  <h2>Armas</h2>
+  <p class="lead">Acerto: d20 + proficiência + o atributo da arma. À distância usa Destreza; com acuidade, o maior entre Força e Destreza; as outras, Força. O dano é o dado da arma + o mesmo atributo. Cada herói leva até 2 armas em mãos. Armas especiais do saque trazem +1 a +3 e às vezes um dado extra ou um elemento.</p>
+  <div class="scroll vidro tabela"><table class="stack"><thead><tr><th>Arma</th><th>Tipo</th><th>Dano</th><th>Alcance</th><th>Propriedades</th><th>Quem usa</th></tr></thead><tbody><tr><td data-l="Arma"><b>Adaga</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">acuidade, leve, arremesso</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Mago</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Azagaia</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">arremesso</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Bordão</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span> <small>1d8 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Mago</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Clava</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">leve</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Clava grande</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Foice curta</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">leve</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Lança</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span> <small>1d8 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">arremesso, versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Maça</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">—</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Machadinha</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">leve, arremesso</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Martelo leve</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">leve, arremesso</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Arco curto</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Besta leve</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Mago</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Dardo</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">acuidade, arremesso</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Mago</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Funda</b></td><td data-l="Tipo">Simples</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">—</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span><span class="cl">Mago</span><span class="cl">Clérigo</span></td></tr><tr><td data-l="Arma"><b>Alabarda</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d10</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Chicote</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d4</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">acuidade</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Cimitarra</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">acuidade, leve</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Espada curta</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">acuidade, leve</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span></td></tr><tr><td data-l="Arma"><b>Espada grande</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">2d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Espada longa</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span> <small>1d10 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span></td></tr><tr><td data-l="Arma"><b>Glaive</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d10</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Maça estrela</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">—</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Machado de batalha</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span> <small>1d10 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Machado grande</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d12</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Malho</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">2d6</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Mangual</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">—</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Martelo de guerra</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span> <small>1d10 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Picareta de guerra</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">—</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Pique</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d10</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Rapieira</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">acuidade</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span></td></tr><tr><td data-l="Arma"><b>Tridente</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d6</span> <small>1d8 com as duas mãos</small></td><td data-l="Alcance">Corpo a corpo</td><td data-l="Propriedades">arremesso, versátil</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Arco longo</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d8</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr><tr><td data-l="Arma"><b>Besta de mão</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d6</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">leve</td><td data-l="Quem usa"><span class="cl">Guerreiro</span><span class="cl">Ladino</span></td></tr><tr><td data-l="Arma"><b>Besta pesada</b></td><td data-l="Tipo">Marcial</td><td data-l="Dano"><span class="dado">1d10</span></td><td data-l="Alcance">À distância</td><td data-l="Propriedades">pesada, duas mãos</td><td data-l="Quem usa"><span class="cl">Guerreiro</span></td></tr></tbody></table></div>
+</div></section>
+
+<section class="band" id="combate"><div class="in">
+  <div class="abre"><div><h2>Combate no mapa</h2>
+  <p class="lead">A ordem sai na iniciativa: d20 + Destreza. Na sua vez, o herói anda até 6 casas (Anão e Halfling, 5), faz uma ação e pode usar uma ação bônus.</p></div>
+  <img class="" src="img/11-combate.jpg" alt="Ilustração: heróis contra goblins e orcs numa masmorra" loading="lazy"></div>
+  <div class="quatro"><div class="regra vidro"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3H21v6.5L10 20.5 3.5 14z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m6 17-3 3m4.5-6.5 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><h3>Acertar</h3><ul><li>d20 + bônus de ataque contra a CA do alvo: igual ou maior acerta.</li><li><b>20 natural:</b> acerta sempre e é crítico, com o dobro de dados de dano.</li><li><b>1 natural:</b> erra sempre.</li><li>Olhar Atento e o Campeão fazem crítico com 19 ou 20.</li></ul></div><div class="regra vidro"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4"/></svg></div><h3>Área</h3><ul><li><b>Explosão:</b> o alvo e quem está a até N casas dele.</li><li><b>Cone:</b> à frente de quem ataca, abrindo na direção do alvo.</li><li><b>Linha:</b> de quem ataca, passando pelo alvo, uma casa de largura.</li><li><b>Aura:</b> em volta de quem ataca.</li><li>Só pega inimigos e não atravessa paredes. Se o ataque acertar o alvo, os outros testam Destreza contra 8 + o bônus de magia: quem passa leva metade.</li></ul></div><div class="regra vidro"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div><h3>Elementos</h3><ul><li>Fogo, gelo, raio, veneno, luz e sombra.</li><li><b>Fraqueza:</b> dano ×1,5. <b>Resistência:</b> metade. <b>Imunidade:</b> nada.</li><li>Na chuva, o fogo perde metade da força.</li><li>Crítico de fogo deixa em chamas (3 por turno, 2 turnos); de veneno, envenenado (2 por turno, 3 turnos); de raio, atordoado (perde a vez).</li></ul></div><div class="regra vidro"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><h3>Condições</h3><ul><li><b>Protegido:</b> +2 na CA.</li><li><b>Regenerando:</b> +2 PV por turno.</li><li><b>Em chamas</b> e <b>envenenado:</b> dano no começo do turno.</li><li><b>Atordoado:</b> perde a vez.</li><li>Cada condição dura de 1 a 5 turnos.</li></ul></div></div>
+</div></section>
+
+<section class="band arcano" id="talentos"><div class="in">
+  <h2>Talentos</h2>
+  <p class="lead">Um talento a cada 2 níveis (2, 4, 6...), escolhido desta lista, sem repetir. Os atributos podem ser redistribuídos na ficha: a primeira vez é grátis; as outras custam ouro.</p>
+  <div class="talentos"><div class="talento vidro"><b>Aprendizado Rápido</b><span>+25% de XP.</span></div><div class="talento vidro"><b>Caçador de Gigantes</b><span>+2 de dano contra chefes.</span></div><div class="talento vidro"><b>Sede de Sangue</b><span>Recupera 1 PV a cada ataque que acerta.</span></div><div class="talento vidro"><b>Último Suspiro</b><span>Uma vez por combate, fica com 1 PV em vez de cair.</span></div><div class="talento vidro"><b>Pele de Espinhos</b><span>Quem acerta você sofre 1d4 de dano.</span></div><div class="talento vidro"><b>Olhar Atento</b><span>Crítico com 19 ou 20 no dado.</span></div><div class="talento vidro"><b>Pés Ligeiros</b><span>+2 na iniciativa.</span></div><div class="talento vidro"><b>Couraça</b><span>+1 na CA.</span></div><div class="talento vidro"><b>Negociador</b><span>+20% de ouro nas vitórias.</span></div></div>
+</div></section>
+
+<footer class="band"><div class="in"><span>Mesa Viva · Livro de regras</span><span>Números tirados do código do jogo. Ilustrações originais geradas por IA para este livro.</span></div></footer>
+
+<script>
+{
+  const f = document.getElementById("filtro");
+  const cartas = [...document.querySelectorAll(".carta")];
+  const grupos = [...document.querySelectorAll(".grupo")];
+  const niveis = [...document.querySelectorAll(".nv")];
+  const nivel = document.getElementById("nivel"), saida = document.getElementById("nivel-v");
+  const contagem = document.getElementById("contagem"), vazio = document.getElementById("vazio");
+  const dadoNoNivel = (expr, nv) => expr.replace(/^(\d+)d/, (_, n) => (Number(n) * (1 + (nv >= 5) + (nv >= 11) + (nv >= 17))) + "d");
+  function aplicar() {
+    const classe = f.querySelector("input[name=classe]:checked")?.value || "";
+    const tipo = f.querySelector("input[name=tipo]:checked")?.value || "";
+    const soArea = document.getElementById("so-area").checked;
+    const nv = Number(nivel.value) || 20;
+    saida.textContent = nv;
+    let vistas = 0, livres = 0;
+    for (const c of cartas) {
+      const ok = (!classe || c.dataset.classe === classe) && (!tipo || c.dataset.tipo === tipo) && (!soArea || c.dataset.area === "1");
+      c.hidden = !ok;
+      const travada = Number(c.dataset.nivel) > nv;
+      c.classList.toggle("travada", travada);
+      const b = c.querySelector("[data-escala]");
+      if (b && b.dataset.escala) b.textContent = dadoNoNivel(b.dataset.escala, nv);
+      if (ok) { vistas++; if (!travada) livres++; }
+    }
+    for (const g of grupos) g.hidden = !g.querySelector(".carta:not([hidden])");
+    vazio.hidden = vistas > 0;
+    contagem.textContent = vistas + (vistas === 1 ? " carta" : " cartas") + ", " + livres + " liberada" + (livres === 1 ? "" : "s") + " no nível " + nv;
+    for (const n of niveis) n.classList.toggle("atual", Number(n.dataset.n) === nv && nv < 20);
+  }
+  f.addEventListener("input", aplicar);
+  f.addEventListener("change", aplicar);
+  f.addEventListener("submit", (e) => e.preventDefault());
+  aplicar();
+  addEventListener("claude:export", (e) => e.detail.setRows("#cartas", cartas.map((c) => ({
+    Classe: c.dataset.classe, Nome: c.querySelector("h4").textContent, Tipo: c.querySelector(".selo").textContent,
+    "Libera no nível": c.dataset.nivel, Efeito: c.querySelector(".efeito").textContent.trim(), Alcance: c.querySelector(".onde").textContent.trim(),
+    Custo: c.querySelector(".pe span:last-child").textContent, Descrição: c.querySelector(".desc").textContent }))));
+}
+</script>
+</body>
+</html>

@@ -5,6 +5,7 @@
 - [Site em português](https://mesa-viva.proflow.online/)
 - [Site in English](https://mesa-viva.proflow.online/en/)
 - [Google Play](https://play.google.com/store/apps/details?id=mesa.viva)
+- [Livro de regras / Rulebook (em português)](https://mesa-viva.proflow.online/livro-de-regras/): raças, classes, evolução do nível 1 ao 20, magias e técnicas com dano e nível, armas e combate
 - [Política de privacidade / Privacy policy](https://mesa-viva.proflow.online/privacidade.html)
 
 ## Português: Mesa Viva — RPG de mesa com IA como mestre, para Android

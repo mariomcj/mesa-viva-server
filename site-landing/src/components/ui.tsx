@@ -105,6 +105,12 @@ const paths: Record<string, ReactNode> = {
       <path d="M4 21c1-4.5 4.2-7 8-7s7 2.5 8 7" />
     </>
   ),
+  book: (
+    <>
+      <path d="M4 5.5C4 4.7 4.7 4 5.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z" />
+      <path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z" />
+    </>
+  ),
   play: <path d="M8 5v14l11-7z" />,
   mic: (
     <>

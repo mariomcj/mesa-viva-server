@@ -3,7 +3,7 @@ import { m, useMotionValue, useSpring, useTransform } from 'framer-motion'
 import { useI18n } from '../i18n'
 import type { Tier } from '../lib/perf'
 import { scrollToId, useGsap } from '../lib/motion'
-import { APK_URL, TRAILER_YOUTUBE_ID } from '../config'
+import { APK_URL, RULEBOOK_URL, TRAILER_YOUTUBE_ID } from '../config'
 import { SceneSlot } from './SceneSlot'
 import { D20Art, PhoneMock, TableArt } from './Art'
 import { GhostButton, Icon, PlayButton, SectionHead } from './ui'
@@ -398,8 +398,11 @@ export function Final({ tier }: { tier: Tier }) {
           {t.final.title}
         </h2>
         <p className="revelar mt-6 max-w-xl text-lg leading-relaxed text-pergaminho/85">{t.final.text}</p>
-        <div className="revelar mt-10">
+        <div className="revelar mt-10 flex flex-wrap items-center justify-center gap-3">
           <PlayButton size="lg" />
+          <GhostButton href={RULEBOOK_URL}>
+            <Icon name="book" className="size-5" /> {t.final.rulebook}
+          </GhostButton>
         </div>
         {APK_URL && (
           <a href={APK_URL} className="revelar mt-6 text-sm text-cinza underline decoration-ouro/40 underline-offset-4 hover:text-ouro">

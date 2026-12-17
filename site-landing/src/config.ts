@@ -20,6 +20,9 @@ export const SOCIAL_LINKS = {
   x: '',
 }
 
+/** Livro de regras ilustrado (página estática em public/livro-de-regras/, gerada por livro-de-regras/gerar-livro.js). */
+export const RULEBOOK_URL = '/livro-de-regras/'
+
 export const PRIVACY_URL = '/privacidade.html'
 export const DELETE_ACCOUNT_URL = '/excluir-conta.html'
 export const CONTACT_EMAIL = 'mariomcj@gmail.com'

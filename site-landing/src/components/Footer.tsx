@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, DELETE_ACCOUNT_URL, PRIVACY_URL, SOCIAL_LINKS } from '../config'
+import { CONTACT_EMAIL, DELETE_ACCOUNT_URL, PRIVACY_URL, RULEBOOK_URL, SOCIAL_LINKS } from '../config'
 import { useI18n } from '../i18n'
 import { LangToggle } from './Nav'
 
@@ -27,6 +27,11 @@ export function Footer() {
         </div>
         <nav aria-label={t.footer.contact}>
           <ul className="space-y-3 text-sm">
+            <li>
+              <a className="text-cinza hover:text-ouro" href={RULEBOOK_URL}>
+                {t.footer.rulebook}
+              </a>
+            </li>
             <li>
               <a className="text-cinza hover:text-ouro" href={PRIVACY_URL}>
                 {t.footer.privacy}
