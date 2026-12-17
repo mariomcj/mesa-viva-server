@@ -410,3 +410,27 @@ export function Final({ tier }: { tier: Tier }) {
     </section>
   )
 }
+
+export function Faq() {
+  const { t } = useI18n()
+  return (
+    <section id="perguntas" aria-labelledby="titulo-perguntas" className="relative py-24 sm:py-32">
+      <div className="mx-auto max-w-3xl px-5 lg:px-8">
+        <SectionHead id="titulo-perguntas" eyebrow={t.faq.eyebrow} title={t.faq.title} center />
+        <div className="revelar mt-12 divide-y divide-ouro/15 overflow-hidden rounded-2xl border border-ouro/20 bg-[#130d09]/80">
+          {t.faq.items.map((it) => (
+            <details key={it.q} className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-5 font-titulo text-lg font-bold text-pergaminho transition hover:text-ouro sm:text-xl [&::-webkit-details-marker]:hidden">
+                <h3>{it.q}</h3>
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-ouro/30 text-ouro transition group-open:rotate-45">
+                  +
+                </span>
+              </summary>
+              <p className="px-6 pb-6 leading-relaxed text-cinza">{it.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}

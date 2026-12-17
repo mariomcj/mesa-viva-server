@@ -2,11 +2,13 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { GOOGLE_PLAY_URL, SITE_URL } from './src/config'
+import { seo } from './seo'
 
 // A pasta "landing/" evita choque com os arquivos que já existem no public/ do servidor.
 export default defineConfig({
   plugins: [
     react(),
+    seo(),
     tailwindcss(),
     {
       // Leva os links de src/config.ts para o SEO do index.html.

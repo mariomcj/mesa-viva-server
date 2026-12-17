@@ -1,0 +1,66 @@
+# Mesa Viva
+
+> O RPG de mesa em que a IA é o mestre. / The tabletop RPG where AI is the game master.
+
+- [Site em português](https://mesa-viva.proflow.online/)
+- [Site in English](https://mesa-viva.proflow.online/en/)
+- [Google Play](https://play.google.com/store/apps/details?id=mesa.viva)
+- [Política de privacidade / Privacy policy](https://mesa-viva.proflow.online/privacidade.html)
+
+## Português: Mesa Viva — RPG de mesa com IA como mestre, para Android
+
+RPG de mesa para Android em que uma IA é o mestre: narra em voz alta, reage às suas escolhas e conduz os combates. Jogue sozinho ou com os amigos, cada um no próprio celular. 3 créditos grátis para começar.
+
+- Narração por voz: O Mestre fala em voz alta e dá vida a cada personagem do mundo.
+- Ficha com IA: Monte o personagem conversando, sem precisar decorar regras.
+- Dados reais ou no app: Role na tela ou use os seus dados e informe o resultado.
+- Mapa de combate: Veja aliados e inimigos no mapa e projete tudo na TV.
+- Português e inglês: Jogue no seu idioma. O Mestre narra na mesma língua.
+- Jogue sozinho: Sem grupo hoje? O Mestre conduz uma aventura só para você.
+
+### Perguntas frequentes
+
+**O que é o Mesa Viva?** É um RPG de mesa de fantasia para Android em que uma inteligência artificial faz o papel de mestre. Ela narra a história em voz alta, interpreta os personagens do mundo, reage ao que você decide e conduz os combates com as regras clássicas do d20.
+
+**Preciso conhecer as regras de RPG?** Não. A IA monta a ficha do personagem conversando com você e explica cada teste na hora em que ele aparece. Quem já joga RPG de mesa encontra as regras que conhece; quem nunca jogou aprende jogando.
+
+**Dá para jogar RPG sozinho?** Sim. Sem grupo, o Mestre conduz uma aventura só para você, no seu ritmo. Quando os amigos chegarem, é só criar uma mesa e chamá-los.
+
+**Como jogar RPG com os amigos pelo celular?** Crie uma mesa no app e mande o código. Cada amigo entra pelo próprio celular, na mesma sala ou em outra cidade, e todos acompanham a mesma história. Nas encruzilhadas, o grupo vota.
+
+**O Mesa Viva é grátis?** Baixar é grátis, e toda conta nova ganha 3 créditos de boas-vindas, o suficiente para algumas horas de jogo.
+
+**Posso usar os meus dados de verdade?** Pode. Role o d20 no app ou jogue os seus dados na mesa e conte o resultado ao Mestre.
+
+**Dá para mostrar o jogo na TV?** Sim. A mesa pode ser projetada na TV, com o mapa de combate, os dados e a narração na tela grande para todo mundo ver.
+
+**Em quais idiomas funciona e em qual celular?** O Mestre narra em português ou em inglês. O app roda no Android 7.0 ou mais novo e precisa de internet, porque a IA trabalha on-line.
+
+## English: Mesa Viva — tabletop RPG with an AI game master, for Android
+
+A tabletop RPG for Android where an AI is the game master: it narrates out loud, reacts to your choices and runs the fights. Play solo or with friends, each on their own phone. 3 free credits to start.
+
+- Voice narration: The Master speaks out loud and brings every character to life.
+- AI character sheet: Build your character by talking, no rulebook required.
+- Real or in-app dice: Roll on screen or use your own dice and enter the result.
+- Combat map: See allies and enemies on the map and cast it to the TV.
+- English and Portuguese: Play in your language. The Master narrates in it too.
+- Play solo: No party tonight? The Master runs an adventure just for you.
+
+### FAQ
+
+**What is Mesa Viva?** It is a fantasy tabletop RPG for Android where an artificial intelligence is the game master. It narrates the story out loud, voices the characters of the world, reacts to what you decide and runs the fights with the classic d20 rules.
+
+**Do I need to know the RPG rules?** No. The AI builds your character sheet with you through conversation and explains each roll when it comes up. Tabletop veterans will find the rules they know; newcomers learn by playing.
+
+**Can I play an RPG solo?** Yes. With no group around, the Master runs an adventure just for you, at your own pace. When your friends show up, create a table and invite them.
+
+**How do I play an RPG with friends on our phones?** Create a table in the app and share the code. Each friend joins from their own phone, in the same room or in another city, and everyone follows the same story. At every crossroads, the group votes.
+
+**Is Mesa Viva free?** It is free to download, and every new account gets 3 welcome credits, enough for a few hours of play.
+
+**Can I use my own physical dice?** Sure. Roll the d20 in the app or roll your own dice at the table and tell the Master the result.
+
+**Can I show the game on a TV?** Yes. The table can be cast to a TV, with the combat map, the dice and the narration on the big screen for everyone to see.
+
+**Which languages and phones does it support?** The Master narrates in Portuguese or English. The app runs on Android 7.0 or newer and needs an internet connection, since the AI works online.

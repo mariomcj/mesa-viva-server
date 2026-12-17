@@ -6,7 +6,7 @@ import { startSmoothScroll, useGsap } from './lib/motion'
 
 const motionFeatures = () => import('./lib/motionFeatures').then((r) => r.default)
 import { Nav } from './components/Nav'
-import { Features, Final, Friends, Hero, How, Master, Trailer } from './components/Sections'
+import { Faq, Features, Final, Friends, Hero, How, Master, Trailer } from './components/Sections'
 import { Footer } from './components/Footer'
 
 export default function App() {
@@ -47,6 +47,7 @@ export default function App() {
           <Friends tier={tier} />
           <Features tier={tier} />
           <Trailer />
+          <Faq />
           <Final tier={tier} />
         </main>
         <Footer />
