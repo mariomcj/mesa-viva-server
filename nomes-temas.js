@@ -26,6 +26,8 @@ const SUFIXO_CLASSE = {
   Ladino: "(age como Ladino, por Destreza)",
   Mago: "(conjura como Mago, por Inteligência)",
   Clérigo: "(conjura como Clérigo, por Sabedoria)",
+  Artífice: "(conjura como Artífice, por Inteligência)",
+  Monge: "(luta como Monge, por Destreza)",
 };
 
 const DADOS = {
@@ -523,7 +525,7 @@ const DADOS = {
     magias: {
       "Raio de Gelo": "Talismã da Geada", "Toque Chocante": "Selo do Trovão", "Mãos Mágicas": "Mão do Espírito",
       "Mísseis Mágicos": "Grous de Papel", "Mãos Flamejantes": "Leque de Fogo", "Escudo Arcano": "Barreira Sagrada",
-      "Sono": "Ninar do Espírito", "Passos Longos": "Passo do Vento", "Raio Ardente": "Flecha de Fogo",
+      "Sono": "Ninar do Espírito", "Passos Longos": "Passos de Garça", "Raio Ardente": "Flecha de Fogo",
       "Passo Nebuloso": "Passo da Névoa", "Visão das Sombras": "Olhos da Raposa", "Bola de Fogo": "Talismã Flamejante",
       "Relâmpago": "Ira de Raijin", "Contramágica": "Selo de Anulação", "Tempestade de Gelo": "Sopro da Yuki-onna",
       "Porta Dimensional": "Portal do Torii", "Cone de Frio": "Vento da Montanha", "Muralha de Pedra": "Muro do Castelo",
@@ -687,7 +689,7 @@ const DADOS = {
     },
     tecnicas: {
       "Golpe poderoso": "Supersoco", "Arremesso de lança": "Bastão Arremessado", "Investida": "Investida Voadora",
-      "Golpe giratório": "Chute Giratório", "Golpe esmagador": "Soco Sísmico", "Fúria do campeão": "Fúria Heroica",
+      "Golpe giratório": "Giro Arrasador", "Golpe esmagador": "Soco Sísmico", "Fúria do campeão": "Fúria Heroica",
       "Golpe devastador": "Golpe Final", "Ataque furtivo": "Golpe Acrobático", "Tiro furtivo": "Dardo Escondido",
       "Golpe nas costas": "Ataque das Sombras", "Disparo preciso": "Pontaria Perfeita", "Golpe mortal": "Golpe Nocaute",
       "Lâmina na sombra": "Bastão nas Sombras",
@@ -775,7 +777,11 @@ const DADOS = {
 const identidade = (lista) => Object.fromEntries(lista.map((x) => [x.nome, x.nome]));
 
 /** Monta o formato do contrato: {nome, descricao} com a mecânica entre parênteses. */
-function montar(id, d) {
+function montar(id, d0) {
+  // leva 25: as raças, classes, magias e técnicas novas (nomes-leva25.js) entram depois das de antes
+  const L = require("./nomes-leva25").emPortugues(id);
+  const d = { ...d0, racas: { ...d0.racas, ...L.racas }, classes: { ...d0.classes, ...L.classes },
+    magias: d0.magias ? { ...d0.magias, ...L.magias } : null, tecnicas: d0.tecnicas ? { ...d0.tecnicas, ...L.tecnicas } : null };
   const par = (sufixo) => ([nome, frase]) => ({ nome, descricao: frase.includes("(") ? frase : `${frase} ${sufixo}` });
   return Object.freeze({
     racas: Object.freeze(Object.fromEntries(Object.entries(d.racas).map(([mec, v]) => [mec, Object.freeze(par(SUFIXO_RACA(mec))(v))]))),

@@ -178,7 +178,7 @@ test("saque: consumível, arma e peça; a peça quase sempre é da classe", () =
   for (let i = 0; i < 2000; i++) {
     const s = NV.gerarSaque({ nivel: 3, classe: "Mago" });
     assert.equal(s.length, 3);
-    assert.ok(s[0].tipo === "ouro" || ["pocao", "rapido"].includes(s[0].item.tipo));
+    assert.ok(s[0].tipo === "ouro" || ["pocao", "rapido"].includes(s[0].item.tipo) || !!s[0].item.joia)   // leva 25: joia da forja;
     assert.ok(s[1].item.arma);
     const p = R.normalizarItem(s[2].item).peca;
     assert.ok(p);

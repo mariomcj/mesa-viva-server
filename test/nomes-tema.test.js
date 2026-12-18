@@ -33,10 +33,10 @@ const sem = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCas
 
 // ── Dados ──
 
-test("nomes: cobertura completa em todos os 20 temas (todas as raças, classes, 33 magias e 13 técnicas)", () => {
+test("nomes: cobertura completa em todos os 20 temas (todas as raças, classes, 44 magias e 22 técnicas; leva 25: +11 do Artífice e +9 do Monge)", () => {
   assert.equal(T.TEMAS.length, 20);
-  assert.equal(MAGIAS.length, 33);
-  assert.equal(TECNICAS.length, 13);
+  assert.equal(MAGIAS.length, 44);
+  assert.equal(TECNICAS.length, 22);
   for (const t of T.TEMAS) {
     const n = t.nomes;
     assert.ok(n, `${t.id}: sem nomes`);
@@ -365,7 +365,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   editarFicha(codigo, mario, (x) => { x.mana = 7; });
   assert.equal((await post("/api/usar-magia", { codigo, nome: "Escudo Arcano" }, mario)).st, 200);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "acao" && e.texto === "Conjura Campo de Dispersão."));
-  assert.match(registro.ultimoPrompt, /conjura Campo de Dispersão: /);
+  assert.match(registro.ultimoPrompt, /conjura Campo de Dispersão[.:] /);   // leva 25: o escudo vale no jogo
 
   // novo dia: a barra recupera com o nome do tema
   await post("/api/agir", { codigo, texto: "Eu durmo" }, mario);

@@ -48,9 +48,23 @@ function distancia(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b
 function dentro(mapa, x, y) { return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < mapa.colunas && y < mapa.linhas; }
 function casas(n) { return `${n} ${n === 1 ? "casa" : "casas"}`; }
 
-/** Deslocamento por turno da ficha: 6 casas; Anão e Halfling, 5. */
+/**
+ * Deslocamento por turno da ficha: 6 casas; Anão, Halfling e Gnomo, 5. Monge: +1 no nível 2 e +2 no 10.
+ * Condições (leva 25): veloz +2, lento metade, preso 0.
+ */
 function deslocamentoBase(ficha) {
-  return ["anao", "halfling"].includes(semAcento(ficha?.raca)) ? DESLOCAMENTO_CURTO : DESLOCAMENTO;
+  let n = ["anao", "halfling", "gnomo"].includes(semAcento(ficha?.raca)) ? DESLOCAMENTO_CURTO : DESLOCAMENTO;
+  const nivel = Number(ficha?.nivel) || 1;
+  if (ficha?.classe === "Monge") n += nivel >= 10 ? 2 : nivel >= 2 ? 1 : 0;
+  return comCondicoes(n, ficha?.status);
+}
+/** Casas de movimento com as condições: preso não anda, lento anda a metade, veloz anda 2 a mais. */
+function comCondicoes(n, status) {
+  const tem = (t) => Array.isArray(status) && status.some((s) => s && s.tipo === t && Number(s.turnos) > 0);
+  if (tem("preso")) return 0;
+  if (tem("veloz")) n += 2;
+  if (tem("lento")) n = Math.floor(n / 2);
+  return n;
 }
 
 /**
@@ -533,7 +547,7 @@ function criarTatica(c) {
     const origem = c.posicoes[inimigo.id];
     const alvos = fichasVivas.filter((f) => c.posicoes[f.uid]).map((f) => ({ id: f.uid, nome: f.nome, pv: f.pv, ...c.posicoes[f.uid] }));
     if (!origem || !alvos.length) return { alvo: null, linhas: [], bonusCA: 0 };
-    const plano = turnoInimigo(c.mapa, ocupantes(c), inimigo, origem, alvos);
+    const plano = turnoInimigo(c.mapa, ocupantes(c), inimigo, origem, alvos, comCondicoes(PASSOS_INIMIGO, inimigo.status));   // preso, lento, veloz
     const linhas = [];
     const andou = plano.destino.x !== origem.x || plano.destino.y !== origem.y;
     if (andou) {
@@ -612,7 +626,7 @@ function proporcaoDaImagem(mapa) {
 module.exports = {
   COLUNAS_PADRAO, LINHAS_PADRAO, LIMITE_COLUNAS, LIMITE_LINHAS, MAX_TERRENO, DESLOCAMENTO, DESLOCAMENTO_CURTO, PASSOS_INIMIGO, ALCANCE_DISTANCIA,
   TIPOS, NOME_TIPO,
-  letra, rotulo, distancia, dentro, casas, deslocamentoBase, alcanceDoAtaque,
+  letra, rotulo, distancia, dentro, casas, deslocamentoBase, comCondicoes, alcanceDoAtaque,
   celulas, tipoEm, bloqueia, custoEntrar, passavel, pecaEm, casasNaLinha, linhaDeVisao, temCobertura,
   ocupantes, restricoes, explorar, podeParar, caminho, alcancaveis, planejarMovimento, planejarTeleporte, aproximar, proporcaoDaImagem,
   normalizarMapa, mapaPadrao, rngComSemente, casaLivre, posicionarNovos, conectado, garantirConexao, prepararCombate, completarPosicoes,

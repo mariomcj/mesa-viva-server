@@ -28,7 +28,7 @@ const RE = {
   arremesso: /\b(adaga|punhal|faca|machadinha|martelo leve|dardo|azagaia|lanca|tridente|shuriken|estrela|bumerangue|kunai|arremesso|arremessa|dagger|knife|javelin)\b/,
   giro: /\b(giratori[oa]|giro|rodopio|redemoinho)\b/,
   chicote: /\b(chicote|acoite|corrente|whip)\b/,
-  punho: /\b(punho|soco|murro|chute|pontape|cabecada|desarmad[oa]|socoes|luva de combate|manopla|fist|punch|kick)\b/,
+  punho: /\b(punho|soco|murro|chute|pontape|cabecada|desarmad[oa]|socoes|luva de combate|manoplas?|palma|rajada de golpes|golpe atordoante|mao aberta|fist|punch|kick|palm)\b/,
   garra: /\b(garras?|unhas?|claws?|arranh)/,
   mordida: /\b(mordida|morde|presas?|dentes|bite|fangs?)\b/,
   estocada: /\b(lanca|pique|tridente|azagaia|rapieira|florete|estoque|baioneta|espeto|estocada|investida|spear|rapier)\b/,
@@ -37,9 +37,9 @@ const RE = {
 
 const RE_MAGIA = {
   misseis: /\b(misseis|missil|dardos? mag|dardos? de energia|setas? mag)/,
-  bola: /\b(bola de fogo|bola|esfera|meteoro|fireball)\b/,
+  bola: /\b(bola de fogo|bola|esfera|meteoro|fireball|granada|grenade)\b/,
   relampago: /\b(relampago|trovao|tempestade eletrica|lightning)\b/,
-  raio: /\b(raio|feixe|rajada|ray|beam)\b/,
+  raio: /\b(raio|feixe|rajada|canhao|ray|beam|cannon)\b/,
   queda: /\b(chama sagrada|coluna|tempestade de gelo|granizo|chuva|cai do ceu|desce do alto|julgamento)\b/,
   cone: /\b(maos flamejantes|cone|sopro|leque|onda)\b/,
   espiritual: /\b(arma espiritual|guardiao|espiritos?|espectral)\b/,
@@ -102,7 +102,10 @@ function golpeDoInimigo(inimigo = {}) {
 }
 
 const EFEITO_POR_NOME = [
-  [/\b(escudo|muralha|parede|barreira|protecao|armadura mag|shield|wall)\b/, "escudo"],
+  // leva 25: Engrenagem Protetora, Armadura Infundida, Defesa Paciente, Rede de Aço, Bomba de Fumaça, Infundir Arma, Passo do Vento
+  [/\b(escudo|muralha|parede|barreira|protecao|armadura mag|shield|wall|engrenagem protetora|armadura infundida|defesa paciente)\b/, "escudo"],
+  [/\b(rede de aco|bomba de fumaca|net|smoke)\b/, "contramagica"],
+  [/\b(infundir arma|passo do vento|integridade corporal)\b/, "bencao"],
   [/\b(sono|dormir|sonolent|sleep)\b/, "sono"],
   [/\b(contramagica|dissipar|anular|counterspell|dispel)\b/, "contramagica"],
   [/\b(bencao|orientacao|passos longos|visao|restauracao|heroismo|ajuda|graca|bless|guidance)\b/, "bencao"],

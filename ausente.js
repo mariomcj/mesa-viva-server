@@ -52,8 +52,8 @@ function mediaDano(expr) {
   return Math.max(0, total);
 }
 
-/** Quem luta de longe: o mago (classe mecânica, em qualquer tema). */
-const mantemDistancia = (f) => f?.classe === "Mago";
+/** Quem luta de longe: o mago e o artífice (classe mecânica, em qualquer tema). */
+const mantemDistancia = (f) => f?.classe === "Mago" || f?.classe === "Artífice";
 /** Distância que o mago tenta manter do inimigo mais perto (em casas). */
 const DISTANCIA_SEGURA = 4;
 
@@ -65,7 +65,8 @@ const DISTANCIA_SEGURA = 4;
  */
 function opcoesDeAtaque(f, alcanceDaArma = (a) => a?.alcance || "corpo") {
   let lista = [];
-  for (const a of f?.ataques || []) if (a?.nome) lista.push({ ataque: a, alcance: alcanceDaArma(a), media: mediaDano(a.dano) + (Number(a.bonus) || 0) / 2 });
+  // técnicas de efeito (sem dado, leva 25) ficam de fora: a IA as usa por magiaDeApoio
+  for (const a of f?.ataques || []) if (a?.nome && !a.utilidade && a.dano !== "") lista.push({ ataque: a, alcance: alcanceDaArma(a), media: mediaDano(a.dano) + (Number(a.bonus) || 0) / 2 });
   for (const m of f?.magias || []) if (m?.nome && m.tipo === "dano" && !(Number(m.custo) > 0)) lista.push({ magia: m, alcance: m.alcance === "distancia" ? "distancia" : "corpo", media: mediaDano(m.efeito) + 0.1 });
   if (mantemDistancia(f) && lista.some((o) => o.alcance === "distancia")) lista = lista.filter((o) => o.alcance === "distancia");
   return lista.sort((a, b) => b.media - a.media);
@@ -108,5 +109,26 @@ function pocaoDeCura(f, tiposRapidos) {
   return pocoes.sort((a, b) => mediaDano(b.efeito.slice(5)) - mediaDano(a.efeito.slice(5)))[0] || null;
 }
 
-module.exports = { PADRAO, MINUTOS, INTERVALO_MS, DISTANCIA_SEGURA, minutosValidos, configDaMesa, vezVencida, mediaDano, mantemDistancia, opcoesDeAtaque,
+/**
+ * Magia de apoio que vale mais que atacar agora (leva 25), ou null:
+ * - cura num aliado de pé com 1/3 da vida ou menos (a maior cura que a mana paga);
+ * - Bênção na primeira rodada, se ninguém do grupo está abençoado.
+ * Devolve { magia, alvo } (alvo: uid do aliado, ou "" para quem conjura).
+ */
+function magiaDeApoio(f, c, fichas) {
+  const mana = Number(f?.mana) || 0;
+  const pode = (m) => m && (Number(m.custo) || 0) <= mana;
+  const ferido = (fichas || []).filter((x) => x.pv > 0 && x.pv <= x.pvMax / 3).sort((a, b) => a.pv / a.pvMax - b.pv / b.pvMax)[0];
+  if (ferido) {
+    const cura = (f?.magias || []).filter((m) => m.tipo === "cura" && pode(m)).sort((a, b) => mediaDano(b.efeito) - mediaDano(a.efeito))[0];
+    if (cura) return { magia: cura, alvo: ferido.uid === f.uid ? "" : ferido.uid };
+  }
+  if ((Number(c?.rodada) || 1) <= 1) {
+    const b = (f?.magias || []).find((m) => m.nome === "Bênção" && pode(m));
+    if (b && !(fichas || []).some((x) => Array.isArray(x.status) && x.status.some((s) => s.tipo === "abencoado"))) return { magia: b, alvo: "" };
+  }
+  return null;
+}
+
+module.exports = { PADRAO, magiaDeApoio, MINUTOS, INTERVALO_MS, DISTANCIA_SEGURA, minutosValidos, configDaMesa, vezVencida, mediaDano, mantemDistancia, opcoesDeAtaque,
   casaADistancia, alvosEmOrdem, pocaoDeCura };

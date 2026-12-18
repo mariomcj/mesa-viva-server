@@ -91,7 +91,9 @@ DIFICULDADE E VARIEDADE DOS INIMIGOS (calibre pelo número de PERSONAGENS do "Gr
 - Tamanho do grupo: grupo MAIOR → mais inimigos (não mais fortes); grupo MENOR → inimigos individuais mais resistentes (mais PV e CA). Some os PV dos inimigos perto de 8 × (nº de personagens) × nível médio do grupo.
 - Faça cada combate um pouco desafiador: o grupo deve gastar recursos e perder alguma vida, mas conseguir vencer em 2 a 4 rodadas.
 - Varie os tipos a cada encontro E dentro do encontro: misture brutamontes (PV e CA altos, dano alto, corpo a corpo), ágeis (mais ataque/DES, CA baixa), atiradores/magos (alcance "distancia", ficam atrás), enxame de fracos (vários com pouca PV) e, às vezes, um LÍDER/elite com nome próprio. Dê nomes que revelem o tipo ("Bruto", "Batedor", "Xamã", "Cão sarnento", "Capitão") e evite vários inimigos idênticos.
-- Ajuste PV/CA/ataque/dano um pouco ACIMA do exemplo de nível 1 quando o grupo for maior ou de nível mais alto.
+- Ajuste PV/CA/ataque/dano um pouco ACIMA do exemplo de nível 1 quando o grupo for maior ou de nível mais alto (o código ainda calibra os números ao poder real do grupo).
+- Do nível 5 em diante, dê a alguns inimigos "resistencias" (e às vezes "imunidades") a um elemento que combine com eles (fogo, gelo, raio, veneno, luz, sombra); do nível 11 em diante, quase todo inimigo forte tem uma. Use "fraquezas" para dar uma brecha ao grupo. Um inimigo que ataca com um elemento leva "elemento" (ex.: "elemento":"fogo").
+- Conjuradores inimigos (xamã, bruxa, cultista, necromante...) e chefes às vezes deixam o herói lento, preso ou atordoado: o código cuida disso, basta o nome dizer o tipo.
 
 TURNO DO JOGADOR NO COMBATE: o jogo cuida das etapas (mover, uma ação, um item rápido). Ataques e magias da ficha são resolvidos pelo código; você narra o resultado. Para uma ação livre (empurrar, convencer, fugir), julgue e, se precisar, peça um teste. Um teste do tipo "ataque" só vale com o nome exato de um ataque da ficha de quem age.
 
@@ -199,19 +201,20 @@ const DURACAO_TEXTO = {
 const _listaMagias = (classe) => C.magiasDaClasse(classe, 1).map((m) => `${m.nome} (${m.circulo ? "1º círculo" : "truque"}, ${m.tipo}${m.efeito ? ` ${m.efeito}` : ""})`).join(", ");
 
 const CRICACAO = `Crie uma ficha de personagem de RPG nível 1 para o seguinte conceito. Use regras d20 simplificadas:
-Raças: Humano, Anão, Elfo, Halfling, Meio-orc.
-Classes: Guerreiro, Ladino, Mago, Clérigo.
+Raças: Humano, Anão, Elfo, Halfling, Meio-orc, Orc, Draconato, Gnomo, Infernal. Draconato: diga a linhagem em "linhagem" (fogo, gelo, raio ou veneno).
+Classes: Guerreiro, Ladino, Mago, Clérigo, Artífice (inventor que conjura por Inteligência), Monge (luta de mãos nuas, por Destreza).
 Atributos (8 a 17, soma máxima 72): for, des, con, int, sab, car.
 Perícias treinadas: 2 + modificador de Inteligência (mínimo 1). Perícias disponíveis: Acrobacia, Adestrar Animais, Arcanismo, Atletismo, Atuação, Enganação, Furtividade, História, Intimidação, Intuição, Investigação, Medicina, Natureza, Percepção, Persuasão, Prestidigitação, Religião, Sobrevivência.
 Ataques iniciais: 1 ou 2 armas (dano 1d6 ou 1d8 + modificador de Força ou Destreza; bônus = 2 + o mesmo modificador), cada uma com "alcance": "corpo" (ao lado do alvo) ou "distancia" (arco, arma de fogo, arremesso).
 Magias (só destas listas, nome exato):
 - Mago: exatamente 3 magias, sendo 1 ou 2 truques. Lista: ${_listaMagias("Mago")}.
 - Clérigo: exatamente 2 magias. Lista: ${_listaMagias("Clérigo")}.
-- Guerreiro e Ladino: nenhuma magia ("magias": []).
+- Artífice: exatamente 2 magias. Lista: ${_listaMagias("Artífice")}.
+- Guerreiro, Ladino e Monge: nenhuma magia ("magias": []). O Monge começa com "Golpe desarmado" (1d6 + Destreza) e, se quiser, dardos ou manoplas.
 Inventário: de 4 a 8 itens coerentes com o tema e a classe, SEMPRE com 2 Poções de cura (no tema pode ter outro nome, como "Tônico de cura" ou "Estimulante médico", mas o mesmo efeito "cura 2d4+2" e tipo "pocao"). Tipos: "pocao" (poção de cura), "rapido" (item de uso rápido no combate: bomba de fumaça, óleo, antídoto), "equipamento" (armas, armadura, ferramentas, corda), "municao" (flechas, balas), "outro" (dinheiro, cartas, lembranças). Só poções de cura têm efeito ("cura NdM+K"); os outros ficam com "efeito": "".
-PV máximos: dado de vida + mod de Constituição (Guerreiro d10, Clérigo/Ladino d8, Mago d6). CA: 10 + mod de Destreza + (se Guerreiro 2, se Clérigo 1).
+PV máximos: dado de vida + mod de Constituição (Guerreiro d10, Clérigo/Ladino/Artífice/Monge d8, Mago d6). CA: 10 + mod de Destreza + (se Guerreiro 2, se Clérigo 1, se Artífice 1, se Monge o mod de Sabedoria).
 Responda SOMENTE com JSON no formato:
-{"nome":"str","raca":"str","classe":"str","antecedente":"str","atributos":{"for":N,"des":N,"con":N,"int":N,"sab":N,"car":N},"ca":N,"pericias":["str"],"ataques":[{"nome":"str","bonus":N,"dano":"NdN+?","alcance":"corpo|distancia"}],"magias":[{"nome":"nome exato da lista","descricao":"como aparece no tema, até 2 frases"}],"inventario":[{"nome":"str","qtd":N,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura 2d4+2 ou vazio","descricao":"curta"}],"tracos":{"personalidade":"str","ideal":"str","vinculo":"str","defeito":"str"},"dica":"conselho curto"}`;
+{"nome":"str","raca":"str","linhagem":"só no Draconato: fogo|gelo|raio|veneno","classe":"str","antecedente":"str","atributos":{"for":N,"des":N,"con":N,"int":N,"sab":N,"car":N},"ca":N,"pericias":["str"],"ataques":[{"nome":"str","bonus":N,"dano":"NdN+?","alcance":"corpo|distancia"}],"magias":[{"nome":"nome exato da lista","descricao":"como aparece no tema, até 2 frases"}],"inventario":[{"nome":"str","qtd":N,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura 2d4+2 ou vazio","descricao":"curta"}],"tracos":{"personalidade":"str","ideal":"str","vinculo":"str","defeito":"str"},"dica":"conselho curto"}`;
 
 /** Prompt de criação de personagem no tema da mesa. */
 // ── Idioma da narração ──
@@ -245,7 +248,7 @@ Conceito: ${conceito}${blocoIdioma(idioma)}`;
 
 /** Nomes do tema na criação: todas as raças e classes , as magias de nível 1 e as técnicas (os nomes das armas não podem repeti-los). */
 function blocoCriacao(t) {
-  const mecanicos = [...Object.keys(t.nomes.racas), ...Object.keys(t.nomes.classes), ...C.magiasDaClasse("Mago", 1), ...C.magiasDaClasse("Clérigo", 1), ...C.TECNICAS].map((x) => x.nome || x);
+  const mecanicos = [...Object.keys(t.nomes.racas), ...Object.keys(t.nomes.classes), ...C.magiasDaClasse("Mago", 1), ...C.magiasDaClasse("Clérigo", 1), ...C.magiasDaClasse("Artífice", 1), ...C.TECNICAS].map((x) => x.nome || x);
   const bloco = blocoNomes(t, mecanicos);
   return bloco ? `${bloco} Não dê a armas e itens os nomes que as técnicas e magias têm neste tema.\n` : "";
 }

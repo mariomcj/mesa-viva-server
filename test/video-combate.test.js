@@ -175,36 +175,37 @@ test("custo: 4 ilustrações e o texto, em créditos arredondados para cima; que
 
 // ── Servidor ──
 
-test("fim da luta: só o dono vê a pergunta; recusar segue o jogo; outro jogador não decide", async () => {
+test("fim da luta (leva 25): ninguém recebe pergunta; o dono gera em Ajustes; os outros só veem os prontos", async () => {
   const codigo = await mesaEmJogo([mario, lucia]);
   await lutar(codigo, mario, lucia);
   const doDono = await estado(codigo, mario);
-  assert.ok(doDono.ofertaVideo, "o dono recebe a pergunta");
-  assert.equal(doDono.ofertaVideo.estado, "oferta");
-  assert.equal(doDono.ofertaVideo.vitoria, true);
-  assert.equal(doDono.ofertaVideo.creditos, V.custoEmCreditos(0.04, 0.15));
-  assert.equal(doDono.ofertaVideo.creditosAnimado, V.custoEmCreditos(0.04, 0.15, true), "o animado aparece com o seu custo");
-  assert.equal(doDono.ofertaVideo.tipo, "simples");
+  assert.equal(doDono.ofertaVideo, null, "sem cartão no fim da luta");
+  assert.equal(doDono.videos.length, 1, "o combate fica em Ajustes → Vídeos");
+  const v = doDono.videos[0];
+  assert.equal(v.estado, "recusado", "à espera: o app mostra Gerar");
+  assert.equal(v.vitoria, true);
+  assert.equal(v.creditos, V.custoEmCreditos(0.04, 0.15));
+  assert.equal(v.creditosAnimado, V.custoEmCreditos(0.04, 0.15, true), "o animado aparece com o seu custo");
+  assert.equal(v.tipo, "simples");
   const daLucia = await estado(codigo, lucia);
-  assert.equal(daLucia.ofertaVideo, null, "os outros não recebem a pergunta");
-  assert.equal(daLucia.videos.length, 1, "mas veem o combate na lista de Ajustes");
+  assert.equal(daLucia.ofertaVideo, null);
+  assert.equal(daLucia.videos.length, 0, "os outros só veem os vídeos prontos (ou sendo gerados)");
 
-  const id = doDono.ofertaVideo.id;
-  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, lucia)).st, 403);
-  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/recusar`, {}, lucia)).st, 403);
+  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${v.id}/gerar`, {}, lucia)).st, 403, "só o dono gera");
   assert.equal((await post(`/api/mesa/${codigo}/video-combate/naoexiste/gerar`, {}, mario)).st, 404);
-  assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/recusar`, {}, mario)).st, 200);
-  const depois = await estado(codigo, mario);
-  assert.equal(depois.ofertaVideo, null, "recusou: a pergunta some");
-  assert.equal(depois.videos[0].estado, "recusado", "e o combate fica em Ajustes para gerar depois");
-  assert.equal(depois.fase, "jogo");
+  // uma oferta que ficou de antes da leva 25 aparece como à espera, sem cartão
+  db.prepare("UPDATE videos_combate SET estado = 'oferta' WHERE id = ?").run(v.id);
+  const antiga = await estado(codigo, mario);
+  assert.equal(antiga.ofertaVideo, null);
+  assert.equal(antiga.videos[0].estado, "recusado");
+  assert.equal((await estado(codigo, mario)).fase, "jogo");
 });
 
 test("gerar: segundo plano, roteiro, ilustrações no tema, replay com peças; o arquivo baixa pelo endereço com chave", async () => {
   montados = [];
   const codigo = await mesaEmJogo([mario, lucia]);
   await lutar(codigo, mario, lucia);
-  const { id } = (await estado(codigo, mario)).ofertaVideo;
+  const { id } = (await estado(codigo, mario)).videos[0];
   const imagensAntes = falso.registro.pedidosImagem.length;
   const r = await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, {}, mario);
   assert.equal(r.st, 200, JSON.stringify(r.d));
@@ -245,7 +246,7 @@ test("vídeo animado: cada ilustração vira um clipe com som no Grok; clipe que
   try {
     const codigo = await mesaEmJogo([mario, lucia]);
     await lutar(codigo, mario, lucia);
-    const { id } = (await estado(codigo, mario)).ofertaVideo;
+    const { id } = (await estado(codigo, mario)).videos[0];
     const r = await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, { tipo: "animado" }, mario);
     assert.equal(r.st, 200, JSON.stringify(r.d));
     await video.esperar();
@@ -280,7 +281,7 @@ test("vídeo animado: cada ilustração vira um clipe com som no Grok; clipe que
 test("as ilustrações levam a aparência dos heróis (retrato) e de cada tipo de inimigo (ícone); modelo que recusa: sem elas", async () => {
   const codigo = await mesaEmJogo([mario, lucia]);
   await lutar(codigo, mario, lucia);
-  const { id } = (await estado(codigo, mario)).ofertaVideo;
+  const { id } = (await estado(codigo, mario)).videos[0];
   // o retrato do Mário e o ícone dos goblins (a Lúcia fica sem retrato)
   const linha = db.prepare("SELECT dados FROM videos_combate WHERE id = ?").get(id);
   const dados = JSON.parse(linha.dados);
@@ -309,7 +310,7 @@ test("as ilustrações levam a aparência dos heróis (retrato) e de cada tipo d
   // um modelo que não aceita referências: a ilustração sai pelo texto, como antes
   const codigo2 = await mesaEmJogo([mario, lucia]);
   await lutar(codigo2, mario, lucia);
-  const oferta2 = (await estado(codigo2, mario)).ofertaVideo;
+  const oferta2 = (await estado(codigo2, mario)).videos[0];
   const d2 = JSON.parse(db.prepare("SELECT dados FROM videos_combate WHERE id = ?").get(oferta2.id).dados);
   for (const i of d2.inimigos) i.icone = "https://imagens.exemplo/retrato/goblin.png";
   db.prepare("UPDATE videos_combate SET dados = ? WHERE id = ?").run(JSON.stringify(d2), oferta2.id);
@@ -332,14 +333,14 @@ test("vídeo animado desligado (VIDEO_ANIMADO=0): só o simples", async () => {
   try {
     const codigo = await mesaEmJogo([mario, lucia]);
     await lutar(codigo, mario, lucia);
-    const { id, creditosAnimado } = (await estado(codigo, mario)).ofertaVideo;
+    const { id, creditosAnimado } = (await estado(codigo, mario)).videos[0];
     assert.equal(creditosAnimado, 0, "o app não mostra a opção");
     assert.equal((await post(`/api/mesa/${codigo}/video-combate/${id}/gerar`, { tipo: "animado" }, mario)).st, 503);
-    assert.equal((await estado(codigo, mario)).ofertaVideo.estado, "oferta", "nada mudou");
+    assert.equal((await estado(codigo, mario)).videos[0].estado, "recusado", "nada mudou");
   } finally { delete process.env.VIDEO_ANIMADO; }
 });
 
-test("combate curto demais ou sem mapa não pergunta nada", async () => {
+test("combate curto demais ou sem mapa não guarda vídeo", async () => {
   const codigo = await mesaEmJogo([mario, lucia]);
   const c = combateFixo([mario, lucia]);
   c.inimigos = [gob(0)];
@@ -350,5 +351,5 @@ test("combate curto demais ou sem mapa não pergunta nada", async () => {
   assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   assert.equal(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, null);
-  assert.equal((await estado(codigo, mario)).ofertaVideo, null, "um golpe só: sem vídeo");
+  assert.equal((await estado(codigo, mario)).videos.length, 0, "um golpe só: sem vídeo");
 });

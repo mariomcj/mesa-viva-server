@@ -683,7 +683,11 @@ function instalar(d) {
 
   const custoAtual = (animado = false) => custoEmCreditos(CR.estimativa("imagem"), CR.config()?.creditoUsd, animado);
 
-  /** O combate acabou: guarda o que o vídeo precisa e oferece ao dono (depois do último quadro e das linhas finais). */
+  /**
+   * O combate acabou: guarda o que o vídeo precisa (depois do último quadro e das linhas finais).
+   * Leva 25: não oferece mais no fim da luta. O combate fica "à espera" (estado 'recusado', que o app antigo já
+   * mostra sem cartão) e o dono gera quando quiser em Ajustes → Vídeos; as esperas antigas não expiram.
+   */
   function aoFimDoCombate(ctx, c, vitoria) {
     if (!ligado() || !c?.id || !c.mapa || !d.chaveIA()) return;
     const codigo = ctx.codigo;
@@ -702,9 +706,8 @@ function instalar(d) {
           inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, icone: i.icone || "" })),
           pjs, vitoria: !!vitoria, logDe: inicio - 1, logAte: fim, tema: mesa.tema || "", idioma: mesa.idioma === "en" ? "en" : "pt", cena: mesa.cena || "",
         };
-        if (plano(codigo, c.id, dados).passos.length < MIN_PASSOS) return;      // luta curta demais: não oferece
-        db.prepare("UPDATE videos_combate SET estado = 'expirado', atualizadoEm = ? WHERE codigo = ? AND estado = 'oferta'").run(agora(), codigo);
-        db.prepare("INSERT INTO videos_combate (id, codigo, combate, estado, criadoEm, atualizadoEm, dados, chave, creditos) VALUES (?, ?, ?, 'oferta', ?, ?, ?, ?, ?)")
+        if (plano(codigo, c.id, dados).passos.length < MIN_PASSOS) return;      // luta curta demais: não guarda
+        db.prepare("INSERT INTO videos_combate (id, codigo, combate, estado, criadoEm, atualizadoEm, dados, chave, creditos) VALUES (?, ?, ?, 'recusado', ?, ?, ?, ?, ?)")
           .run(crypto.randomUUID(), codigo, c.id, agora(), agora(), JSON.stringify(dados), crypto.randomBytes(12).toString("hex"), custoAtual());
         limparAntigos(codigo);
         broadcast(codigo, "atualizar", {});
@@ -722,17 +725,20 @@ function instalar(d) {
   }
 
   const urlDe = (v, baixar) => `${d.baseUrl()}/videos/${v.id}-${v.chave}.mp4${baixar ? "?baixar=1" : ""}`;
-  /** O que o app vê na leitura da mesa: os vídeos (todos) e a oferta pendente (só o dono). */
+  /**
+   * O que o app vê na leitura da mesa. Leva 25: o dono vê todos (para gerar em Ajustes → Vídeos), os outros só os
+   * prontos e os que estão sendo gerados; não há mais oferta no fim do combate (ofertaVideo sempre null).
+   * Uma oferta que ficou de antes aparece como "à espera" (recusado).
+   */
   function paraMesa(codigo, uid, dono) {
     if (!ligado()) return { videos: [], ofertaVideo: null };
     const lista = db.prepare("SELECT * FROM videos_combate WHERE codigo = ? AND estado IN ('oferta', 'recusado', 'gerando', 'pronto', 'erro') ORDER BY criadoEm DESC LIMIT ?").all(codigo, MAX_VIDEOS_POR_MESA);
     const cobranca = !!CR.config?.().cobrancaAtiva;
     const animado = animadoLigado() ? custoAtual(true) : 0;
-    const videos = lista.map((v) => ({ id: v.id, estado: v.estado, criadoEm: v.criadoEm, titulo: v.titulo || "", creditos: v.creditos || custoAtual(), cobranca,
+    const videos = lista.filter((v) => uid === dono || v.estado === "pronto" || v.estado === "gerando").map((v) => ({ id: v.id, estado: v.estado === "oferta" ? "recusado" : v.estado, criadoEm: v.criadoEm, titulo: v.titulo || "", creditos: v.creditos || custoAtual(), cobranca,
       creditosAnimado: animado, tipo: v.tipo === "animado" ? "animado" : "simples",
       vitoria: !!json(v.dados)?.vitoria, ...(v.estado === "pronto" ? { url: urlDe(v, false), baixar: urlDe(v, true), duracao: v.duracao || 0 } : {}) }));
-    const oferta = uid === dono ? videos.find((v) => v.estado === "oferta") || null : null;
-    return { videos, ofertaVideo: oferta };
+    return { videos, ofertaVideo: null };
   }
 
   const donoDe = (codigo) => db.prepare("SELECT dono FROM mesas WHERE codigo = ?").get(codigo)?.dono;

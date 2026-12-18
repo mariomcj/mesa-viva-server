@@ -161,7 +161,7 @@ test("regras: raridade, saque e venda", () => {
   assert.equal(guerreiro[1].item.arma.base, guerreiro[1].item.nome);
   assert.ok(guerreiro[2].item.peca);
   assert.deepEqual(NV.gerarSaque({ nivel: 1, classe: "Guerreiro" }, () => 0.5).map((x) => x.tipo), ["ouro", "item", "item"]);
-  assert.match(NV.gerarSaque({ nivel: 1, classe: "Mago" }, () => 0.5)[0].item.efeito, /^mana /);   // tônico só para conjuradores
+  assert.match(NV.gerarSaque({ nivel: 1, classe: "Mago" }, () => 0.3)[0].item.efeito, /^mana /);   // tônico só para conjuradores
   // todo item do saque e da loja passa pela validação de item do jogo sem perder nada
   for (const it of [...Object.values(NV.POCOES), ...Object.values(NV.TONICOS), ...NV.LOJA.map((l) => l.item)]) {
     const n = R.normalizarItem({ ...it, qtd: 1, raridade: "raro" });

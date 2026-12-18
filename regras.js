@@ -9,6 +9,7 @@ const MP = require("./mapa");
 const PG = require("./progressao");
 const EQ = require("./equipamentos");
 const AN = require("./animacoes");
+const FJ = require("./forja");          // joias (forja.js não usa regras.js no carregamento)
 
 const ATRIBUTOS = ["for", "des", "con", "int", "sab", "car"];
 const NOME_ATRIBUTO = { for: "Força", des: "Destreza", con: "Constituição", int: "Inteligência", sab: "Sabedoria", car: "Carisma" };
@@ -18,10 +19,15 @@ const PERICIAS = {
   Investigação: "int", Medicina: "sab", Natureza: "int", Percepção: "sab", Persuasão: "car",
   Prestidigitação: "des", Religião: "int", Sobrevivência: "sab",
 };
-const RACAS = ["Humano", "Anão", "Elfo", "Halfling", "Meio-orc"];
-const CLASSES = ["Guerreiro", "Ladino", "Mago", "Clérigo"];
+// leva 25: Orc, Draconato, Gnomo e Infernal; Artífice e Monge (os traços ficam em racas.js)
+const RACAS = ["Humano", "Anão", "Elfo", "Halfling", "Meio-orc", "Orc", "Draconato", "Gnomo", "Infernal"];
+const CLASSES = ["Guerreiro", "Ladino", "Mago", "Clérigo", "Artífice", "Monge"];
 const SEXOS = ["Masculino", "Feminino", "Outro"];
-const DADO_DE_VIDA = { Guerreiro: 10, Clérigo: 8, Ladino: 8, Mago: 6 };
+const DADO_DE_VIDA = { Guerreiro: 10, Clérigo: 8, Ladino: 8, Mago: 6, Artífice: 8, Monge: 8 };
+/** Linhagem do Draconato: o elemento do sopro e da resistência. */
+const LINHAGENS = ["fogo", "gelo", "raio", "veneno"];
+/** Dado das artes marciais do Monge (golpe desarmado e manoplas) pelo nível. */
+const dadoMarcial = (nivel) => (nivel >= 17 ? "1d12" : nivel >= 11 ? "1d10" : nivel >= 5 ? "1d8" : "1d6");
 
 const PADRAO_ATAQUES = {
   Guerreiro: [
@@ -39,6 +45,14 @@ const PADRAO_ATAQUES = {
   Clérigo: [
     { nome: "Martelo", bonus: 2, dano: "1d6+1" },
     { nome: "Luz Sagrada", bonus: 3, dano: "1d6" },
+  ],
+  Artífice: [
+    { nome: "Martelo leve", bonus: 2, dano: "1d4", alcance: "corpo" },
+    { nome: "Besta leve", bonus: 3, dano: "1d8+1", alcance: "distancia" },
+  ],
+  Monge: [
+    { nome: "Golpe desarmado", bonus: 4, dano: "1d6+2", alcance: "corpo" },
+    { nome: "Dardo", bonus: 4, dano: "1d4+2", alcance: "distancia" },
   ],
 };
 const MAX_ATAQUES = 16;
@@ -248,10 +262,37 @@ function aoMontarRolagemDaArma(f, rol) {
   return rol;
 }
 
-/** Técnica do catálogo como ataque da ficha. */
+/**
+ * Técnica do catálogo como ataque da ficha. Técnica de efeito (Passo do Vento, Defesa Paciente...) não tem dado:
+ * vai com dano "" e `efeito` (o texto curto do que faz), e o servidor resolve sem rolagem.
+ */
 function ataqueDaTecnica(t, at, prof) {
   const m = mod(at?.[t.atributo]);
+  if (t.util) return { nome: t.nome, bonus: 0, dano: "", alcance: t.alcance, efeito: t.resumo || "", utilidade: true };
   return { nome: t.nome, bonus: Math.max(-5, Math.min(25, prof + m + (t.bonusExtra || 0))), dano: m ? `${t.dano}${sinal(m)}` : t.dano, alcance: t.alcance };
+}
+
+/**
+ * Monge: o golpe desarmado e as manoplas usam o dado das artes marciais do nível (1d6 → 1d12), pelo maior entre
+ * Força e Destreza. Muda a lista de ataques no lugar (só o primeiro dado; o resto da expressão, como joias e bônus, fica).
+ */
+function artesMarciais(ataques, at, prof, nivel) {
+  const dado = dadoMarcial(nivel);
+  const m = Math.max(mod(at?.for), mod(at?.des));
+  // o Monge sempre tem o golpe desarmado (a ficha que veio sem ele ganha, no começo da lista)
+  if (!ataques.some((a) => chave(a.nome) === "golpe desarmado")) ataques.unshift({ nome: "Golpe desarmado", bonus: 0, dano: "1d6", alcance: "corpo" });
+  for (const a of ataques) {
+    const k = chave(a.nome);
+    if (k === "golpe desarmado") {
+      a.dano = `${dado}${m ? sinal(m) : ""}`;
+      a.bonus = Math.max(-5, Math.min(15, prof + m));
+      a.alcance = "corpo";
+    } else if (k.startsWith("manoplas")) {
+      const fd = (s) => { const x = String(s).match(/^(\d+)d(\d+)/); return x ? Number(x[1]) * (Number(x[2]) + 1) / 2 : 0; };
+      if (fd(dado) > fd(a.dano)) a.dano = String(a.dano).replace(/^\d+d\d+/, dado);
+    }
+  }
+  return ataques;
 }
 
 function safeStr(v, def, max) {
@@ -328,11 +369,12 @@ function bonusPericia(f, pericia) {
 }
 
 // ── Magias, mana, inventário e evolução ──
-const CONJURADORES = { Mago: "int", Clérigo: "sab" };     // classe que conjura → atributo da magia
+const CONJURADORES = { Mago: "int", Clérigo: "sab", Artífice: "int" };     // classe que conjura → atributo da magia
 const NIVEIS_PONTOS = [4, 8, 12, 16, 19];                    // +2 pontos de atributo
-const NIVEIS_TECNICA = [2, 3, 5, 7, 9, 11, 13, 15, 17, 19];  // Guerreiro e Ladino: +1 técnica
-const MAGIAS_POR_NIVEL = { Mago: 2, Clérigo: 1 };
-const MAGIAS_INICIAIS = { Mago: 3, Clérigo: 2 };
+const NIVEIS_TECNICA = [2, 3, 5, 7, 9, 11, 13, 15, 17, 19];  // Guerreiro, Ladino e Monge: +1 técnica
+const CLASSES_DE_TECNICA = ["Guerreiro", "Ladino", "Monge"];
+const MAGIAS_POR_NIVEL = { Mago: 2, Clérigo: 1, Artífice: 1 };
+const MAGIAS_INICIAIS = { Mago: 3, Clérigo: 2, Artífice: 2 };
 const NIVEL_MAXIMO = 20;
 const MAX_SOMA_ATRIBUTOS = 72;                               // na criação; cada nível de pontos soma +2
 const TIPOS_ITEM = ["pocao", "rapido", "equipamento", "municao", "outro"];
@@ -392,7 +434,10 @@ function normalizarItem(it, semente = "") {
   if (legada) raridade = legada.raridade;
   const tipoFinal = legada ? "equipamento" : tipo;
   const peca = tipoFinal === "equipamento" && !arma ? legada?.peca || EQ.pecaValida(it.peca) : null;
-  return { nome, qtd, tipo: tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}) };
+  // joia da forja (leva 25): a que o servidor criou ou uma pelo nome ("Rubi lapidado", "Safira")
+  const joia = !arma && !peca && !TIPOS_RAPIDOS.includes(tipoFinal) ? FJ.joiaDoCodigo(it.joia)?.codigo || FJ.joiaPeloNome(nome) : "";
+  if (joia && !raridade) raridade = FJ.joiaDoCodigo(joia).raridade;
+  return { nome, qtd, tipo: joia ? "outro" : tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}), ...(joia ? { joia } : {}) };
 }
 
 /** Dados extras de dano que uma arma especial pode ter. */
@@ -408,7 +453,13 @@ function armaEspecialValida(a) {
   const bonus = Math.max(0, Math.min(3, Math.floor(Number(a.bonus)) || 0));
   const extra = DADOS_EXTRAS_ARMA.includes(a.extra) ? a.extra : "";
   const elemento = ELEMENTOS.includes(a.elemento) ? a.elemento : "";
-  return { base: base.nome, bonus, ...(extra ? { extra } : {}), ...(elemento ? { elemento } : {}), ...(Number(a.critMin) === 19 ? { critMin: 19 } : {}) };
+  // joias engastadas na forja (leva 25): no máximo os encaixes da arma
+  const joias = FJ.joiasValidas(a.joias);
+  const r = { base: base.nome, bonus, ...(extra ? { extra } : {}), ...(elemento ? { elemento } : {}), ...(Number(a.critMin) === 19 ? { critMin: 19 } : {}) };
+  const enc = FJ.encaixes(r);
+  if (joias.length) r.joias = joias.slice(0, Math.max(0, enc.livres));
+  if (a.forjada === true) r.forjada = true;
+  return r;
 }
 
 /** A arma que um item do inventário representa: { arma (do catálogo), especial (bônus) ou null }; null se não é arma. */
@@ -432,6 +483,7 @@ function textoDaArmaEspecial(e, idioma = "pt") {
     e.bonus ? (en ? `+${e.bonus} to hit and damage` : `+${e.bonus} no acerto e no dano`) : "",
     e.extra ? (en ? `+${e.extra} ${NOMES_EN[e.elemento] || ""} damage`.replace("  ", " ") : `+${e.extra} de ${e.elemento || "dano"}`) : "",
     e.critMin === 19 ? (en ? "critical on 19 or 20" : "crítico com 19 ou 20") : "",
+    ...(e.joias || []).map((c) => { const j = FJ.joiaDoCodigo(c); return j ? (en ? `${j.nomeEn}: +${j.dado} ${NOMES_EN[j.elemento]}` : `${j.nome}: +${j.dado} de ${j.elemento}`) : ""; }),
   ].filter(Boolean).join(" · ");
 }
 
@@ -502,7 +554,7 @@ function ganhosDoNivel(classe, nivel) {
   return {
     pontos: NIVEIS_PONTOS.includes(nivel) ? 2 : 0,
     magias: MAGIAS_POR_NIVEL[classe] || 0,
-    ataques: (classe === "Guerreiro" || classe === "Ladino") && NIVEIS_TECNICA.includes(nivel) ? 1 : 0,
+    ataques: CLASSES_DE_TECNICA.includes(classe) && NIVEIS_TECNICA.includes(nivel) ? 1 : 0,
   };
 }
 /** Soma os ganhos do nível às pendências guardadas (formato interno: só as quantidades). */
@@ -524,8 +576,8 @@ function normalizarFicha(dados, uid, conceito) {
   const lvl = Math.max(1, Math.min(NIVEL_MAXIMO, Math.floor(Number(v.nivel)) || 1));
   const at = {};
   for (const a of ATRIBUTOS) at[a] = Math.max(3, Math.min(20, Number(v.atributos?.[a]) || 10));
-  // Soma máxima: 72 na criação, mais os pontos ganhos por nível — reduz aos poucos a partir dos maiores atributos
-  const MAX_SOMA = MAX_SOMA_ATRIBUTOS + pontosGanhos(lvl);
+  // Soma máxima: 72 na criação (73 no Humano, versátil), mais os pontos ganhos por nível — reduz aos poucos a partir dos maiores atributos
+  const MAX_SOMA = MAX_SOMA_ATRIBUTOS + (v.raca === "Humano" ? 1 : 0) + pontosGanhos(lvl);
   let soma = ATRIBUTOS.reduce((s, a) => s + at[a], 0);
   if (soma > MAX_SOMA) {
     let excedente = soma - MAX_SOMA;
@@ -570,7 +622,8 @@ function normalizarFicha(dados, uid, conceito) {
     pv,
     manaMax,
     mana,
-    ca: Math.max(10, Number(v.ca) || 10),
+    // CA guardada (vem da criação); Artífice (10 + Des + 1) e Monge (10 + Des + Sab) nunca ficam abaixo da conta da classe
+    ca: Math.max(10, Number(v.ca) || 10, classe === "Artífice" ? 11 + mod(at.des) : classe === "Monge" ? 10 + mod(at.des) + mod(at.sab) : 0),
     imagem: safeStr(v.imagem, "", 500),
     pericias: (Array.isArray(v.pericias) ? v.pericias : []).filter((p) => PERICIAS[p]).slice(0, Math.max(1, 2 + mod(at.int))),
     ataques: _ataquesPorClasse(classe, Array.isArray(v.ataques) ? v.ataques : [], at, prof),
@@ -591,6 +644,9 @@ function normalizarFicha(dados, uid, conceito) {
     ouro: v.ouro === undefined || v.ouro === null ? OURO_INICIAL : Math.max(0, Math.min(99999, Math.floor(Number(v.ouro)) || 0)),
     descanso: Math.max(0, Math.min(3, Math.floor(Number(v.descanso)) || 0)),
   };
+  if (classe === "Monge") artesMarciais(f.ataques, at, prof, lvl);
+  // Draconato: a linhagem (elemento do sopro e da resistência); fogo se não escolheu
+  if (f.raca === "Draconato") f.linhagem = LINHAGENS.includes(v.linhagem) ? v.linhagem : "fogo";
   // Condições com duração (envenenado, protegido...): só aparecem na ficha enquanto valem
   const condicoes = statusValidos(v.status);
   if (condicoes.length && f.pv > 0) f.status = condicoes;
@@ -645,8 +701,12 @@ function iniciativa(ficha) {
 
 // ── Elementos e condições (as regras ficam em melhorias.js; aqui só o que a ficha e o inimigo guardam) ──
 const ELEMENTOS = ["fogo", "gelo", "raio", "veneno", "luz", "sombra"];
-const STATUS = ["envenenado", "em_chamas", "atordoado", "protegido", "regenerando"];
+// leva 25: as condições das magias e técnicas de efeito (regras em melhorias.js e efeitos.js)
+const STATUS = ["envenenado", "em_chamas", "atordoado", "protegido", "regenerando",
+  "abencoado", "orientado", "escudo", "adormecido", "veloz", "lento", "preso", "oculto", "infundido", "marcado", "focado", "iludido", "blindado"];
 const MAX_TURNOS_STATUS = 5;
+/** Condições que guardam um elemento: infundido (o dano extra) e blindado (a resistência; "todos" = a todos). */
+const STATUS_COM_ELEMENTO = ["infundido", "blindado"];
 /** Lista de elementos válidos, sem repetir (aceita com ou sem acento e maiúsculas). */
 function elementosValidos(v) {
   const saida = [];
@@ -658,9 +718,28 @@ function statusValidos(v) {
   const saida = [];
   for (const s of Array.isArray(v) ? v : []) {
     const turnos = Math.min(MAX_TURNOS_STATUS, Math.floor(Number(s?.turnos)) || 0);
-    if (s && STATUS.includes(s.tipo) && turnos > 0 && !saida.some((x) => x.tipo === s.tipo)) saida.push({ tipo: s.tipo, turnos });
+    if (s && STATUS.includes(s.tipo) && turnos > 0 && !saida.some((x) => x.tipo === s.tipo)) {
+      const el = STATUS_COM_ELEMENTO.includes(s.tipo) && (ELEMENTOS.includes(s.elemento) || s.elemento === "todos") ? s.elemento : "";
+      saida.push({ tipo: s.tipo, turnos, ...(el ? { elemento: el } : {}) });
+    }
   }
   return saida;
+}
+
+/**
+ * Elementos a que uma ficha ou um inimigo resiste (metade do dano): o que o inimigo tem em `resistencias`;
+ * no personagem, a raça (Anão: veneno; Infernal: fogo; Draconato: a linhagem) e a armadura infundida (blindado).
+ */
+function resistencias(alvo) {
+  const lista = Array.isArray(alvo?.resistencias) ? [...alvo.resistencias] : [];
+  if (alvo?.uid) {
+    if (alvo.raca === "Anão") lista.push("veneno");
+    if (alvo.raca === "Infernal") lista.push("fogo");
+    if (alvo.raca === "Draconato") lista.push(LINHAGENS.includes(alvo.linhagem) ? alvo.linhagem : "fogo");
+  }
+  const b = statusValidos(alvo?.status).find((s) => s.tipo === "blindado" && s.elemento);
+  if (b) lista.push(...(b.elemento === "todos" ? ELEMENTOS : [b.elemento]));
+  return [...new Set(lista)];
 }
 
 function criarInimigo(id, dados) {
@@ -673,6 +752,7 @@ function criarInimigo(id, dados) {
     pvMax: Math.max(1, dados.pv || 7), ca: Math.max(10, dados.ca || 13),
     ataque: Number(dados.ataque) || 4, dano: dados.dano || "1d6+2", des: Number(dados.des) || 2,
     alcance: dados.alcance === "distancia" ? "distancia" : "corpo",
+    ...(ELEMENTOS.includes(chave(dados.elemento)) ? { elemento: chave(dados.elemento) } : {}),
     // espécie para o ícone do inimigo (o mesmo ícone serve para "Goblin 1" e "Goblin Arqueiro")
     ...(typeof dados.tipo === "string" && dados.tipo.trim() ? { tipo: dados.tipo.trim().toLowerCase().slice(0, 30) } : {}),
   };
@@ -693,6 +773,14 @@ function iniciarCombate(jogadores, inimigosDados) {
 /** Multiplicador de dificuldade por nível médio do grupo (garantido no código, não só no prompt). */
 function fatorNivel(nv) {
   const n = Math.max(1, Number(nv) || 1);
+  // leva 25: degraus até o nível 20 (antes parava no 8); do 11 em diante o dano ganha mais um dado (dados: 2)
+  if (n >= 20) return { pv: 4.5, ca: 8, atk: 9, dano: 10, dados: 2 };
+  if (n >= 18) return { pv: 4.0, ca: 7, atk: 8, dano: 9, dados: 2 };
+  if (n >= 16) return { pv: 3.6, ca: 7, atk: 7, dano: 8, dados: 2 };
+  if (n >= 14) return { pv: 3.2, ca: 6, atk: 6, dano: 7, dados: 2 };
+  if (n >= 12) return { pv: 2.8, ca: 6, atk: 5, dano: 6, dados: 2 };
+  if (n >= 11) return { pv: 2.4, ca: 5, atk: 4, dano: 5, dados: 2 };
+  if (n >= 10) return { pv: 2.4, ca: 5, atk: 4, dano: 5 };
   if (n >= 8) return { pv: 2.0, ca: 5, atk: 3, dano: 4 };
   if (n >= 6) return { pv: 1.8, ca: 4, atk: 2, dano: 3 };
   if (n >= 4) return { pv: 1.5, ca: 3, atk: 2, dano: 2 };
@@ -704,7 +792,7 @@ function fatorNivel(nv) {
 function escalarDano(dano, bonusFixo, dadoExtra) {
   const m = String(dano == null ? "" : dano).match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
   if (!m) return dano;
-  const n = Math.max(1, parseInt(m[1] || "1", 10)) + (dadoExtra ? 1 : 0);
+  const n = Math.max(1, parseInt(m[1] || "1", 10)) + (Number(dadoExtra) || 0);
   const faces = m[2];
   const k = (m[3] ? parseInt(m[3].replace(/\s+/g, ""), 10) : 0) + (bonusFixo || 0);
   return `${n}d${faces}${k > 0 ? "+" + k : k < 0 ? String(k) : ""}`;
@@ -715,7 +803,7 @@ function escalarDano(dano, bonusFixo, dadoExtra) {
  * FORÇA (PV/CA/ataque/dano) pelo NÍVEL MÉDIO do grupo. Rede de segurança determinística: o modelo
  * (qwen) tende a copiar o exemplo de nível 1 e a ignorar o tamanho/nível do grupo.
  */
-function escalarEncontro(inimigos, nJogadores, nivelMedio = 1) {
+function escalarEncontro(inimigos, nJogadores, nivelMedio = 1, grupo = null) {
   let lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
   if (!lista.length || !(nJogadores > 0)) return lista;
   const alvo = Math.min(MAX_INIMIGOS, Math.max(1, Math.round(nJogadores * 1.3)));
@@ -737,14 +825,18 @@ function escalarEncontro(inimigos, nJogadores, nivelMedio = 1) {
     }
   }
   const f = fatorNivel(nivelMedio);
-  if (f.pv === 1 && !f.ca && !f.atk && !f.dano) return lista;
-  return lista.map((i) => ({
-    ...i,
-    pv: Math.max(1, Math.round((Number(i.pv) || 7) * f.pv)),
-    ca: Math.max(10, Math.round((Number(i.ca) || 13) + f.ca)),
-    ataque: Math.round((Number(i.ataque) || 4) + f.atk),
-    dano: escalarDano(i.dano || "1d6", f.dano, f.pv >= 1.5),
-  }));
+  if (f.pv !== 1 || f.ca || f.atk || f.dano) {
+    lista = lista.map((i) => ({
+      ...i,
+      pv: Math.max(1, Math.round((Number(i.pv) || 7) * f.pv)),
+      ca: Math.max(10, Math.round((Number(i.ca) || 13) + f.ca)),
+      ataque: Math.round((Number(i.ataque) || 4) + f.atk),
+      dano: escalarDano(i.dano || "1d6", f.dano, f.dados || (f.pv >= 1.5 ? 1 : 0)),
+    }));
+  }
+  // leva 25: ajuste ao poder real do grupo (armas da forja, joias, magias), com limites (balanco.js)
+  if (Array.isArray(grupo) && grupo.length) lista = require("./balanco").ajustarAoGrupo(lista, grupo).map((i) => ({ ...i, ca: Math.max(10, i.ca) }));
+  return lista;
 }
 
 function vezAtual(combate) {
@@ -848,6 +940,8 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
         const danoOutro = metade ? Math.floor(base / 2) : base;
         outro.pv = Math.max(0, outro.pv - danoOutro);
         naArea.push({ id, nome: outro.nome, dano: danoOutro, metade, salvaguarda, caiu: outro.pv <= 0 });
+        // leva 25: condição de quem falhou a salvaguarda (granada em chamas, engrenagens que deixam lento) e acorda quem dormia
+        if (opcoes.naArea) { const l = opcoes.naArea(rol, outro, { metade, dano: danoOutro }); if (l) (ajuste ||= { avisos: [] }).avisos = [...(ajuste.avisos || []), ...[].concat(l)]; }
       }
       descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — ${critico ? "CRÍTICO! " : ""}${dano} de dano.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
       if (naArea.length) descricao += ` A área pega também: ${naArea.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.`;
@@ -899,7 +993,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
         const marca = `${c.rodada || 1}:${c.vez}`;
         if (c.statusVez !== marca) {
           c.statusVez = marca;
-          const t = opcoes.inicioDoTurno(f, "pj") || {};
+          const t = opcoes.inicioDoTurno(f, "pj", c) || {};
           anotar(t.linhas);
           if (f.pv <= 0 || t.pula) { avancar(); continue; }
         }
@@ -912,7 +1006,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const inimigo = c.inimigos.find((i) => i.id === atual.id);
     if (!inimigo || inimigo.pv <= 0) { avancar(); continue; }
     if (opcoes.inicioDoTurno) {
-      const t = opcoes.inicioDoTurno(inimigo, "ini") || {};
+      const t = opcoes.inicioDoTurno(inimigo, "ini", c) || {};
       anotar(t.linhas);
       if (inimigo.pv <= 0 || t.pula) { avancar(); continue; }
     }
@@ -938,19 +1032,27 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const protecao = opcoes.bonusCA ? Number(opcoes.bonusCA(alvo)) || 0 : 0;
     const fixo = opcoes.bonusFixoCA ? Number(opcoes.bonusFixoCA(alvo)) || 0 : 0;
     const ca = alvo.ca + bonusCA + protecao + fixo;
+    // leva 25: condições do inimigo e do alvo no acerto (iludido −2, abençoado +1d4, alvo oculto −4...)
+    const ajusteAtq = opcoes.bonusAtaque ? opcoes.bonusAtaque(inimigo, alvo) || null : null;
+    const extraAtq = Number(ajusteAtq?.valor) || 0;
     const nat = d(20);
-    const total = nat + inimigo.ataque;
+    const total = nat + inimigo.ataque + extraAtq;
     const acertou = nat === 20 || (nat !== 1 && total >= ca);
-    let dano = 0, rolado = null;
+    let dano = 0, rolado = null, notaDano = "";
     if (acertou) {
       rolado = rolar(inimigo.dano, nat === 20);
       dano = rolado.total;
+      // resistência do herói ao elemento do golpe (Anão a veneno, Infernal a fogo, armadura infundida...)
+      if (opcoes.ajustarDanoNoHeroi) {
+        const aj = opcoes.ajustarDanoNoHeroi(inimigo, alvo, dano) || null;
+        if (aj && Number.isFinite(aj.dano)) { dano = Math.max(0, Math.round(aj.dano)); notaDano = aj.nota || ""; }
+      }
       alvo.pv = Math.max(0, alvo.pv - dano);
     }
-    const dados = { d20: nat, bonus: inimigo.ataque || 0, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
+    const dados = { d20: nat, bonus: (inimigo.ataque || 0) + extraAtq, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
       golpe: AN.golpeDoInimigo(inimigo), inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
-    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque)} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (protegido +${protecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
+    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (${opcoes.textoCA ? opcoes.textoCA(alvo) || "protegido" : "protegido"} +${protecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
     anotar(extras);
     avancar();
@@ -971,4 +1073,5 @@ module.exports = {
   RARIDADES_ITEM, OURO_INICIAL,
   ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos, golpeDaRolagem,
   ganhosDoNivel, somarPendencias, qtdPendencia, ataqueDaTecnica, ataqueDaFicha, magiaDaFicha, itemDaFicha, temItemRapido,
+  LINHAGENS, dadoMarcial, artesMarciais, resistencias, CLASSES_DE_TECNICA, STATUS_COM_ELEMENTO, MAX_SOMA_ATRIBUTOS, MAGIAS_POR_NIVEL,
 };

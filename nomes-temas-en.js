@@ -11,13 +11,14 @@
  */
 "use strict";
 
-const RACAS = ["Humano", "Anão", "Elfo", "Halfling", "Meio-orc"];
-const CLASSES = ["Guerreiro", "Ladino", "Mago", "Clérigo"];
+const RACAS = ["Humano", "Anão", "Elfo", "Halfling", "Meio-orc", "Orc", "Draconato", "Gnomo", "Infernal"];   // leva 25: as 4 últimas
+const CLASSES = ["Guerreiro", "Ladino", "Mago", "Clérigo", "Artífice", "Monge"];
 
 /** Nomes mecânicos em inglês. */
 const MECANICO = {
   Humano: "Human", Anão: "Dwarf", Elfo: "Elf", Halfling: "Halfling", "Meio-orc": "Half-orc",
   Guerreiro: "Fighter", Ladino: "Rogue", Mago: "Wizard", Clérigo: "Cleric",
+  Orc: "Orc", Draconato: "Dragonkin", Gnomo: "Gnome", Infernal: "Infernal", Artífice: "Artificer", Monge: "Monk",
 };
 const SUFIXO_RACA = (mec) => `(like ${/^[AEIOU]/.test(MECANICO[mec]) ? "an" : "a"} ${MECANICO[mec]})`;
 const SUFIXO_CLASSE = {
@@ -25,6 +26,8 @@ const SUFIXO_CLASSE = {
   Ladino: "(acts as a Rogue, with Dexterity)",
   Mago: "(casts as a Wizard, with Intelligence)",
   Clérigo: "(casts as a Cleric, with Wisdom)",
+  Artífice: "(casts as an Artificer, with Intelligence)",
+  Monge: "(fights as a Monk, with Dexterity)",
 };
 
 const DADOS = {
@@ -290,7 +293,7 @@ const DADOS = {
       ["Onmyoji", "Talisman sorcerer and reader of omens"],
       ["Temple Monk", "Shinto priest or Buddhist monk"],
     ],
-    magias: "Frost Talisman ; Thunder Seal ; Spirit Hand ; Paper Cranes ; Fan of Fire ; Sacred Barrier ; Spirit's Lullaby ; Wind Step ; Fire Arrow ; Mist Step ; Fox Eyes ; Flaming Talisman ; Wrath of Raijin ; Nullifying Seal ; Breath of the Yuki-onna ; Torii Portal ; Mountain Wind ; Castle Wall ; Shrine Flame ; Favorable Omen ; Healing Prayer ; Healing Mantra ; Cursed Touch ; Blessing of the Kami ; Blade of the Kami ; Healing Sutra ; Purifying Tea ; Ancestral Spirits ; Return of the Soul ; Komainu Guardian ; Healing Needles ; Pillar of the Sun ; Grace of Amaterasu",
+    magias: "Frost Talisman ; Thunder Seal ; Spirit Hand ; Paper Cranes ; Fan of Fire ; Sacred Barrier ; Spirit's Lullaby ; Crane Steps ; Fire Arrow ; Mist Step ; Fox Eyes ; Flaming Talisman ; Wrath of Raijin ; Nullifying Seal ; Breath of the Yuki-onna ; Torii Portal ; Mountain Wind ; Castle Wall ; Shrine Flame ; Favorable Omen ; Healing Prayer ; Healing Mantra ; Cursed Touch ; Blessing of the Kami ; Blade of the Kami ; Healing Sutra ; Purifying Tea ; Ancestral Spirits ; Return of the Soul ; Komainu Guardian ; Healing Needles ; Pillar of the Sun ; Grace of Amaterasu",
     tecnicas: "Descending Cut ; Yari Throw ; Tiger's Advance ; Circular Cut ; Tetsubo Blow ; Spirit of the Ronin ; Single Cut ; Hidden Kunai ; Blowgun ; Shadow Strike ; Longbow Arrow ; Silent Touch ; Blade of the Moon",
   },
 
@@ -367,7 +370,7 @@ const DADOS = {
       ["Protector", "Healer and generator of protective fields"],
     ],
     magias: "Freezing Blast ; Electric Touch ; Telekinesis ; Homing Blasts ; Hands of Fire ; Protective Field ; Paralyzing Touch ; Super Jump ; Heat Ray ; Short Teleport ; Heightened Sense ; Energy Blast ; Electric Discharge ; Power Nullifier ; Sudden Blizzard ; Dimensional Portal ; Arctic Breath ; Concrete Wall ; Ray of Light ; Telepathic Support ; Healing Touch ; Healing Pulse ; Draining Touch ; Aura of Courage ; Light Construct ; Healing Wave ; Purification ; Shock Aura ; Second Wind ; Holographic Guardian ; Regeneration ; Plasma Column ; Total Cure",
-    tecnicas: "Super Punch ; Thrown Baton ; Flying Charge ; Spinning Kick ; Seismic Punch ; Heroic Fury ; Final Blow ; Acrobatic Strike ; Hidden Dart ; Shadow Attack ; Perfect Aim ; Knockout Blow ; Baton in the Shadows",
+    tecnicas: "Super Punch ; Thrown Baton ; Flying Charge ; Sweeping Spin ; Seismic Punch ; Heroic Fury ; Final Blow ; Acrobatic Strike ; Hidden Dart ; Shadow Attack ; Perfect Aim ; Knockout Blow ; Baton in the Shadows",
   },
 
   "contos-sombrios": {
@@ -416,8 +419,12 @@ const lista = (s) => s.split(" ; ").map((x) => x.trim());
  * de nomes-temas.js: dá as chaves mecânicas e a ordem). Tema sem tradução: null.
  */
 function montarEn(id, pt) {
-  const d = DADOS[id];
-  if (!d || !pt) return null;
+  const d0 = DADOS[id];
+  if (!d0 || !pt) return null;
+  // leva 25: os nomes novos (nomes-leva25.js) vão no fim das listas, na mesma ordem do português
+  const L = require("./nomes-leva25").emIngles(id);
+  const d = { ...d0, racas: [...d0.racas, ...L.racas], classes: [...d0.classes, ...L.classes],
+    magias: `${d0.magias} ; ${L.magias}`, tecnicas: `${d0.tecnicas} ; ${L.tecnicas}` };
   const par = (mec, [nome, frase], sufixo) => [mec, { nome, descricao: frase.includes("(") ? frase : `${frase} ${sufixo}` }];
   const magias = lista(d.magias), tecnicas = lista(d.tecnicas);
   const chavesM = Object.keys(pt.magias), chavesT = Object.keys(pt.tecnicas);

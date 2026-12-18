@@ -119,7 +119,8 @@ test("area.js: explosão em volta do alvo, aura em volta de quem conjura, cone �
   // o catálogo: as 7 magias de área
   assert.deepEqual(C.MAGIAS.filter((m) => m.area).map((m) => `${m.nome}: ${m.area.forma} ${m.area.tamanho}`), [
     "Mãos Flamejantes: cone 3", "Bola de Fogo: explosao 2", "Relâmpago: linha 12", "Tempestade de Gelo: explosao 2",
-    "Cone de Frio: cone 6", "Espíritos Guardiões: aura 2", "Coluna de Chamas: explosao 1"]);
+    "Cone de Frio: cone 6", "Espíritos Guardiões: aura 2", "Coluna de Chamas: explosao 1",
+    "Granada Alquímica: explosao 1", "Canhão Arcano: linha 8", "Tempestade de Engrenagens: aura 2"]);   // leva 25: Artífice
 });
 
 test("rolagem de área: o alvo leva o dano todo; os outros, o mesmo dado, ou metade se passarem na salvaguarda; errou, ninguém", () => {
@@ -205,5 +206,5 @@ test("Golpe giratório do Guerreiro: avança até o alvo e acerta também os ini
   const pv = Object.fromEntries(lerCombate(codigo).inimigos.map((i) => [i.id, i.pv]));
   assert.ok(pv.ini_0 < 99 && pv.ini_1 < 99, JSON.stringify(pv));
   assert.equal(pv.ini_2, 99, "longe: fora do giro");
-  assert.deepEqual(C.TECNICAS.filter((t) => t.area).map((t) => t.nome), ["Golpe giratório"]);
+  assert.deepEqual(C.TECNICAS.filter((t) => t.area).map((t) => t.nome), ["Golpe giratório", "Chute Giratório"]);   // leva 25: Monge
 });

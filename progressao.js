@@ -48,6 +48,15 @@ const SUBCLASSES = {
     curandeiro: { nome: "Curandeiro", nomeEn: "Healer", descricao: "+2 em toda cura que você conjura.", descricaoEn: "+2 to every healing spell you cast.", cura: 2 },
     combatente: { nome: "Combatente", nomeEn: "Battler", descricao: "+1 nos ataques.", descricaoEn: "+1 to attacks." , ataque: 1 },
   },
+  // leva 25
+  Artífice: {
+    alquimista: { nome: "Alquimista", nomeEn: "Alchemist", descricao: "+2 em toda cura e +2 no dano de fogo e de veneno.", descricaoEn: "+2 to all healing and +2 to fire and poison damage.", cura: 2, danoElemento: { fogo: 2, veneno: 2 } },
+    artilheiro: { nome: "Artilheiro", nomeEn: "Artillerist", descricao: "+2 de dano com magias.", descricaoEn: "+2 damage with spells.", danoMagia: 2 },
+  },
+  Monge: {
+    punho_aberto: { nome: "Punho Aberto", nomeEn: "Open Hand", descricao: "+2 de dano no golpe desarmado e nas técnicas.", descricaoEn: "+2 damage on unarmed strikes and techniques.", danoDesarmado: 2 },
+    caminho_sereno: { nome: "Caminho Sereno", nomeEn: "Serene Path", descricao: "+1 na CA e +2 em toda cura.", descricaoEn: "+1 AC and +2 to all healing.", ca: 1, cura: 2 },
+  },
 };
 
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -92,11 +101,13 @@ function daFicha(v, classe, nivel) {
 
 /** Somas dos talentos e da subclasse de uma ficha. Sem nada escolhido, tudo neutro. */
 function efeitos(f) {
-  const e = { ca: 0, ataque: 0, dano: 0, danoMagia: 0, danoChefe: 0, cura: 0, critMin: 20, iniciativa: 0, xpMult: 1, ouroMult: 1, pericias: {}, talentos: new Set() };
+  const e = { ca: 0, ataque: 0, dano: 0, danoMagia: 0, danoChefe: 0, danoDesarmado: 0, danoElemento: {}, cura: 0, critMin: 20, iniciativa: 0, xpMult: 1, ouroMult: 1, pericias: {}, talentos: new Set() };
   if (!f || typeof f !== "object") return e;
   const sub = SUBCLASSES[f.classe]?.[idDe(f.subclasse)];
   if (sub) {
     e.ca += sub.ca || 0; e.ataque += sub.ataque || 0; e.dano += sub.dano || 0; e.danoMagia += sub.danoMagia || 0; e.cura += sub.cura || 0;
+    e.danoDesarmado += sub.danoDesarmado || 0;
+    for (const [el, v] of Object.entries(sub.danoElemento || {})) e.danoElemento[el] = (e.danoElemento[el] || 0) + v;
     if (sub.critMin) e.critMin = Math.min(e.critMin, sub.critMin);
     for (const [p, b] of Object.entries(sub.pericias || {})) e.pericias[p] = (e.pericias[p] || 0) + b;
   }
@@ -105,6 +116,7 @@ function efeitos(f) {
   if (e.talentos.has("olhar_atento")) e.critMin = Math.min(e.critMin, 19);
   if (e.talentos.has("aprendizado_rapido")) e.xpMult = 1.25;
   if (e.talentos.has("pes_ligeiros")) e.iniciativa += 2;
+  if (f.raca === "Elfo") e.iniciativa += 1;                     // leva 25: reflexos élficos
   if (e.talentos.has("negociador")) e.ouroMult = 1.2;
   if (e.talentos.has("cacador_de_gigantes")) e.danoChefe = 2;
   // Peças vestidas: CA e iniciativa somam aqui; acerto, magia, salvaguardas e perícias, em aoMontarRolagem

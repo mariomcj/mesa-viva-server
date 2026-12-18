@@ -42,6 +42,13 @@ const DESCRICOES_MAGIAS = [
   "Removes a poison, a disease or a paralysis.", "Protective spirits wound whoever comes close.", "Brings back someone who has just fallen.",
   "A spectral guardian strikes the enemy.", "An intense light that closes deep wounds.", "A column of sacred fire comes down from the sky.",
   "A wave of light that restores almost all of an ally's health.",
+  // leva 25: Artífice
+  "A spark of energy fired from a device.", "Gears spin around an ally and deflect blows.", "Runes light up on an ally's weapon and charge it with energy.",
+  "A flask that bursts into fire and sets ablaze whoever doesn't dodge, up to 1 square from the target.",
+  "Patches and sparks close wounds (heals 1d8 + Intelligence).", "A net of steel wires that closes over the enemy.",
+  "A thick cloud that hides you and whoever is close.", "A blast of energy that crosses the whole line, up to 8 squares.",
+  "Plates and runes cover an ally like living armor.", "A projectile that chases the target and explodes on it.",
+  "Gears and blades spin around you, wounding and slowing enemies up to 2 squares away.",
 ];
 const DESCRICOES_TECNICAS = [
   "A blow with the full weight of the body.", "Throws a weapon with strength and precision.", "Rushes forward and strikes with the momentum of the run.",
@@ -49,6 +56,11 @@ const DESCRICOES_TECNICAS = [
   "A single blow that decides the battle.", "A light weapon in the weak spot, when the target is distracted.", "A sure shot from the shadows.",
   "Appears behind the target and strikes where it hurts most.", "Aims calmly and hits the gap in the armor.",
   "A silent blow that drops almost anyone.", "Vanishes into the shadow and reappears with the blade in the target.",
+  // leva 25: Monge
+  "A quick sequence of punches and kicks.", "Runs as light as the wind.", "A blow to a vital point: the target makes a Constitution save or loses the turn.",
+  "Stands on guard and dodges everything.", "A spinning kick that hits the target and every enemy right next to you.",
+  "A palm strike that throws the target 3 squares back.", "Breathes deeply and closes their own wounds.", "A palm strike with the strength of a dragon.",
+  "A deadly vibration: the target makes a Constitution save or loses the turn.",
 ];
 const ARMAS = {
   Adaga: "Dagger", Azagaia: "Javelin", Bordão: "Quarterstaff", Clava: "Club", "Clava grande": "Greatclub", "Foice curta": "Sickle",
@@ -59,7 +71,7 @@ const ARMAS = {
   Pique: "Pike", Rapieira: "Rapier", Tridente: "Trident", "Arco longo": "Longbow", "Besta de mão": "Hand crossbow", "Besta pesada": "Heavy crossbow",
   // ataques padrão das classes e apelidos comuns
   Cajado: "Staff", Martelo: "Hammer", "Golpe de escudo": "Shield bash", "Centelha Arcana": "Arcane Spark", "Luz Sagrada": "Sacred Light",
-  "Golpe desarmado": "Unarmed strike", Espada: "Sword", Machado: "Axe", Arco: "Bow", Besta: "Crossbow", Faca: "Knife", Punhal: "Dagger",
+  "Golpe desarmado": "Unarmed strike", Manoplas: "Gauntlets", Shuriken: "Shuriken", Pistola: "Pistol", Mosquete: "Musket", Espada: "Sword", Machado: "Axe", Arco: "Bow", Besta: "Crossbow", Faca: "Knife", Punhal: "Dagger",
 };
 const ITENS = {
   "Ataduras limpas": "Clean bandages", "Poção de cura": "Healing potion", "Poção de cura maior": "Greater healing potion",
@@ -86,6 +98,12 @@ const OUTROS = {
   // elementos e condições
   fogo: "fire", gelo: "ice", raio: "lightning", veneno: "poison", luz: "radiant", sombra: "shadow",
   envenenado: "poisoned", "em chamas": "on fire", atordoado: "stunned", protegido: "protected", regenerando: "regenerating",
+  // leva 25: condições das magias e técnicas de efeito, linhagens, joias da forja
+  abençoado: "blessed", orientado: "guided", "com escudo arcano": "shielded", adormecido: "asleep", veloz: "hasted", lento: "slowed",
+  preso: "restrained", oculto: "hidden", "com a arma infundida": "with an infused weapon", marcado: "marked", focado: "focused",
+  iludido: "deceived", blindado: "armored",
+  Rubi: "Ruby", Safira: "Sapphire", Topázio: "Topaz", Esmeralda: "Emerald", Diamante: "Diamond", Ônix: "Onyx",
+  Agressivo: "Aggressive", "Sopro dracônico": "Draconic breath", "Truque de ilusão": "Illusion trick",
   // reputação
   aliados: "allies", "bem-vistos": "well regarded", neutros: "neutral", malvistos: "distrusted", inimigos: "enemies",
   // espaços de equipamento
@@ -119,6 +137,7 @@ function dicionario() {
   C.MAGIAS.forEach((m, i) => { por(m.nome, classico.magias[m.nome]); por(m.descricao, DESCRICOES_MAGIAS[i]); });
   C.TECNICAS.forEach((t, i) => { por(t.nome, classico.tecnicas[t.nome]); por(t.descricao, DESCRICOES_TECNICAS[i]); });
   for (const p of EQ.PECAS) por(p.base, p.en);
+  { const FJ = require("./forja"); for (const t of Object.keys(FJ.JOIAS)) for (const q of FJ.QUALIDADES) { const j = FJ.joiaDoCodigo(`${t}:${q.id}`); por(j.nome, j.nomeEn); } }
   for (const t of Object.values(PG.TALENTOS)) { por(t.nome, t.nomeEn); por(t.descricao, t.descricaoEn); }
   for (const lista of Object.values(PG.SUBCLASSES)) for (const s of Object.values(lista)) { por(s.nome, s.nomeEn); por(s.descricao, s.descricaoEn); }
   // nomes de cada tema (o clássico por último: os mecânicos já entraram acima)
@@ -578,6 +597,77 @@ const FRASES = [
   ["{u} insuficiente: {t} custa {n} e você tem {m}.", "Not enough {u}: {t} costs {n} and you have {m}."],
   ["Este pedido já está {a}.", "This order is already {a}."],
   ["{a}: terreno aberto com alguns obstáculos", "{a}: open ground with a few obstacles"],
+  // ── Leva 25: condições, magias e técnicas de efeito, raças ──
+  ["{a} não cai no sono (elfo).", "{a} doesn't fall asleep (elf)."],
+  ["{a} se recupera e age (não perde a vez duas vezes seguidas).", "{a} recovers and acts (no one loses two turns in a row)."],
+  ["{a} está {t} e perde a vez.", "{a} is {t} and loses the turn."],
+  ["{a} sofre {n} de dano por estar {t} (resiste: metade) e cai.", "{a} takes {n} damage from being {t} (resists: half) and falls."],
+  ["{a} sofre {n} de dano por estar {t} (resiste: metade).", "{a} takes {n} damage from being {t} (resists: half)."],
+  ["{a} acorda com o golpe.", "{a} wakes up from the blow."],
+  ["{a} é jogado {t} para trás.", "{a} is thrown {t} back."],
+  ["{a} é empurrado {t} para longe.", "{a} is pushed {t} away."],
+  ["{a} não sai do lugar: não há espaço atrás.", "{a} doesn't budge: there's no room behind."],
+  ["{a} resiste (salvaguarda {b} vs CD {n}).", "{a} resists (saving throw {b} vs DC {n})."],
+  ["{a} falha (salvaguarda {b} vs CD {n}).", "{a} fails (saving throw {b} vs DC {n})."],
+  ["{a} falha (salvaguarda {b} vs CD {n}) e perde: {c}.", "{a} fails (saving throw {b} vs DC {n}) and loses: {c}."],
+  ["{a} resiste ao efeito de {b} (salvaguarda de {t} {c} vs CD {n}).", "{a} resists {b}'s effect ({t} saving throw {c} vs DC {n})."],
+  ["{a} prende o golpe com magia (salvaguarda de {t} {c} vs CD {n}): {x}", "{a} binds the blow with magic ({t} saving throw {c} vs DC {n}): {x}"],
+  ["{a} se recusa a cair e fica com 1 PV (fúria do meio-orc).", "{a} refuses to fall and stays at 1 HP (half-orc fury)."],
+  ["Repreensão infernal: chamas envolvem {a}, {n} de fogo — e cai.", "Hellish rebuke: flames engulf {a}, {n} fire damage — and it falls."],
+  ["Repreensão infernal: chamas envolvem {a}, {n} de fogo.", "Hellish rebuke: flames engulf {a}, {n} fire damage."],
+  ["Repreensão infernal: chamas envolvem {a}, {n} de fogo ({b}).", "Hellish rebuke: flames engulf {a}, {n} fire damage ({b})."],
+  ["{a} desmorona.", "{a} crumbles."],
+  ["{a} cai no sono.", "{a} falls asleep."],
+  ["{a} caem no sono.", "{a} fall asleep."],
+  ["{a} resiste ao sono: tem vida demais.", "{a} resists the sleep: too much health."],
+  ["Uma parede de pedra sobe entre {a} e {b}: {c} (por {n} rodadas).", "A stone wall rises between {a} and {b}: {c} (for {n} rounds)."],
+  ["{a} se livra de: {b} e recupera {n} PV.", "{a} is freed from: {b} and recovers {n} HP."],
+  ["{a} se livra de: {b}.", "{a} is freed from: {b}."],
+  ["{a} não tinha nada a tirar e recupera {n} PV.", "{a} had nothing to remove and recovers {n} HP."],
+  ["{a} não tinha nada a tirar.", "{a} had nothing to remove."],
+  ["{a} ganha {t} de movimento neste turno.", "{a} gains {t} of movement this turn."],
+  ["{a} recupera {n} PV.", "{a} recovers {n} HP."],
+  ["Dano extra: {a}.", "Extra damage: {a}."],
+  ["Sorte de halfling: {a} rola de novo o 1 e tira {n}.", "Halfling luck: {a} rerolls the 1 and gets {n}."],
+  ["{a} avança com fúria: +3 casas neste turno.", "{a} charges in fury: +3 squares this turn."],
+  ["{a} parte para cima com fúria (+2 para acertar neste turno).", "{a} goes in with fury (+2 to hit this turn)."],
+  ["{a} cria uma ilusão que confunde {b}.", "{a} creates an illusion that confuses {b}."],
+  ["{a} solta o sopro dracônico ({t}, CD {n}): {b}", "{a} unleashes the draconic breath ({t}, DC {n}): {b}"],
+  ["Essa magia é para um inimigo.", "That spell is for an enemy."],
+  ["Não há inimigos de pé.", "There are no enemies standing."],
+  ["{t}: só uma vez por combate.", "{t}: only once per combat."],
+  ["Sua raça não tem essa ação.", "Your race doesn't have that action."],
+  ["Só no combate.", "Only in combat."],
+  ["{a} está longe demais.", "{a} is too far away."],
+  ["{a} está fora do sopro (cone de 3 casas).", "{a} is outside the breath (3-square cone)."],
+  ["{t} não é um ataque: {a} usa na vez, pelo botão.", "{t} is not an attack: {a} uses it on their turn, with the button."],
+  ["Só o dono da mesa muda os dados reais.", "Only the table owner can change the real dice setting."],
+  ["O dono da mesa deixou só a rolagem automática.", "The table owner allowed only automatic rolls."],
+  ["Joia para a forja: +{a} de {t} numa arma (a partir do nível {n}).", "Gem for the forge: +{a} {t} on a weapon (from level {n})."],
+  // ── Leva 25: forja ──
+  ["Essa arma não está no seu inventário.", "That weapon isn't in your inventory."],
+  ["Você não tem essa joia.", "You don't have that gem."],
+  ["{t} pede o nível {n}.", "{t} requires level {n}."],
+  ["{t} não tem encaixe livre ({n} no total; aumente a potência para ter mais).", "{t} has no free socket ({n} in total; raise its potency to get more)."],
+  ["{t} não tem encaixe livre ({n} no total).", "{t} has no free socket ({n} in total)."],
+  ["Falta ouro: engastar custa {n}.", "Not enough gold: socketing costs {n}."],
+  ["Seu inventário está cheio: libere espaço para separar a arma.", "Your inventory is full: free up space to split the weapon."],
+  ["Seu inventário está cheio: libere espaço para guardar a joia.", "Your inventory is full: free up space to keep the gem."],
+  ["{a} engasta {t} na arma: agora é {u} (−{n} de ouro).", "{a} sockets {t} into the weapon: it's now {u} (−{n} gold)."],
+  ["Essa arma não tem joias.", "That weapon has no gems."],
+  ["Escolha uma das joias da arma.", "Choose one of the weapon's gems."],
+  ["Falta ouro: tirar a joia custa {n}.", "Not enough gold: removing the gem costs {n}."],
+  ["{a} tira {t} de {u} (−{n} de ouro).", "{a} removes {t} from {u} (−{n} gold)."],
+  ["{a} tira {t} de {u}.", "{a} removes {t} from {u}."],
+  ["{t} já está na potência máxima (+3).", "{t} is already at maximum potency (+3)."],
+  ["A potência +{n} pede o nível {m}.", "Potency +{n} requires level {m}."],
+  ["Falta ouro: a potência +{n} custa {m}.", "Not enough gold: potency +{n} costs {m}."],
+  ["{a} reforça a arma na forja: agora é {t} (−{n} de ouro).", "{a} strengthens the weapon at the forge: it's now {t} (−{n} gold)."],
+  ["{t} já é da melhor qualidade.", "{t} is already of the best quality."],
+  ["Precisa de 3 {t}: você tem {n}.", "You need 3 {t}: you have {n}."],
+  ["Falta ouro: combinar custa {n}.", "Not enough gold: combining costs {n}."],
+  ["{a} funde 3 {t} em {u} (−{n} de ouro).", "{a} fuses 3 {t} into {u} (−{n} gold)."],
+  ["{a} funde 3 {t} em {u}.", "{a} fuses 3 {t} into {u}."],
 ];
 
 /** Trechos que aparecem dentro de outras frases (rolagens e golpes dos inimigos). */

@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const R = require("./regras");
+const C = require("./catalogo");
 
 const inteiro = (v, min, max, padrao = min) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : padrao; };
 const curto = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -178,53 +179,105 @@ function danoComElemento(dano, elemento, alvo, mundo) {
 }
 
 // ── Condições com duração em turnos ──
-const NOME_STATUS = { envenenado: "envenenado", em_chamas: "em chamas", atordoado: "atordoado", protegido: "protegido", regenerando: "regenerando" };
+const NOME_STATUS = { envenenado: "envenenado", em_chamas: "em chamas", atordoado: "atordoado", protegido: "protegido", regenerando: "regenerando",
+  // leva 25
+  abencoado: "abençoado", orientado: "orientado", escudo: "com escudo arcano", adormecido: "adormecido", veloz: "veloz", lento: "lento",
+  preso: "preso", oculto: "oculto", infundido: "com a arma infundida", marcado: "marcado", focado: "focado", iludido: "iludido", blindado: "blindado" };
 const DANO_POR_TURNO = { envenenado: 2, em_chamas: 3 };
+const ELEMENTO_DO_STATUS = { envenenado: "veneno", em_chamas: "fogo" };
 const CURA_POR_TURNO = { regenerando: 2 };
 const BONUS_PROTEGIDO = 2;
+/** CA de quem está com a condição (vale para personagens e inimigos): escudo +5, blindado +3, protegido +2, lento e preso −2. */
+const CA_DO_STATUS = { protegido: 2, escudo: 5, blindado: 3, lento: -2, preso: -2 };
+/** Acerto de QUEM ATACA alguém com a condição: oculto −4 (difícil de ver), marcado e adormecido +2. */
+const ACERTO_CONTRA_STATUS = { oculto: -4, marcado: 2, adormecido: 2 };
+/** Condições que fazem perder a vez. */
+const PERDE_A_VEZ = ["atordoado", "adormecido"];
+/** Condições boas (a Contramágica desfaz as do inimigo). */
+const STATUS_BONS = ["protegido", "regenerando", "abencoado", "orientado", "escudo", "veloz", "oculto", "infundido", "focado", "blindado"];
+/** Condições ruins (a Restauração Menor tira as do aliado). */
+const STATUS_RUINS = ["envenenado", "em_chamas", "atordoado", "adormecido", "lento", "preso", "iludido", "marcado"];
 const turnos = (n) => `${n} ${n === 1 ? "turno" : "turnos"}`;
 
-/** Põe (ou renova) uma condição em uma ficha ou inimigo. Devolve a linha do diário, ou "" se nada mudou. */
-function aplicarStatus(alvo, tipo, duracao) {
+/**
+ * Põe (ou renova) uma condição em uma ficha ou inimigo. Devolve a linha do diário, ou "" se nada mudou.
+ * `elemento`: o da arma infundida ou da armadura (blindado). Elfo não dorme (imune a adormecido).
+ */
+function aplicarStatus(alvo, tipo, duracao, elemento = "") {
   if (!alvo || !R.STATUS.includes(tipo) || !(alvo.pv > 0)) return "";
+  if (tipo === "adormecido" && alvo.raca === "Elfo") return `${alvo.nome} não cai no sono (elfo).`;
   const n = inteiro(duracao, 1, R.MAX_TURNOS_STATUS, 2);
   const lista = R.statusValidos(alvo.status);
   const atual = lista.find((s) => s.tipo === tipo);
-  if (atual) { if (atual.turnos >= n) return ""; atual.turnos = n; }
-  else lista.push({ tipo, turnos: n });
+  const el = R.STATUS_COM_ELEMENTO.includes(tipo) && elemento ? elemento : "";
+  if (atual) { if (atual.turnos >= n && (atual.elemento || "") === el) return ""; atual.turnos = Math.max(atual.turnos, n); if (el) atual.elemento = el; }
+  else lista.push({ tipo, turnos: n, ...(el ? { elemento: el } : {}) });
   alvo.status = lista;
   return `${alvo.nome} fica ${NOME_STATUS[tipo]} por ${turnos(n)}.`;
+}
+/** Tira condições de uma ficha ou inimigo. Devolve os nomes das que saíram. */
+function removerStatus(alvo, tipos) {
+  const lista = R.statusValidos(alvo?.status);
+  const saem = lista.filter((s) => tipos.includes(s.tipo));
+  if (!saem.length) return [];
+  alvo.status = lista.filter((s) => !tipos.includes(s.tipo));
+  return saem.map((s) => NOME_STATUS[s.tipo]);
 }
 
 /**
  * Começo do turno de quem tem condições: aplica dano ou cura, desconta um turno de cada uma e diz se perde a vez.
  * Devolve { linhas, pula, mudou }. Altera `alvo` (pv e status).
+ * Ninguém perde duas vezes seguidas (leva 25): quem perdeu a última se recupera. `c` (o combate) guarda isso.
+ * Dano de condição respeita a resistência (Anão ao veneno, Infernal ao fogo, armadura infundida).
  */
-function processarStatus(alvo) {
+function processarStatus(alvo, c = null) {
   const lista = R.statusValidos(alvo?.status);
-  if (!lista.length || !(alvo.pv > 0)) return { linhas: [], pula: false, mudou: false };
+  const id = alvo?.uid || alvo?.id;
+  const pulos = c && typeof c === "object" ? (c.pulou && typeof c.pulou === "object" ? c.pulou : (c.pulou = {})) : null;
+  if (!lista.length || !(alvo.pv > 0)) { if (pulos && id) delete pulos[id]; return { linhas: [], pula: false, mudou: false }; }
   const linhas = [];
   let pula = false;
+  const perdeuAntes = !!(pulos && id && pulos[id]);
   for (const s of lista) {
     if (DANO_POR_TURNO[s.tipo] && alvo.pv > 0) {
-      const v = DANO_POR_TURNO[s.tipo];
+      let v = DANO_POR_TURNO[s.tipo];
+      const resiste = R.resistencias(alvo).includes(ELEMENTO_DO_STATUS[s.tipo]);
+      if (resiste) v = Math.max(1, Math.floor(v / 2));
       alvo.pv = Math.max(0, alvo.pv - v);
-      linhas.push(`${alvo.nome} sofre ${v} de dano por estar ${NOME_STATUS[s.tipo]}${alvo.pv <= 0 ? " e cai" : ""}.`);
+      linhas.push(`${alvo.nome} sofre ${v} de dano por estar ${NOME_STATUS[s.tipo]}${resiste ? " (resiste: metade)" : ""}${alvo.pv <= 0 ? " e cai" : ""}.`);
     }
     if (CURA_POR_TURNO[s.tipo] && alvo.pv > 0 && alvo.pv < alvo.pvMax) {
       const v = Math.min(CURA_POR_TURNO[s.tipo], alvo.pvMax - alvo.pv);
       alvo.pv += v;
       linhas.push(`${alvo.nome} recupera ${v} PV por estar regenerando.`);
     }
-    if (s.tipo === "atordoado" && alvo.pv > 0) { pula = true; linhas.push(`${alvo.nome} está atordoado e perde a vez.`); }
+    if (PERDE_A_VEZ.includes(s.tipo) && alvo.pv > 0 && !pula) {
+      if (perdeuAntes) { s.turnos = 0; linhas.push(`${alvo.nome} se recupera e age (não perde a vez duas vezes seguidas).`); continue; }
+      pula = true;
+      linhas.push(`${alvo.nome} está ${NOME_STATUS[s.tipo]} e perde a vez.`);
+    }
     s.turnos -= 1;
     if (s.turnos <= 0 && alvo.pv > 0) linhas.push(`${alvo.nome} não está mais ${NOME_STATUS[s.tipo]}.`);
   }
   alvo.status = alvo.pv > 0 ? lista.filter((s) => s.turnos > 0) : [];
+  if (pulos && id) { if (pula) pulos[id] = true; else delete pulos[id]; }
   return { linhas, pula, mudou: true };
 }
 const temStatus = (alvo, tipo) => R.statusValidos(alvo?.status).some((s) => s.tipo === tipo);
+const statusDe = (alvo, tipo) => R.statusValidos(alvo?.status).find((s) => s.tipo === tipo) || null;
 const descreverStatus = (alvo) => R.statusValidos(alvo?.status).map((s) => `${NOME_STATUS[s.tipo]} (${turnos(s.turnos)})`).join(", ");
+/** CA que as condições dão (ou tiram): { valor, texto } — "escudo +5, lento −2". */
+function caDasCondicoes(alvo) {
+  let valor = 0;
+  const partes = [];
+  for (const s of R.statusValidos(alvo?.status)) {
+    const v = CA_DO_STATUS[s.tipo];
+    if (!v) continue;
+    valor += v;
+    partes.push(`${NOME_STATUS[s.tipo]} ${R.sinal(v)}`);
+  }
+  return { valor, texto: partes.join(", ") };
+}
 
 // ── Inimigos que fogem ──
 /**
@@ -401,7 +454,8 @@ function instalar(d) {
     if (!rol || typeof rol !== "object") return rol;
     const mundo = normalizarMundo(ctx.mesa?.mundo);
     if (rol.tipo === "ataque") {
-      const el = elementoDoNome(rol.motivo) || elementoDoNome(String(rol.rotulo || "").split(" vs ")[0]);
+      const cat = C.magiaDoCatalogo(rol.motivo) || C.tecnicaDoCatalogo(rol.motivo);
+      const el = cat?.elemento || elementoDoNome(rol.motivo) || elementoDoNome(String(rol.rotulo || "").split(" vs ")[0]);
       if (el) rol.elemento = el;
     } else {
       const aj = ajusteDoAmbiente(mundo, rol.rotulo);
@@ -432,13 +486,15 @@ function instalar(d) {
     const mudadas = new Set();
     return {
       mudadas,
-      inicioDoTurno: seguro("inicioDoTurno", (alvo, tipo) => {
-        const r = processarStatus(alvo);
+      inicioDoTurno: seguro("inicioDoTurno", (alvo, tipo, c) => {
+        const r = processarStatus(alvo, c);
         if (r.mudou && tipo === "pj") mudadas.add(alvo);
         return r;
       }, { linhas: [], pula: false }),
       foge: seguro("foge", (inimigo, c, alvos) => inimigoFoge(inimigo, c, alvos.length), false),
-      bonusCA: seguro("bonusCA", (alvo) => (temStatus(alvo, "protegido") ? BONUS_PROTEGIDO : 0), 0),
+      // protegido +2, escudo +5, blindado +3, lento e preso −2 (leva 25)
+      bonusCA: seguro("bonusCA", (alvo) => caDasCondicoes(alvo).valor, 0),
+      textoCA: seguro("textoCA", (alvo) => caDasCondicoes(alvo).texto, ""),
     };
   }
   /** Fim do combate: as condições não saem da luta. */
@@ -589,4 +645,5 @@ module.exports = {
   CLIMAS, PERIODOS, ENCONTROS, INTERVALO_DE_ENCONTROS, TIPOS_DE_LUGAR, VARIANTES_POR_TIPO, NOME_STATUS,
   normalizarMundo, aplicarMemoria, chaveDeFato, nomeDaReputacao, sortearEncontro, ajusteDoAmbiente, chanceDeSucesso,
   elementoDoNome, danoComElemento, aplicarStatus, processarStatus, temStatus, inimigoFoge, seloDaRolagem, tipoDeLugar, slug, instalar,
+  CA_DO_STATUS, ACERTO_CONTRA_STATUS, PERDE_A_VEZ, STATUS_BONS, STATUS_RUINS, STATUS_DO_CRITICO, removerStatus, statusDe, caDasCondicoes, descreverStatus,
 };

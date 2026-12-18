@@ -9,6 +9,7 @@
  */
 "use strict";
 const R = require("./regras");
+const FJ = require("./forja");
 const PG = require("./progressao");
 const C = require("./catalogo");
 const EQ = require("./equipamentos");
@@ -109,9 +110,11 @@ const itemDe = (base, raridade, qtd = 1) => ({ nome: base.nome, qtd, tipo: base.
 function gerarSaque(ficha, rng = Math.random) {
   const nivel = ficha?.nivel || 1;
   const r1 = sortearRaridade(nivel, rng), r2 = sortearRaridade(nivel, rng), r3 = sortearRaridade(nivel, rng);
-  const tipos = R.ehConjurador(ficha?.classe) ? ["pocao", "tonico", "ouro"] : ["pocao", "ouro"];
+  // leva 25: a joia da forja entra entre as opções (qualidade pela raridade, sem passar do que o nível usa)
+  const tipos = R.ehConjurador(ficha?.classe) ? ["pocao", "tonico", "ouro", "joia"] : ["pocao", "ouro", "joia"];
   const qual = tipos[Math.min(tipos.length - 1, Math.floor(rng() * tipos.length))];
   const consumivel = qual === "ouro" ? { tipo: "ouro", raridade: r1, ouro: OURO_DA_BOLSA[r1] }
+    : qual === "joia" ? (() => { const j = FJ.joiaDoSaque(nivel, r1, rng); return { tipo: "item", raridade: j.raridade, item: j }; })()
     : { tipo: "item", raridade: r1, item: itemDe((qual === "tonico" ? TONICOS : POCOES)[r1], r1) };
   return [
     consumivel,
@@ -141,6 +144,8 @@ const ARMAS_DA_LOJA = {
   Ladino: ["Adaga", "Espada curta", "Rapieira", "Arco curto", "Besta de mão"],
   Mago: ["Adaga", "Bordão", "Besta leve"],
   Clérigo: ["Maça", "Martelo leve", "Lança", "Besta leve"],
+  Artífice: ["Martelo leve", "Besta leve", "Besta de mão", "Pistola", "Mosquete"],
+  Monge: ["Manoplas", "Shuriken", "Bordão", "Espada curta", "Lança"],
 };
 /** Preço na loja das armas e peças incomuns (a loja não vende do raro para cima: essas só no saque). */
 const PRECO_ARMA_LOJA = 130;
@@ -158,7 +163,7 @@ function lojaDaFicha(f) {
     .map((a) => ({ id: `arma:${a.nome}`, preco: PRECO_ARMA_LOJA, item: itemDaArma(f, a, RARIDADE_DA_LOJA) }));
   const pecas = EQ.PECAS_NOVAS.filter((p) => EQ.veste(classe, p))
     .map((p) => ({ id: `peca:${p.base}`, preco: PRECO_PECA_LOJA, item: EQ.itemDaPeca(p, RARIDADE_DA_LOJA, classe) }));
-  return [...LOJA, ...(classe ? [...armas, ...pecas] : [])];
+  return [...LOJA, ...FJ.lojaDeJoias(), ...(classe ? [...armas, ...pecas] : [])];   // leva 25: joias lascadas e imperfeitas
 }
 
 /** Serviço: uma noite na estalagem recupera toda a vida e a mana de quem paga. */
@@ -177,7 +182,9 @@ const PRECO_POCAO = { comum: 25, incomum: 60, raro: 140, epico: 300, lendario: 7
 const PRECO_TONICO = { comum: 15, incomum: 45, raro: 110, epico: 240, lendario: 550 };
 /** Quanto a loja paga por um item da ficha: relíquias pelo valor cheio, poções e tônicos por 40% do preço. 0 = não compra. */
 function valorDeVenda(item) {
-  if (item?.arma) return VALOR_DA_ARMA[item.raridade] || VALOR_DA_ARMA.comum;     // arma do saque
+  if (item?.joia) return FJ.valorDeVenda(item.joia);                                // joia da forja
+  if (item?.arma) return (VALOR_DA_ARMA[item.raridade] || VALOR_DA_ARMA.comum)      // arma do saque (com as joias engastadas)
+    + (item.arma.joias || []).reduce((s, c) => s + FJ.valorDeVenda(c), 0);
   if (item?.peca) return EQ.VALOR_DA_PECA[item.raridade] || EQ.VALOR_DA_PECA.comum; // peça de equipamento
   const k = R.chave(item?.nome || "");
   const igual = (b) => R.chave(b.nome) === k;
@@ -411,8 +418,10 @@ function instalar(d) {
       ouro: f?.ouro || 0,
       aberta: !!f && ctx.mesa.fase === "jogo" && !ctx.mesa.combate,
       // armas e peças vêm depois dos consumíveis (o app antigo mostra todas na mesma lista)
-      itens: lojaDaFicha(f).map((l) => ({ id: l.id, preco: l.preco, nome: nomeNoIdioma(l.item.nome, idioma), tipo: l.item.tipo, efeito: l.item.efeito,
+      // joias só para o app com a forja (0.2.16+27): o antigo mostraria 12 itens que não tem onde usar
+      itens: lojaDaFicha(f).filter((l) => !l.item.joia || require("./aviso-versao").buildDoApp(req.get("x-app-build")) >= 27).map((l) => ({ id: l.id, preco: l.preco, nome: nomeNoIdioma(l.item.nome, idioma), tipo: l.item.tipo, efeito: l.item.efeito,
         raridade: l.item.raridade, ...(l.item.arma ? { categoria: "arma", descricao: l.item.descricao } : {}),
+        ...(l.item.joia ? { categoria: "joia", descricao: l.item.descricao } : {}),
         ...(l.item.peca ? { categoria: "peca", espaco: l.item.peca.espaco, descricao: l.item.descricao, texto: EQ.textoDaPeca(l.item.peca, idioma) } : {}) })),
       estalagem: { preco: precoDaEstalagem(f) },
       vender: (f?.inventario || []).map((it) => ({ item: it.nome, nome: nomeNoIdioma(it.nome, idioma), qtd: it.qtd, valor: valorDeVenda(it), raridade: it.raridade || "comum" })).filter((v) => v.valor > 0),

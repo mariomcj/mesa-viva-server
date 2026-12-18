@@ -4,6 +4,10 @@
  */
 "use strict";
 
+// os testes de API conferem os números exatos dos inimigos do Mestre falso: sem o ajuste ao grupo (leva 25),
+// que tem testes próprios (balanco.test.js)
+if (process.env.BALANCO_GRUPO === undefined) process.env.BALANCO_GRUPO = "0";
+
 const contagem = { texto: 0, imagem: 0, arco: 0 };
 // portaoImagem: se for uma Promise, as imagens esperam por ela (para testar imagem que chega atrasada)
 const registro = { ultimoPrompt: "", imagens: [], pedidosImagem: [], portaoImagem: null,
