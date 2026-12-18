@@ -40,9 +40,9 @@ const TRACOS = {
 };
 /** Ações de raça (o app mostra o botão quando a raça tem e ainda não usou no combate). */
 const ACOES_RACIAIS = {
-  Orc: { id: "agressivo", nome: "Agressivo", nomeEn: "Aggressive", bonus: true, porCombate: false, resumo: "avança até 3 casas a mais (ação bônus)" },
-  Draconato: { id: "sopro", nome: "Sopro dracônico", nomeEn: "Draconic breath", bonus: false, porCombate: true, resumo: "cone de 3 casas no elemento da linhagem" },
-  Gnomo: { id: "ilusao", nome: "Truque de ilusão", nomeEn: "Illusion trick", bonus: true, porCombate: true, resumo: "um inimigo fica com −2 para acertar por 2 turnos (ação bônus)" },
+  Orc: { id: "agressivo", nome: "Agressivo", nomeEn: "Aggressive", bonus: true, porCombate: false, alvo: false, resumo: "avança até 3 casas a mais (ação bônus)", resumoEn: "moves up to 3 more squares (bonus action)" },
+  Draconato: { id: "sopro", nome: "Sopro dracônico", nomeEn: "Draconic breath", bonus: false, porCombate: true, alvo: true, resumo: "cone de 3 casas no elemento da linhagem", resumoEn: "3-square cone in the lineage element" },
+  Gnomo: { id: "ilusao", nome: "Truque de ilusão", nomeEn: "Illusion trick", bonus: true, porCombate: true, alvo: true, resumo: "um inimigo fica com −2 para acertar por 2 turnos (ação bônus)", resumoEn: "one enemy gets −2 to hit for 2 turns (bonus action)" },
 };
 /** Dados do sopro pelo nível: 2d6, 3d6 no 6, 4d6 no 11, 5d6 no 16. */
 const dadosDoSopro = (nivel) => `${2 + (nivel >= 6) + (nivel >= 11) + (nivel >= 16)}d6`;
