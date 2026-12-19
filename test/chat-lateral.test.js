@@ -50,3 +50,15 @@ test("a placa da rodada vai para o meio do topo (o canto é do retrato) e os bot
   assert.equal(html.includes("body:hover #botoes"), false, "o mouse parado na TV não mostra mais os botões");
   assert.ok(html.includes("k === 'b'") && html.includes("function alternarMenu("));
 });
+
+test("fora do combate, os cartões do grupo encolhem até caberem todos (e passam a duas colunas se precisar)", () => {
+  assert.match(html, /#palco:not\(\.batalha\) #grupo \{ --eg: 1; bottom: calc\(var\(--u\) \* 2\); overflow: hidden;/);
+  assert.match(html, /#palco:not\(\.batalha\) #grupo\.duasCol \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(html, /#palco:not\(\.batalha\) #grupo \.retrato \{ width: calc\(var\(--u\) \* 4\.6 \* var\(--eg\)\);/);
+  assert.ok(html.includes("function caberSemCombate(caixa)"));
+  assert.ok(html.includes("if (!palco.classList.contains('batalha')) { caberSemCombate(caixa); return; }"));
+});
+
+test("o chat dos lados se refaz quando um combate novo começa (não fica vazio)", () => {
+  assert.ok(html.includes("c.textContent = ''; c._vistos = null; delete c.dataset.ids;"));
+});

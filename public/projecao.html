@@ -83,6 +83,23 @@
   @keyframes pulsoDano { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-6px); background: rgba(120,40,34,.95); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
   @keyframes pulsoCura { 0%,100% { box-shadow: none; } 40% { box-shadow: 0 0 calc(var(--u) * 2) rgba(124,196,143,.8); border-color: var(--bom); } }
 
+  /* Fora do combate (tela deitada): o grupo vai até embaixo e os cartões encolhem (--eg) para caberem todos;
+     se ainda faltar espaço, duas colunas. caberGrupo() escolhe o tamanho. */
+  @media (min-aspect-ratio: 1/1) {
+    #palco:not(.batalha) #grupo { --eg: 1; bottom: calc(var(--u) * 2); overflow: hidden; gap: calc(var(--u) * .9 * var(--eg)); align-content: start; }
+    #palco:not(.batalha) #grupo.duasCol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: calc(var(--u) * 44); }
+    #palco.grupoDuplo:not(.batalha) #baixo { right: calc(var(--u) * 48); }   /* a narração dá espaço às duas colunas */
+    #palco:not(.batalha) #grupo .cartao { min-width: 0; }
+    #palco:not(.batalha) #grupo .cartao { flex: none; padding: calc(var(--u) * .8 * var(--eg)) calc(var(--u) * 1 * var(--eg)); gap: calc(var(--u) * 1 * var(--eg)); border-radius: calc(var(--u) * 1 * var(--eg)); }
+    #palco:not(.batalha) #grupo .retrato { width: calc(var(--u) * 4.6 * var(--eg)); height: calc(var(--u) * 4.6 * var(--eg)); font-size: calc(var(--u) * 1.6 * var(--eg)); }
+    #palco:not(.batalha) #grupo .nomeP { font-size: calc(var(--u) * 1.65 * max(var(--eg), .7)); }
+    #palco:not(.batalha) #grupo .sub { font-size: calc(var(--u) * 1.2 * max(var(--eg), .75)); }
+    #palco:not(.batalha) #grupo .barra { height: calc(var(--u) * .75 * var(--eg)); margin-top: calc(var(--u) * .35 * var(--eg)); }
+    #palco:not(.batalha) #grupo .barra.mana { height: calc(var(--u) * .45 * var(--eg)); }
+    #palco:not(.batalha) #grupo .linhaPv { margin-top: calc(var(--u) * .35 * var(--eg)); }
+    #palco:not(.batalha) #grupo .selo { font-size: calc(var(--u) * 1.05 * max(var(--eg), .75)); }
+  }
+
   /* Narração e diário (embaixo) */
   #baixo { position: absolute; left: calc(var(--u) * 2.4); right: calc(var(--u) * 31); bottom: calc(var(--u) * 2); }
   #palco.batalha #chips { display: none; }
@@ -887,7 +904,7 @@
   var MAX_ACOES = 9, MAX_NARR = 3, CHAT_MIN_U = 15;   // largura mínima de cada lado, em unidades da tela
   function desenharChats(e) {
     var ca = $('#chatAcoes'), cn = $('#chatNarr');
-    if (!(e.combate && e.combate.mapa)) { ca.textContent = ''; cn.textContent = ''; ca._vistos = null; cn._vistos = null; return; }
+    if (!(e.combate && e.combate.mapa)) { [ca, cn].forEach(function (c) { c.textContent = ''; c._vistos = null; delete c.dataset.ids; }); return; }
     var log = e.log || [], ini = 0;
     for (var i = log.length - 1; i >= 0; i--) if (log[i].tipo === 'sys' && String(log[i].texto || '').indexOf('Combate!') === 0) { ini = i; break; }
     var acoes = log.slice(ini).filter(function (l) { return l.tipo !== 'narr'; }).slice(-MAX_ACOES);
@@ -1003,6 +1020,8 @@
     var caixa = $('#grupo'), palco = $('#palco'), n = Object.keys(cartoes).length;
     caixa.classList.remove('compacto'); palco.classList.remove('apertado');
     caixa.classList.toggle('dois', n > 4 && n <= 10); caixa.classList.toggle('muitos', n > 10);
+    if (!palco.classList.contains('batalha')) { caberSemCombate(caixa); return; }
+    caixa.classList.remove('duasCol'); palco.classList.remove('grupoDuplo'); caixa.style.removeProperty('--eg');
     if (!palco.classList.contains('batalha') || palco.classList.contains('mapaGrande')) return;
     var sobra = function () { return caixa.scrollHeight > caixa.clientHeight + 2; };
     if (!sobra()) return;
@@ -1011,6 +1030,21 @@
     palco.classList.add('apertado');                                   // 2) narração de 3 linhas e um aviso só
     if (!sobra() || caixa.classList.contains('muitos')) return;
     caixa.classList.remove('dois'); caixa.classList.add('muitos');    // 3) três por linha
+  }
+
+  /** Fora do combate: os cartões encolhem aos poucos até caberem todos; se nem assim, duas colunas (e encolhem de novo). */
+  function caberSemCombate(caixa) {
+    var palco = $('#palco');
+    caixa.classList.remove('duasCol'); palco.classList.remove('grupoDuplo'); caixa.style.setProperty('--eg', '1');
+    if (!caixa.clientHeight) return;                                   // tela em pé: o grupo não tem altura fixa
+    var sobra = function () { return caixa.scrollHeight > caixa.clientHeight + 2; };
+    var tenta = function (escalas) {
+      for (var i = 0; i < escalas.length; i++) { caixa.style.setProperty('--eg', String(escalas[i])); if (!sobra()) return true; }
+      return false;
+    };
+    if (tenta([1, .92, .85, .78, .72, .66, .6])) return;
+    caixa.classList.add('duasCol'); palco.classList.add('grupoDuplo');
+    tenta([.9, .82, .74, .66, .6, .55]);
   }
 
   // ── Narração, eventos e situação ──
