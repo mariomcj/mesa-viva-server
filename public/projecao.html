@@ -42,7 +42,7 @@
   #veu { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17,21,24,.82) 0%, rgba(17,21,24,.18) 22%, rgba(17,21,24,.3) 55%, rgba(17,21,24,.94) 100%); transition: background .8s; }
   #palco.batalha #veu { background: rgba(17,21,24,.86); }
 
-  #topo { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4); }
+  #topo { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) calc(var(--u) * 4.8) calc(var(--u) * 1.6) calc(var(--u) * 2.4); }
   #cena { font-size: calc(var(--u) * 3.4); margin: 0; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
   #chips { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .7); margin-top: calc(var(--u) * .7); }
   .chip { padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: rgba(25,32,37,.82); border: 1px solid var(--linha); color: var(--apagado); font-size: calc(var(--u) * 1.35); white-space: nowrap; }
@@ -227,9 +227,17 @@
   #votacao .op span { position: relative; } #votacao .op .quem { color: var(--apagado); font-size: calc(var(--u) * 1.4); }
   #votacao .tempo { height: calc(var(--u) * .5); border-radius: 99px; background: #0b0e10; margin-top: calc(var(--u) * 1.4); overflow: hidden; }
   #votacao .tempo i { display: block; height: 100%; background: var(--ambar); transition: width 1s linear; }
-  #botoes { position: absolute; right: var(--m); bottom: calc(var(--u) * 2); z-index: 30; display: flex; gap: calc(var(--u) * .7); opacity: 0; transition: opacity .4s; }
-  body:hover #botoes, #botoes:focus-within, #botoes.mostra { opacity: 1; }
-  #botoes button { padding: calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.92); color: var(--texto); font: inherit; font-size: calc(var(--u) * 1.3); cursor: pointer; white-space: nowrap; }
+  /* Botões: um menu em coluna embaixo do ícone do canto de cima à direita (cabem todos, em qualquer tela).
+     O ícone mostra e oculta; uma tecla de atalho mostra o menu por um instante. */
+  #menuBt { position: absolute; top: calc(var(--u) * 1.1); right: calc(var(--u) * 1.1); z-index: 31; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); padding: 0;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--linha); background: rgba(25,32,37,.72); color: var(--texto);
+    opacity: .5; cursor: pointer; transition: opacity .3s, border-color .3s; }
+  #menuBt svg { width: 55%; height: 55%; }
+  #menuBt:hover, #menuBt:focus-visible, #menuBt[aria-expanded="true"] { opacity: 1; border-color: var(--ambar); outline: none; }
+  #botoes { position: absolute; right: calc(var(--u) * 1.1); top: calc(var(--u) * 4.2); z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--u) * .5);
+    max-height: calc(100vh - var(--u) * 5.4); overflow-y: auto; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+  #botoes.aberto, #botoes.mostra { opacity: 1; visibility: visible; }
+  #botoes button { text-align: left; padding: calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 99px; border: 1px solid var(--linha); background: rgba(25,32,37,.92); color: var(--texto); font: inherit; font-size: calc(var(--u) * 1.3); cursor: pointer; white-space: nowrap; }
   #botoes button:hover, #botoes button:focus-visible { border-color: var(--ambar); outline: none; }
   #botoes button[aria-pressed="true"] { border-color: var(--ambar); background: rgba(90,66,20,.92); }
   #botoes button:disabled { opacity: .55; cursor: default; }
@@ -239,7 +247,7 @@
   #placaVez { display: none; }
   #palco.mapaGrande #topo, #palco.mapaGrande #ordem, #palco.mapaGrande #coluna, #palco.mapaGrande #grupo, #palco.mapaGrande #baixo { display: none; }
   #palco.mapaGrande #arena { left: calc(var(--u) * 1); right: calc(var(--u) * 1); top: calc(var(--u) * 1); bottom: calc(var(--u) * 1); }
-  #palco.mapaGrande #placaVez { display: block; position: absolute; left: calc(var(--u) * 1.4); top: calc(var(--u) * 1.2); z-index: 12; padding: calc(var(--u) * .35) calc(var(--u) * 1.1);
+  #palco.mapaGrande #placaVez { display: block; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; top: calc(var(--u) * 1.2); z-index: 12; padding: calc(var(--u) * .35) calc(var(--u) * 1.1);
     border-radius: 99px; background: rgba(17,21,24,.88); border: 1px solid var(--ambar); color: var(--texto); font-size: calc(var(--u) * 1.5); pointer-events: none; }
   #palco.mapaGrande #placaVez:empty { display: none; }
   /* Mapa ampliado: barra do herói da vez embaixo, por cima da beirada do mapa; esvazia com o tempo da vez */
@@ -272,7 +280,6 @@
   .chatLado.dir .msg { font-family: Georgia, "Times New Roman", serif; font-size: calc(var(--u) * 1.3); line-height: 1.45; border-left-color: var(--brasa); }
   .chatLado.dir .msg.antiga { opacity: .72; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   #palco.mapaGrande .chatLado.sobre .msg { background: transparent; border-left-color: rgba(230,225,213,.35); text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 12px rgba(0,0,0,.9); }
-  #palco.mapaGrande #botoes { top: calc(var(--u) * 1.2); bottom: auto; right: calc(var(--u) * 1.4); }   /* a barra fica com a beirada de baixo */
   #palco.mapaGrande #somAviso { bottom: calc(var(--u) * 5.8); left: 50%; transform: translateX(-50%); }   /* logo acima da barra */
   #palco.mapaGrande #barraVez.ativa { display: flex; position: absolute; left: 50%; bottom: calc(var(--u) * 1.6); transform: translateX(-50%); z-index: 12; pointer-events: none;
     width: min(64vw, calc(var(--u) * 54)); height: calc(var(--u) * 3.4); align-items: center; gap: calc(var(--u) * .9); padding: 0 calc(var(--u) * 1.3) 0 calc(var(--u) * .35);
@@ -348,6 +355,7 @@
   <div id="votacao" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
+  <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
 </div>
 
@@ -405,6 +413,7 @@
     textoMapaGrande();
     textoSom();
     textoChats();
+    if (typeof textoMenu === 'function') textoMenu();
   }
   function textoChats() {
     var a = $('#chatAcoesBt'), n = $('#chatNarrBt');
@@ -1446,6 +1455,20 @@
     if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(function () {});
   }
   $('#telaCheia').addEventListener('click', alternarTelaCheia);
+  /** O ícone do canto mostra e oculta os botões (a escolha vale até recarregar a página). */
+  function alternarMenu(abrir) {
+    var m = $('#botoes'), aberto = typeof abrir === 'boolean' ? abrir : !m.classList.contains('aberto');
+    m.classList.toggle('aberto', aberto);
+    if (!aberto) m.classList.remove('mostra');
+    textoMenu();
+  }
+  function textoMenu() {
+    var b = $('#menuBt'), aberto = $('#botoes').classList.contains('aberto');
+    b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    b.title = aberto ? tr('Ocultar os botões (tecla B)', 'Hide the buttons (key B)') : tr('Mostrar os botões (tecla B)', 'Show the buttons (key B)');
+    b.setAttribute('aria-label', aberto ? tr('Ocultar os botões', 'Hide the buttons') : tr('Mostrar os botões', 'Show the buttons'));
+  }
+  $('#menuBt').addEventListener('click', function () { alternarMenu(); });
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
   $('#chatAcoesBt').addEventListener('click', function () { alternarChat('acoes'); });
   $('#chatNarrBt').addEventListener('click', function () { alternarChat('narr'); });
@@ -1453,7 +1476,7 @@
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
   if (SOM) SOM.aoMudar(textoSom);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; B = mostrar/ocultar os botões
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
@@ -1464,6 +1487,8 @@
     else if (k === 'n') { ev.preventDefault(); alternarSom('narracao'); }
     else if (k === 'a' && !$('#chatAcoesBt').hidden) { ev.preventDefault(); alternarChat('acoes'); }
     else if (k === 't' && !$('#chatNarrBt').hidden) { ev.preventDefault(); alternarChat('narr'); }
+    else if (k === 'b') { ev.preventDefault(); alternarMenu(); }
+    else if (k === 'escape' && $('#botoes').classList.contains('aberto')) { alternarMenu(false); }
   });
   function manterLigada() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   document.addEventListener('visibilitychange', function () { manterLigada(); if (!document.hidden) agendarBusca(); });

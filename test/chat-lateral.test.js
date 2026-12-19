@@ -41,3 +41,12 @@ test("retrato do herói da vez: transparente no canto, beiradas apagadas pela m�
   assert.ok(html.includes("function desenharRetratoVez(e)"));
   assert.match(html, /\.chatLado\.esq\.ativo \{ top: calc\(var\(--rv\) \* \.8\); \}/, "o chat da esquerda começa logo abaixo do retrato");
 });
+
+test("a placa da rodada vai para o meio do topo (o canto é do retrato) e os botões ficam num menu com ícone", () => {
+  assert.match(html, /#palco\.mapaGrande #placaVez \{ display: block; position: absolute; left: 50%; transform: translateX\(-50%\);/);
+  assert.ok(html.includes('<button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes">'));
+  assert.match(html, /#botoes \{[^}]*flex-direction: column;[^}]*visibility: hidden;/, "menu em coluna, fechado não recebe clique");
+  assert.match(html, /#botoes\.aberto, #botoes\.mostra \{ opacity: 1; visibility: visible; \}/);
+  assert.equal(html.includes("body:hover #botoes"), false, "o mouse parado na TV não mostra mais os botões");
+  assert.ok(html.includes("k === 'b'") && html.includes("function alternarMenu("));
+});
