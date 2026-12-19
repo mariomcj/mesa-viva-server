@@ -236,6 +236,18 @@
   .rFaces { margin-top: calc(var(--u) * .3); color: var(--apagado); font-size: calc(var(--u) * 1.25); }
   .rTotal { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 3); font-weight: 800; font-variant-numeric: tabular-nums; }
   .rTotal.dano { color: #ff8b7a; } .rTotal.cura { color: var(--bom); }
+  /* "Anteriormente…": o resumo da história ao abrir a TV, fora do combate; some sozinho (leva 26) */
+  #anterior { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: min(64vw, calc(var(--u) * 72)); z-index: 14; padding: calc(var(--u) * 1.8) calc(var(--u) * 2.4);
+    border-radius: calc(var(--u) * 1.4); background: rgba(17,21,24,.94); border: 1px solid var(--linha); border-top: 3px solid var(--brasa);
+    box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.55); opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+  #anterior.mostra { opacity: 1; }
+  /* tela deitada: no espaço livre à esquerda dos cartões do grupo, abaixo do título */
+  @media (min-aspect-ratio: 1/1) {
+    #anterior { left: calc(var(--u) * 2.4); top: calc(var(--u) * 9); transform: none; width: min(calc(100vw - var(--u) * 36), calc(var(--u) * 62)); }
+    #palco.grupoDuplo #anterior { width: min(calc(100vw - var(--u) * 53), calc(var(--u) * 62)); }
+  }
+  #anterior h2 { margin: 0 0 calc(var(--u) * .7); font-size: calc(var(--u) * 1.4); color: var(--brasa); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+  #anterior p { margin: 0; font-size: calc(var(--u) * 2); line-height: 1.45; }
   #votacao { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); width: min(62vw, calc(var(--u) * 70)); z-index: 15; padding: calc(var(--u) * 2) calc(var(--u) * 2.4); border-radius: calc(var(--u) * 1.4); background: rgba(25,32,37,.97); border: 2px solid var(--ambar); box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.6); }
   #votacao h2 { margin: 0 0 calc(var(--u) * .4); font-size: calc(var(--u) * 1.4); color: var(--ambar); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
   #votacao .pergunta { font-size: calc(var(--u) * 2.6); margin-bottom: calc(var(--u) * 1.4); }
@@ -369,6 +381,7 @@
     <div id="situacao"></div>
   </div>
   <div id="espera" hidden><h2 class="titulo" id="esperaTitulo"></h2><p id="esperaTexto"></p></div>
+  <div id="anterior" hidden aria-live="polite"></div>
   <div id="votacao" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
@@ -626,6 +639,7 @@
     desenharNarracao(e, primeira);
     desenharSituacao(e);
     desenharVotacao(e);
+    desenharAnterior(e, primeira);
     caberGrupo();
     if (antes && !primeira) mostrarDiferencas(antes, e);
   }
@@ -1081,6 +1095,34 @@
   }
 
   var timerVoto = null;
+  // ── "Anteriormente…": ao abrir a TV no meio da aventura, o resumo da história por 40 s ──
+  var anteriorTimer = null, anteriorVisto = false, anteriorNarr = 0;
+  function ultimaNarr(e) { var n = 0; (e.log || []).forEach(function (l) { if (l.tipo === 'narr' && l.id > n) n = l.id; }); return n; }
+  function desenharAnterior(e, primeira) {
+    var caixa = $('#anterior'), r = String((e.mesa && e.mesa.resumo) || '').trim();
+    if (primeira && !anteriorVisto) {
+      anteriorVisto = true;
+      if (e.mesa.fase === 'jogo' && r && !e.combate && !e.mesa.votacao) {
+        caixa.textContent = '';
+        caixa.appendChild(el('h2', '', tr('Anteriormente…', 'Previously…')));
+        caixa.appendChild(el('p', '', r));
+        caixa.hidden = false;
+        anteriorNarr = ultimaNarr(e);
+        requestAnimationFrame(function () { requestAnimationFrame(function () { caixa.classList.add('mostra'); }); });
+        anteriorTimer = setTimeout(esconderAnterior, 40000);
+      }
+      return;
+    }
+    // a história andou, começou um combate ou abriu uma votação: o resumo sai da frente
+    if (!caixa.hidden && (e.combate || e.mesa.votacao || ultimaNarr(e) > anteriorNarr)) esconderAnterior();
+  }
+  function esconderAnterior() {
+    clearTimeout(anteriorTimer);
+    var c = $('#anterior');
+    c.classList.remove('mostra');
+    setTimeout(function () { if (!c.classList.contains('mostra')) c.hidden = true; }, 1300);
+  }
+
   function desenharVotacao(e) {
     var v = e.mesa.votacao, caixa = $('#votacao');
     clearInterval(timerVoto);

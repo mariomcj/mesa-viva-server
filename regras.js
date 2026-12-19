@@ -969,7 +969,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
  * Passa a vez depois que `quemAgiu` terminou (null = ninguém agiu ainda, ex.: combate acabou de começar)
  * e resolve os turnos dos inimigos até chegar a um jogador de pé. Altera `c` e a vida em `fichas`.
  * `opcoes.tatica(inimigo, alvosVivos)` (combate com mapa): move o inimigo e devolve { alvo|null, linhas, bonusCA };
- * sem alvo, o inimigo só se move. Sem tática (combate antigo), ataca um personagem de pé ao acaso.
+ * sem alvo, o inimigo só se move; `ocorridos` extras (ataques de oportunidade) entram no relato. Sem tática (combate antigo), ataca um personagem de pé ao acaso.
  * Cada item de `ocorrido`: { linha, log: { texto, ok, tipo? } } (ok null = movimento, neutro).
  * Opcionais: `opcoes.inicioDoTurno(quem, "pj"|"ini")` => { linhas, pula } (condições com duração),
  * `opcoes.foge(inimigo, c, alvosVivos)` => o inimigo foge em vez de agir, `opcoes.bonusCA(alvo)` => CA extra do alvo,
@@ -1025,6 +1025,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     if (opcoes.tatica) {
       const plano = opcoes.tatica(inimigo, alvos) || {};
       for (const l of plano.linhas || []) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });
+      for (const o of plano.ocorridos || []) ocorrido.push(o);                 // ataques de oportunidade (reacoes.js)
+      if (inimigo.pv <= 0) { avancar(); continue; }                            // caiu no caminho
       alvo = plano.alvo;
       bonusCA = Number(plano.bonusCA) || 0;
       if (!alvo) { avancar(); continue; }   // não chegou perto: só se moveu

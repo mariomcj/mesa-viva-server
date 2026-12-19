@@ -22,6 +22,7 @@ const AV = require("./aventuras");
 const T = require("./temas");
 const MP = require("./mapa");
 const AU = require("./ausente");   // a IA joga pelo ausente no combate
+const RE = require("./reacoes");   // ataque de oportunidade (leva 26)
 const AN = require("./animacoes");
 const PG = require("./progressao");
 const EF = require("./efeitos");    // leva 25: magias e técnicas de efeito, raças
@@ -359,6 +360,7 @@ function salvarMesa(codigo, campos) {
 }
 function salvarFicha(codigo, f) {
   db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(JSON.stringify(f), codigo, f.uid);
+  try { CQ?.aoSalvarFicha(codigo, f); } catch (e) { console.error("[conquistas]", e.message); }    // nível e ouro
 }
 
 /** Grava entradas no diário e devolve os ids criados. */
@@ -398,6 +400,8 @@ function destravar(codigo) { salvarMesa(codigo, { processando: null }); NV?.fech
 
 /** Ganchos das novidades (saque, bestiário, pontos de salvamento); preenchido depois das rotas. */
 let NV = null;
+/** Conquistas da conta (leva 26); preenchido depois das rotas. */
+let CQ = null;
 // Melhorias só de servidor (memória, clima, elementos, condições, fundos, uso): ligadas mais abaixo
 let MH = null;
 // Votação do grupo e projeção da mesa (TV): ligadas mais abaixo
@@ -542,14 +546,16 @@ app.get("/api/aventuras", authMw, (req, res) => res.json({ aventuras: AV.listaPu
 function criarMesa(req, res) {
   const nome = texto(req.body?.nome, 30) || "Jogador";
   const tema = T.resolverTema(req.body?.tema);          // "surpresa" sorteia; inválido = clássico
-  const duracao = T.duracaoValida(req.body?.duracao);   // inválida = curta
+  const aventura = AV.aventuraDoTema(req.body?.aventura, tema) || "";
+  // a aventura de treino é sempre curta (Uma noite)
+  const duracao = AV.ehTreino(aventura) ? "curta" : T.duracaoValida(req.body?.duracao);   // inválida = curta
   for (let tentativa = 0; tentativa < 6; tentativa++) {
     const codigo = Array.from({ length: 5 }, () => ALFABETO[crypto.randomInt(ALFABETO.length)]).join("");
     if (db.prepare("SELECT 1 FROM mesas WHERE codigo = ?").get(codigo)) continue;
     // A mesa nasce narrando no idioma do aparelho de quem a criou (cabeçalho X-Idioma); dá para trocar em Ajustes.
     // Aventura: só vale se for do tema da mesa (com tema "surpresa" o tema é sorteado, então quase nunca vale).
     db.prepare("INSERT INTO mesas (codigo, dono, criadaEm, tema, duracao, cena, idioma, aventura) VALUES (?, ?, ?, ?, ?, '', ?, ?)")
-      .run(codigo, req.uid, agora(), tema, duracao, M.idiomaValido(req.get("x-idioma")), AV.aventuraDoTema(req.body?.aventura, tema) || "");
+      .run(codigo, req.uid, agora(), tema, duracao, M.idiomaValido(req.get("x-idioma")), aventura);
     db.prepare("INSERT INTO membros (codigo, uid, nome, ultimaAtividade) VALUES (?, ?, ?, ?)").run(codigo, req.uid, nome, agora());
     return res.json({ codigo, uid: req.uid });
   }
@@ -703,6 +709,7 @@ app.post("/api/configurar-mesa", authMw, (req, res) => {
       if (atual.fase !== "lobby") return erro(res, 409, "A aventura já começou: não dá para trocar.");
       campos.aventura = av;
     }
+    if (AV.ehTreino(av) && (campos.duracao || duracaoAtual) !== "curta") campos.duracao = "curta";    // treino: sempre Uma noite
   } else if (campos.tema && atual.aventura) campos.aventura = "";
   if (Object.keys(campos).length) { salvarMesa(codigo, campos); broadcast(codigo, "atualizar", {}); }
   res.json({ ok: true });
@@ -1067,6 +1074,7 @@ app.post("/api/comecar-aventura", authMw, limiteIA, async (req, res) => {
     salvarMesa(codigo, { fase: "jogo", inicio: agora(), cena, fundo: "", resumo: texto(r?.resumo, 900), combate: null, rolagem: null,
       arco, arcoAjustes: [], ato: 1, arcoConcluido: 0, dia: 1, diaNarr: 0, elementos: elementosValidos(r?.elementos) || [] });
     registrar(codigo, { tipo: "sys", texto: "A sessão começou." });
+    try { CQ?.aoComecar(codigo); } catch (e) { console.error("[conquistas]", e.message); }
     const [idAto] = registrar(codigo, { tipo: "sys", texto: `Ato 1 — ${a1.nome}` });
     salvarMesa(codigo, { atoInicio: idAto });
     if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
@@ -1155,6 +1163,7 @@ async function resolverRolagemPendente(ctx, f, valor) {
       dados: r2.dados,
     });
     for (const aviso of r2.avisos || []) registrar(codigo, { tipo: "sys", texto: aviso });
+    try { CQ?.aoRolar(codigo, f, rol, r2); } catch (e) { console.error("[conquistas]", e.message); }   // 20 natural, área com 3+
     for (const a of r2.area || []) {
       const fim = a.caiu ? ", e cai." : ".";
       registrar(codigo, { tipo: "sys", texto: a.metade ? `${a.nome} se esquiva em parte da área: ${a.dano} de dano${fim}` : `${a.nome} também é atingido pela área: ${a.dano} de dano${fim}` });
@@ -1249,13 +1258,24 @@ app.post("/api/mover", authMw, async (req, res) => {
     }[plano.motivo] || "Não dá para ir até lá.";
     return erro(res, 409, msg);
   }
+  let chegada = { x, y }, caiu = false;
   if (plano.custo > 0) {
-    c.posicoes[req.uid] = { x, y };
+    // ataque de oportunidade: os inimigos de corpo a corpo que ficam para trás golpeiam (reacoes.js)
+    const opc = MH.opcoesDeTurno(ctx);
+    const reacao = RE.aoMoverHeroi(c, f, plano.caminho, { caDe: (h) => h.ca + (Number(opc.bonusCA(h)) || 0) + (Number(PG.efeitos(h).ca) || 0) });
+    if (reacao.parada) { chegada = reacao.parada; caiu = true; }
+    c.posicoes[req.uid] = { ...chegada };
     d.usado += plano.custo;
+    if (reacao.entradas.length) { salvarFicha(codigo, f); registrar(codigo, ...reacao.entradas); }
     salvarMesa(codigo, { combate: c });
     broadcast(codigo, "atualizar", {});
+    if (caiu) broadcast(codigo, "ficha", { uid: f.uid });
   }
-  res.json({ ok: true, posicao: { x, y }, restante: Math.max(0, d.total - d.usado) });
+  res.json({ ok: true, posicao: chegada, restante: Math.max(0, d.total - d.usado), ...(caiu ? { caiu: true } : {}) });
+  // caiu no meio do caminho: a vez passa (a narração do turno dos inimigos vem em seguida)
+  if (caiu && !travar(codigo, f.uid, ctx.mesa.membros[f.uid] || f.nome)) {
+    try { await talvezEncerrarTurno(ctx, f.uid); } catch (e) { console.error("[oportunidade]", e.message); } finally { destravar(codigo); }
+  }
 });
 
 /** Resolve o teleporte pendente do turno: valida a casa, move, registra e, se a ação já foi feita, encerra o turno. */
@@ -1359,6 +1379,7 @@ app.post("/api/enviar-arma", authMw, (req, res) => {
   salvarFicha(codigo, R.normalizarFicha(f, f.uid));
   salvarFicha(codigo, R.normalizarFicha(outro, outro.uid));
   registrar(codigo, { tipo: "sys", texto: `${f.nome} entrega ${r.item} a ${outro.nome}.`, ok: true });
+  CQ?.dar(f.uid, "generoso", codigo, f.nome);
   broadcast(codigo, "ficha", { uid: f.uid });
   broadcast(codigo, "ficha", { uid: outro.uid });
   broadcast(codigo, "atualizar", {});
@@ -1424,6 +1445,7 @@ app.post("/api/enviar-peca", authMw, (req, res) => {
   salvarFicha(codigo, R.normalizarFicha(f, f.uid));
   salvarFicha(codigo, R.normalizarFicha(outro, outro.uid));
   registrar(codigo, { tipo: "sys", texto: `${f.nome} entrega ${copia.nome} a ${outro.nome}.`, ok: true });
+  CQ?.dar(f.uid, "generoso", codigo, f.nome);
   broadcast(codigo, "ficha", { uid: f.uid });
   broadcast(codigo, "ficha", { uid: outro.uid });
   res.json({ ok: true, item: copia.nome });
@@ -2140,12 +2162,32 @@ function aplicarNovoDia(ctx, r, combate, narrAntes) {
   if (!m || m.fase !== "jogo") return;
   if (combate) { console.log("[novo_dia] recusado: em combate"); return; }
   if (narrAntes && narrAntes === Number(m.diaNarr)) { console.log("[novo_dia] recusado: o dia acabou de começar"); return; }
+  ctx.mesa.dia = virarDia(codigo, ctx.fichas);
+}
+
+/**
+ * O dia do jogo vira: vida e mana cheias e o descanso curto de volta (descanso = 0 religa o botão no app).
+ * `fichas`: as da jogada em andamento (serão gravadas depois); sem elas, as do banco. Devolve o dia novo.
+ */
+function virarDia(codigo, fichas) {
+  const m = db.prepare("SELECT dia, ultimaNarrativa, tema FROM mesas WHERE codigo = ?").get(codigo);
   const dia = Math.max(1, Number(m.dia) || 1) + 1;
-  // dia novo: vida e mana cheias, e o descanso curto volta (descanso = 0 religa o botão no app)
-  for (const f of Object.values(ctx.fichas)) { f.pv = f.pvMax; f.mana = f.manaMax; f.descanso = 0; salvarFicha(codigo, f); }
+  const lista = fichas ? Object.values(fichas)
+    : db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((r) => R.normalizarFicha(json(r.dados), r.uid));
+  for (const f of lista) { f.pv = f.pvMax; f.mana = f.manaMax; f.descanso = 0; salvarFicha(codigo, f); }
   salvarMesa(codigo, { dia, diaNarr: Number(m.ultimaNarrativa) || 0 });
-  ctx.mesa.dia = dia;
-  registrar(codigo, { tipo: "sys", texto: `Dia ${dia} começa: vida e ${T.atributoMagiaDoTema(ctx.mesa.tema).toLowerCase()} recuperadas.`, ok: true });
+  registrar(codigo, { tipo: "sys", texto: `Dia ${dia} começa: vida e ${T.atributoMagiaDoTema(m.tema).toLowerCase()} recuperadas.`, ok: true });
+  return dia;
+}
+
+/** Por que o grupo não pode votar para descansar até amanhã agora ("" = pode). */
+function motivoSemDescanso(codigo) {
+  const m = db.prepare("SELECT fase, combate, rolagem, diaNarr, ultimaNarrativa FROM mesas WHERE codigo = ?").get(codigo);
+  if (!m || m.fase !== "jogo") return "O descanso é para durante a aventura.";
+  if (json(m.combate)) return "Em combate não dá para descansar.";
+  if (json(m.rolagem)) return "Há uma rolagem pendente: role o dado antes.";
+  if ((Number(m.ultimaNarrativa) || 0) === (Number(m.diaNarr) || 0)) return "Vocês acabaram de acordar: o dia mal começou.";
+  return "";
 }
 
 // ── Turno do jogador no combate: mover, uma ação, um item rápido ──
@@ -2544,7 +2586,7 @@ function aplicarArco(codigo, r, fichas) {
   const ajuste = typeof r.ajuste_arco === "string" ? texto(r.ajuste_arco, 240) : "";
   if (ajuste) campos.arcoAjustes = [...(json(m.arcoAjustes) || []), ajuste].slice(-6);
 
-  let novoAto = null;
+  let novoAto = null, concluiu = false;
   if (!concluido) {
     const pedido = Number(r.ato);
     if (Number.isFinite(pedido) && pedido > ato && ato < 3) {
@@ -2553,6 +2595,7 @@ function aplicarArco(codigo, r, fichas) {
       entradas.push({ tipo: "sys", texto: `Ato ${novoAto} — ${arco.atos[novoAto - 1]?.nome || ["O Começo", "O Meio", "O Fim"][novoAto - 1]}` });
     } else if ((r.fim === true || r.fim === "true") && ato === 3) {
       campos.arcoConcluido = 1;
+      concluiu = true;
       entradas.push({ tipo: "sys", texto: `Fim da aventura: ${arco.titulo}` });
     }
   }
@@ -2561,6 +2604,7 @@ function aplicarArco(codigo, r, fichas) {
     const ids = registrar(codigo, ...entradas);
     if (novoAto) { salvarMesa(codigo, { atoInicio: ids[0] }); NV.pedirPonto(codigo, entradas[0].texto); descansoSegueNoAto(codigo, novoAto, m.dia, fichas); }
   }
+  if (concluiu) try { CQ?.aoConcluir(codigo); } catch (e) { console.error("[conquistas]", e.message); }
 }
 
 /** Ato novo no mesmo dia: quem já descansou hoje continua com o botão desligado no app (que compara o descanso com o ato). */
@@ -2601,9 +2645,10 @@ async function avancarCombate(ctx, quemAgiu) {
     const vezAntes = chaveVez();
     if (combate.mapa) MP.completarPosicoes(combate);
     const turno = MH.opcoesDeTurno(ctx);          // condições com duração, fuga de inimigos feridos e CA de quem está protegido
-    const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: MP.criarTatica(combate) } : {}), ...turno,
+    const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
       ...PG.opcoesDeTurno((expr) => R.rolar(expr).total) }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
     for (const l of EF.depoisDoTurno(combate)) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });   // a muralha cai
+    try { CQ?.aoOcorrer(codigo, ocorrido, ctx.fichas); } catch (e) { console.error("[conquistas]", e.message); }   // acertou um ataque de oportunidade
     if (chaveVez() !== vezAntes || (combate.mapa && !combate.deslocamento)) zerarDeslocamento(combate, ctx.fichas); // a vez mudou: deslocamento novo
     if (chaveVez() !== vezAntes) combate.turno = null;                                                               // e turno novo
     turnoDe(combate);
@@ -2634,6 +2679,7 @@ async function avancarCombate(ctx, quemAgiu) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
       for (const f of vivos) ganharXp(ctx, f, 25);
       NV.aoVencer(ctx, vivos, combate.inimigos);
+      try { CQ?.aoVencer(codigo, vivos, combate.inimigos); } catch (e) { console.error("[conquistas]", e.message); }
     } else {
       // ninguém fica preso numa mesa sem jogadores de pé
       for (const f of Object.values(ctx.fichas)) { f.pv = 1; salvarFicha(codigo, f); }
@@ -2647,8 +2693,14 @@ async function avancarCombate(ctx, quemAgiu) {
 // ── Novidades: saque, loja, descanso curto, crônica, bestiário, pontos de salvamento e epílogo ──
 NV = require("./novidades").instalar({ app, db, authMw, limiteIA, mesaDoMembro, carregar, salvarMesa, salvarFicha, registrar, broadcast, erro, json, texto, agora,
   travar, destravar, M, T, TRAVA_MS, msgErro, chaveIA: () => OPENROUTER_KEY });
+// ── Novidades por e-mail, só para quem aceitar em Ajustes → Conta (leva 26) ──
+require("./avisos-email").instalar({ app, db, authMw, adminMw, erro, baseUrl: () => SERVER_BASE_URL });
+// ── Conquistas da conta (leva 26): marcos que valem em todas as mesas; lista em GET /api/conquistas ──
+CQ = require("./conquistas").instalar({ app, db, authMw, registrar, broadcast,
+  nomeNaMesa: (codigo, uid) => json(db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, uid)?.dados)?.nome || "" });
 // ── Forja de armas com joias (leva 25): só fora de combate, como a loja ──
 FJ.instalar({ app, authMw, mesaDoMembro, carregar, salvarFicha, registrar, broadcast, erro, texto, idiomaDe: (req) => M.idiomaValido(req.get("x-idioma")),
+  aoForjar: (codigo, f) => CQ?.dar(f.uid, "forjador", codigo, f.nome),
   ocupada: (mesa) => !!(mesa.processando && agora() - (json(mesa.processando)?.desde || 0) < TRAVA_MS) });
 
 // ── Melhorias só de servidor: memória da campanha, clima, elementos, condições, fuga, fundos reaproveitados e uso da IA ──
@@ -2662,7 +2714,18 @@ require("./painel").instalar({ app, db, adminMw, erro, json, T });
 const idiomaDe = (req) => M.idiomaValido(req.get("x-idioma"));
 PG.instalar({ app, db, authMw, mesaDoMembro, salvarFicha, registrar, broadcast, erro, json, R, idiomaDe });
 PUSH = require("./push").instalar({ app, db, authMw, erro, json, R });
-VT = require("./votacao").instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json, texto, agora, M, janelaOnlineMs: ONLINE_WINDOW_MS });
+// Aventura de treino (leva 26): o Mestre ensina fazendo
+M.acrescentarAoContexto(AV.contextoDoTreino);
+VT = require("./votacao").instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json, texto, agora, M, janelaOnlineMs: ONLINE_WINDOW_MS,
+  // descansar até amanhã pela votação (leva 26)
+  descanso: {
+    motivo: motivoSemDescanso,
+    aplicar: (codigo) => {
+      registrar(codigo, { tipo: "sys", texto: "O grupo descansa até o amanhecer." });
+      virarDia(codigo);
+      try { CQ?.aoDescansarEmGrupo(codigo); } catch (e) { console.error("[conquistas]", e.message); }
+    },
+  } });
 MG.instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json,
   // a chance mostrada no rótulo (CHANCE_VISIVEL=1) acompanha o bônus do minigame
   aoAjustar: (rol) => { rol.rotulo = String(rol.rotulo || "").replace(/\(chance \d+%\)/, `(chance ${require("./melhorias").chanceDeSucesso(rol.bonus, rol.cd)}%)`); } });

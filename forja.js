@@ -328,7 +328,7 @@ function estado(f, idioma = "pt") {
 
 // ── Rotas ──
 function instalar(d) {
-  const { app, authMw, mesaDoMembro, carregar, salvarFicha, registrar, broadcast, erro, texto, idiomaDe, ocupada } = d;
+  const { app, authMw, mesaDoMembro, carregar, salvarFicha, registrar, broadcast, erro, texto, idiomaDe, ocupada, aoForjar } = d;
   function preparar(req, res) {
     const codigo = mesaDoMembro(req, res); if (!codigo) return null;
     const ctx = carregar(codigo, req.uid);
@@ -352,6 +352,7 @@ function instalar(d) {
     if (r.erro) return erro(res, 409, r.erro);
     salvarFicha(p.codigo, p.f);
     registrar(p.codigo, { tipo: "sys", texto: r.linha, ok: true });
+    if (caminho === "/api/forja/engastar" && aoForjar) try { aoForjar(p.codigo, p.f); } catch (e) { console.error("[conquistas]", e.message); }
     broadcast(p.codigo, "ficha", { uid: p.f.uid });
     res.json({ ok: true, item: r.item, ouro: p.f.ouro, forja: estado(p.f, idiomaDe(req)) });
   });

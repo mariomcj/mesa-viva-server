@@ -202,6 +202,7 @@ function instalar(d) {
       mesa: {
         codigo, fase: mesa.fase, cena: mesa.cena || "", fundo: mesa.fundo || "", idioma: mesa.idioma === "en" ? "en" : "pt",
         tema: tema.id, temaNome: tema.nome, dia: Math.max(1, Number(mesa.dia) || 1), clima: mundo.clima || "", periodo: mundo.periodo || "",
+        resumo: mesa.fase === "jogo" ? String(mesa.resumo || "").slice(0, 900) : "",          // "Anteriormente…" ao abrir a TV (leva 26)
         narrando: proc && t - proc.desde < travaMs ? (proc.nome || nomeDe(proc.por) || "") : "",
         rolagem: rol ? { jogador: rol.jogador, nome: nomeDe(rol.jogador), tipo: rol.tipo, rotulo: rol.rotulo, ...(mesa.idioma === "en" && EN.termo(rol.rotulo) ? { rotuloEn: EN.termo(rol.rotulo) } : {}), bonus: rol.bonus, ...(cdVisivel ? { cd: rol.cd } : {}) } : null,
         votacao: d.votacao ? d.votacao(codigo) : null,

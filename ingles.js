@@ -133,6 +133,7 @@ function dicionario() {
   const EQ = require("./equipamentos");
   const PG = require("./progressao");
   for (const [pt, en] of Object.entries({ ...ATRIBUTOS, ...PERICIAS, ...ARMAS, ...ITENS, ...OUTROS, ...MECANICO })) por(pt, en);
+  for (const c of require("./conquistas").LISTA) por(c.nome, c.nomeEn);          // nomes das conquistas (leva 26)
   const classico = montarEn("classico", NOMES.classico);
   C.MAGIAS.forEach((m, i) => { por(m.nome, classico.magias[m.nome]); por(m.descricao, DESCRICOES_MAGIAS[i]); });
   C.TECNICAS.forEach((t, i) => { por(t.nome, classico.tecnicas[t.nome]); por(t.descricao, DESCRICOES_TECNICAS[i]); });
@@ -254,6 +255,15 @@ const FRASES = [
   ["Usa {t}.", "Uses {t}."],
   ["{a} encerra o turno.", "{a} ends the turn."],
   ["{a} ataca {b}: {k}{x}", "{a} attacks {b}: {k}{x}"],
+  // ── leva 26: ataque de oportunidade, conquistas, descanso pela votação ──
+  ["Ataque de oportunidade! {a} golpeia {b}, que se afasta ({t}): {k}{x}", "Opportunity attack! {a} strikes {b}, who moves away ({t}): {k}{x}"],
+  ["Ataque de oportunidade! {a} golpeia {b}, que se afasta: {k}{x}", "Opportunity attack! {a} strikes {b}, who moves away: {k}{x}"],
+  ["Conquista de {a}: {t}.", "{a} unlocked an achievement: {t}."],
+  ["O grupo descansa até o amanhecer.", "The party rests until dawn."],
+  ["O grupo decide seguir sem descansar.", "The party decides to keep going without resting."],
+  ["O descanso é para durante a aventura.", "Resting is for during the adventure."],
+  ["Vocês acabaram de acordar: o dia mal começou.", "You just woke up: the day has barely begun."],
+  ["Há uma rolagem pendente: role o dado antes.", "There's a pending roll: roll the die first."],
   ["{a} · {t} vs {b}: {k}{x}", "{a} · {t} vs {b}: {k}{x}"],
   ["{a} · {t}: {k}{x}", "{a} · {t}: {k}{x}"],
   ["{a} usa {t} em {b}: {c} recupera {n} PV", "{a} uses {t} on {b}: {c} recovers {n} HP"],
@@ -389,6 +399,7 @@ const FRASES = [
   ["Compre os créditos pela Google Play.", "Buy credits through Google Play."],
   ["Conta não encontrada. Use o e-mail ou o ID do usuário.", "Account not found. Use the email or the user ID."],
   ["Conta não encontrada.", "Account not found."],
+  ["Diga se aceita ou não.", "Say whether you accept or not."],
   ["Crie pelo menos um personagem.", "Create at least one character."],
   ["Crie seu personagem.", "Create your character."],
   ["Código da tela inválido.", "Invalid screen code."],

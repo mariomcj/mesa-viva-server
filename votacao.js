@@ -12,6 +12,10 @@
  *
  * Guarda em `mesas.votacaoGrupo` (o nome `votacao` já existe em bancos antigos, com outro formato).
  * Desligar a votação aberta pelo Mestre: VOTACAO_DO_MESTRE=0 no .env.
+ *
+ * Descansar até amanhã (leva 26): POST /api/mesa/:codigo/descansar abre uma votação do tipo "descanso"
+ * ("Descansar até amanhã?" — Sim / Ainda não). Se o "Sim" tiver mais votos que o "Ainda não", o dia vira
+ * (d.descanso.aplicar: vida e mana cheias, descanso curto de volta). Empate: o grupo segue sem descansar.
  */
 "use strict";
 
@@ -52,6 +56,7 @@ function apurar(v, rng = Math.random) {
 function publica(v, agora) {
   if (!v || typeof v !== "object" || !Array.isArray(v.opcoes)) return null;
   return { id: v.id, pergunta: v.pergunta, opcoes: v.opcoes, votos: v.votos || {}, por: v.por || "", nomePor: v.nomePor || "", origem: v.origem || "jogador",
+    ...(v.tipo ? { tipo: v.tipo } : {}),
     desde: v.desde, ate: v.ate, restante: Math.max(0, (v.ate || 0) - agora) };
 }
 
@@ -101,7 +106,7 @@ function instalar(d) {
 
   function abrir(codigo, pedido, quem) {
     const v = { id: idNovo(), pergunta: pedido.pergunta, opcoes: pedido.opcoes, votos: {}, por: quem.uid || "", nomePor: quem.nome || "", origem: quem.origem || "jogador",
-      desde: agora(), ate: agora() + DURACAO_MS };
+      ...(pedido.tipo ? { tipo: pedido.tipo } : {}), desde: agora(), ate: agora() + DURACAO_MS };
     salvarMesa(codigo, { votacaoGrupo: v });
     registrar(codigo, { tipo: "sys", texto: `Votação aberta${quem.origem === "mestre" ? " pelo Mestre" : quem.nome ? ` por ${quem.nome}` : ""}: "${v.pergunta}" (${v.opcoes.join(" / ")})` });
     agendar(codigo, v);
@@ -115,6 +120,8 @@ function instalar(d) {
     temporizadores.delete(codigo);
     salvarMesa(codigo, { votacaoGrupo: null });
     const r = apurar(v);
+    // descanso: só passa com mais "Sim" que "Ainda não" (empate não vai para a sorte: o grupo segue)
+    if (v.tipo === "descanso" && r.total) { r.vencedora = r.contagem[0] > r.contagem[1] ? 0 : 1; r.empate = false; }
     if (!r.total) {
       registrar(codigo, { tipo: "sys", texto: `Votação encerrada sem votos: "${v.pergunta}"` });
     } else {
@@ -123,6 +130,13 @@ function instalar(d) {
         texto: `Votação encerrada: "${v.pergunta}" — o grupo escolheu "${v.opcoes[r.vencedora]}"${r.empate ? " (empate, decidido na sorte)" : ""}. Placar: ${placar}.${motivo ? ` ${motivo}` : ""}` });
     }
     broadcast(codigo, "votacao", { id: v.id, fim: true });
+    if (v.tipo === "descanso" && r.total) {
+      try {
+        if (r.vencedora === 0) d.descanso?.aplicar(codigo);
+        else registrar(codigo, { tipo: "sys", texto: "O grupo decide seguir sem descansar." });
+      } catch (e) { console.error("[descanso]", e.message); }
+      broadcast(codigo, "atualizar", {});
+    }
     return r;
   }
 
@@ -144,6 +158,28 @@ function instalar(d) {
     if (p.erro) return erro(res, 400, p.erro);
     const v = abrir(codigo, p, { uid: req.uid, nome: texto(ficha.nome, 30), origem: "jogador" });
     res.json({ ok: true, votacao: publica(v, agora()) });
+  });
+
+  // ── Descansar até amanhã: a votação que vira o dia ──
+  app.post("/api/mesa/:codigo/descansar", authMw, (req, res) => {
+    const codigo = mesaDoMembro(req, res); if (!codigo) return;
+    const ficha = json(db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, req.uid)?.dados);
+    if (!ficha) return erro(res, 400, "Crie seu personagem.");
+    const motivo = d.descanso?.motivo(codigo);
+    if (motivo) return erro(res, 409, motivo);
+    fecharSeVenceu(codigo);
+    if (ler(codigo)) return erro(res, 409, "Já existe uma votação aberta.");
+    const en = db.prepare("SELECT idioma FROM mesas WHERE codigo = ?").get(codigo)?.idioma === "en";
+    const pedido = en ? { pergunta: "Rest until tomorrow?", opcoes: ["Yes, rest", "Not yet"], tipo: "descanso" }
+      : { pergunta: "Descansar até amanhã?", opcoes: ["Sim, descansar", "Ainda não"], tipo: "descanso" };
+    const v = abrir(codigo, pedido, { uid: req.uid, nome: texto(ficha.nome, 30), origem: "jogador" });
+    // quem pediu já vota "Sim"; sozinho na mesa, a votação fecha na hora
+    v.votos = { [req.uid]: 0 };
+    anotarApp(req.uid, VERSAO_COM_VOTACAO);
+    if (!eleitores(codigo).votantes.some((u) => v.votos[u] === undefined)) { fechar(codigo, v); return res.json({ ok: true, encerrada: true }); }
+    salvarMesa(codigo, { votacaoGrupo: v });
+    broadcast(codigo, "votacao", { id: v.id });
+    res.json({ ok: true, encerrada: false, votacao: publica(v, agora()) });
   });
 
   app.post("/api/mesa/:codigo/votar", authMw, (req, res) => {
@@ -196,6 +232,7 @@ function instalar(d) {
   /** Troca a coluna guardada pelo formato público (ou tira o campo, quando não há votação). */
   function mesaPublica(mesa, codigo, quem) {
     if (quem) anotarApp(quem.uid, quem.versao);
+    mesa.descansarEmGrupo = true;                 // o app mostra "Descansar até amanhã" (leva 26)
     let v = json(mesa.votacaoGrupo);
     delete mesa.votacaoGrupo;
     if (v && agora() >= (v.ate || 0)) { fechar(codigo, v); v = null; }

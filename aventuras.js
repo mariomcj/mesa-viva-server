@@ -134,9 +134,22 @@ const DADOS = {
   ],
 };
 
-/** Todas as aventuras, com id estável "tema:n". */
-const AVENTURAS = Object.entries(DADOS).flatMap(([tema, lista]) =>
-  lista.map(([nome, resumo, gancho, nomeEn, resumoEn], i) => ({ id: `${tema}:${i + 1}`, tema, nome, resumo, gancho, nomeEn, resumoEn })));
+/**
+ * Aventura de treino (leva 26): uma em cada tema, id "tema:treino", para quem nunca jogou. É curta (Uma noite) e o
+ * Mestre ensina fazendo: um teste fácil, um combate pequeno e um desfecho rápido (ver contextoDoTreino).
+ */
+const TREINO = {
+  nome: "Primeira aventura (treino)", nomeEn: "First adventure (practice)",
+  resumo: "Curta e guiada: aprenda a agir, rolar o dado e lutar.", resumoEn: "Short and guided: learn to act, roll the die and fight.",
+  gancho: "uma missão curta e simples, perto de onde o grupo está, pensada para quem nunca jogou: alguém pede ajuda, há uma pista a seguir e um confronto pequeno contra dois inimigos fracos",
+};
+const ehTreino = (id) => /:treino$/.test(String(id || ""));
+
+/** Todas as aventuras, com id estável "tema:n" (e "tema:treino", a de primeira vez). */
+const AVENTURAS = Object.entries(DADOS).flatMap(([tema, lista]) => [
+  { id: `${tema}:treino`, tema, ...TREINO, treino: true },
+  ...lista.map(([nome, resumo, gancho, nomeEn, resumoEn], i) => ({ id: `${tema}:${i + 1}`, tema, nome, resumo, gancho, nomeEn, resumoEn })),
+]);
 const POR_ID = new Map(AVENTURAS.map((a) => [a.id, a]));
 
 /** A aventura com esse id, ou null. */
@@ -153,11 +166,24 @@ function aventuraDoTema(id, tema) {
 function listaPublica(idioma) {
   const en = idioma === "en";
   const porTema = {};
-  for (const a of AVENTURAS) (porTema[a.tema] ||= []).push({ id: a.id, nome: en ? a.nomeEn : a.nome, resumo: en ? a.resumoEn : a.resumo });
+  for (const a of AVENTURAS) (porTema[a.tema] ||= []).push({ id: a.id, nome: en ? a.nomeEn : a.nome, resumo: en ? a.resumoEn : a.resumo, ...(a.treino ? { treino: true } : {}) });
   return porTema;
 }
 
 /** Texto que entra como elemento-semente do arco quando o grupo escolheu a aventura. */
-const sementeDaAventura = (a) => `a aventura "${a.nome}", escolhida pelo grupo: ${a.gancho}. O título do arco deve ser "${a.nome}"`;
+const sementeDaAventura = (a) => (a.treino
+  ? `uma aventura de treino para jogadores de primeira vez: ${a.gancho}. Dê a ela um título curto no clima do tema (sem a palavra "treino")`
+  : `a aventura "${a.nome}", escolhida pelo grupo: ${a.gancho}. O título do arco deve ser "${a.nome}"`);
 
-module.exports = { AVENTURAS, aventuraPorId, aventuraDoTema, listaPublica, sementeDaAventura };
+/** Instrução extra para o Mestre na aventura de treino (entra no contexto de cada narração). */
+function contextoDoTreino(mesa) {
+  if (!mesa || mesa.fase === "lobby" || !ehTreino(mesa.aventura)) return "";
+  return `
+AVENTURA DE TREINO: o grupo está aprendendo a jogar. Ensine fazendo, sem sair do clima e sem aulas longas.
+- Ato 1: uma conversa ou investigação; peça um teste fácil (CD 10) na primeira ou na segunda cena.
+- Ato 2: um combate curto contra 2 inimigos fracos (PV 7 a 10, CA 12, ataque +3, dano 1d6), num mapa simples.
+- Ato 3: um desfecho rápido e caloroso, que mostre que o grupo venceu.
+- No fim de cada narração, sugira numa frase o que eles podem fazer agora (por exemplo: "Vocês podem falar com o ferreiro, examinar as pegadas ou seguir para a floresta").`;
+}
+
+module.exports = { AVENTURAS, aventuraPorId, aventuraDoTema, listaPublica, sementeDaAventura, ehTreino, contextoDoTreino, TREINO };

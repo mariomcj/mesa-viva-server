@@ -67,9 +67,12 @@ before(async () => {
 });
 
 // ── Biblioteca de aventuras ──
-test("aventuras: 4 por tema, ids estáveis e textos nos dois idiomas", () => {
-  assert.equal(AV.AVENTURAS.length, T.TEMAS.length * 4);
-  for (const t of T.TEMAS) assert.equal(AV.AVENTURAS.filter((a) => a.tema === t.id).length, 4, t.id);
+test("aventuras: 4 por tema mais a de treino, ids estáveis e textos nos dois idiomas", () => {
+  assert.equal(AV.AVENTURAS.length, T.TEMAS.length * 5);
+  for (const t of T.TEMAS) {
+    assert.equal(AV.AVENTURAS.filter((a) => a.tema === t.id).length, 5, t.id);
+    assert.equal(AV.aventuraDoTema(`${t.id}:treino`, t.id), `${t.id}:treino`);
+  }
   assert.equal(new Set(AV.AVENTURAS.map((a) => a.id)).size, AV.AVENTURAS.length);
   for (const a of AV.AVENTURAS) {
     for (const k of ["nome", "resumo", "gancho", "nomeEn", "resumoEn"]) assert.ok(a[k] && typeof a[k] === "string", `${a.id}.${k}`);
@@ -85,10 +88,13 @@ test("GET /api/aventuras: com login, por tema, só id/nome/resumo, no idioma do 
   const pt = await get("/api/aventuras", { token: ana.token });
   assert.equal(pt.st, 200);
   assert.equal(Object.keys(pt.d.aventuras).length, T.TEMAS.length);
-  assert.deepEqual(Object.keys(pt.d.aventuras.piratas[0]), ["id", "nome", "resumo"]);
-  assert.equal(pt.d.aventuras.classico[0].nome, "A Mina de Pedra-Funda");
+  // a de treino vem primeiro, marcada; as outras só com id, nome e resumo
+  assert.deepEqual(pt.d.aventuras.piratas[0], { id: "piratas:treino", nome: "Primeira aventura (treino)", resumo: "Curta e guiada: aprenda a agir, rolar o dado e lutar.", treino: true });
+  assert.deepEqual(Object.keys(pt.d.aventuras.piratas[1]), ["id", "nome", "resumo"]);
+  assert.equal(pt.d.aventuras.classico[1].nome, "A Mina de Pedra-Funda");
   const en = await get("/api/aventuras", { token: ana.token, idioma: "en" });
-  assert.equal(en.d.aventuras.classico[0].nome, "The Deepstone Mine");
+  assert.equal(en.d.aventuras.classico[0].nome, "First adventure (practice)");
+  assert.equal(en.d.aventuras.classico[1].nome, "The Deepstone Mine");
 });
 
 test("mesa com aventura: grava, mostra o nome, troca só no saguão e usa o gancho como semente do arco", async () => {
