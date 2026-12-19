@@ -247,6 +247,16 @@
   /* Mapa ampliado: as últimas ações à esquerda e as últimas narrações à direita, como no chat.
      Ficam na sobra ao lado do mapa; se não couberem, passam por cima dele sem fundo (classe .sobre). */
   .chatLado { display: none; }
+  /* Mapa ampliado: o retrato do herói da vez, transparente, no canto de cima à esquerda.
+     A máscara radial apaga as beiradas aos poucos (nada de borda): quanto mais longe do rosto, mais transparente. */
+  #retratoVez { display: none; }
+  #palco { --rv: min(32vh, 26vw); }             /* tamanho do retrato da vez; o chat da esquerda começa logo abaixo dele */
+  #palco.mapaGrande #retratoVez { display: block; position: absolute; left: 0; top: 0; width: var(--rv); height: var(--rv); z-index: 10; pointer-events: none; }
+  #retratoVez .rvCamada { position: absolute; inset: 0; background: center 22% / cover no-repeat; opacity: 0; transition: opacity 1.2s ease;
+    -webkit-mask-image: radial-gradient(ellipse 50% 50% at 42% 40%, rgba(0,0,0,.95) 0%, rgba(0,0,0,.7) 30%, rgba(0,0,0,.32) 58%, rgba(0,0,0,.08) 80%, transparent 100%);
+    mask-image: radial-gradient(ellipse 50% 50% at 42% 40%, rgba(0,0,0,.95) 0%, rgba(0,0,0,.7) 30%, rgba(0,0,0,.32) 58%, rgba(0,0,0,.08) 80%, transparent 100%); }
+  #retratoVez .rvCamada.visivel { opacity: .72; }
+  #palco.mapaGrande .chatLado.esq.ativo { top: calc(var(--rv) * .8); }
   #palco.mapaGrande .chatLado.ativo { display: flex; position: absolute; top: calc(var(--u) * 4.4); bottom: calc(var(--u) * 6); width: var(--chatL, calc(var(--u) * 22)); z-index: 11;
     flex-direction: column; justify-content: flex-end; gap: calc(var(--u) * .5); overflow: hidden; pointer-events: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--u) * 3)); mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--u) * 3)); }
@@ -324,6 +334,7 @@
   <div id="arena" hidden><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
   <div id="barraVez" role="timer" aria-live="off"><div class="bvResta"></div><div class="bvRetrato"></div><div class="bvNome"></div><div class="bvTempo"></div></div>
+  <div id="retratoVez" aria-hidden="true"></div>
   <div id="chatAcoes" class="chatLado esq" aria-live="off"></div>
   <div id="chatNarr" class="chatLado dir" aria-live="off"></div>
   <div id="coluna"></div>
@@ -456,6 +467,7 @@
     geracaoFila++; filaRodando = false; rolagemAtiva = false; mostrado = null;
     var rol = $('#rolagem'); if (rol) rol.remove();
     $('#narracao').hidden = true; $('#narracao').textContent = '';
+    $('#retratoVez').textContent = ''; delete $('#retratoVez').dataset.url;
     ['#chatAcoes', '#chatNarr'].forEach(function (s) { var c = $(s); c.textContent = ''; c._vistos = null; delete c.dataset.ids; });
     if (SOM) { SOM.calar(); SOM.musica(false); }
     limparTabuleiro();
@@ -582,6 +594,7 @@
     desenharTabuleiro(e, emBatalha);
     desenharOrdem(e);
     desenharBarraVez(e);
+    desenharRetratoVez(e);
     desenharChats(e);
     desenharGrupo(e);
     desenharNarracao(e, primeira);
@@ -802,6 +815,27 @@
     for (i = 0; i < e.fichas.length; i++) if (semAcento(e.fichas[i].nome) === alvo) return e.fichas[i].imagem || '';
     for (i = 0; i < e.fichas.length; i++) { var n = semAcento(e.fichas[i].nome); if (n.indexOf(alvo + ' ') === 0 || alvo.indexOf(n + ' ') === 0) return e.fichas[i].imagem || ''; }
     return '';
+  }
+
+  /** Mapa ampliado: o retrato do herói da vez, esmaecido no canto; troca devagar (uma imagem some enquanto a outra aparece). */
+  function desenharRetratoVez(e) {
+    var caixa = $('#retratoVez'), c = e.combate;
+    var atual = c && c.mapa && c.ordem.length && !c.pausado ? c.ordem[c.vez % c.ordem.length] : null;
+    var ficha = atual && atual.tipo === 'pj' ? acharPorUid(e.fichas, atual.id) : null;
+    var url = ficha && ficha.pv > 0 ? String(ficha.imagem || '') : '';
+    url = url && (/^(https?:)?\/\//.test(url) || url.charAt(0) === '/') ? url : '';
+    if ((caixa.dataset.url || '') === url) return;
+    caixa.dataset.url = url;
+    var some = function () { Array.prototype.slice.call(caixa.querySelectorAll('.rvCamada.visivel')).forEach(function (v) { v.classList.remove('visivel'); setTimeout(function () { v.remove(); }, 1300); }); };
+    if (!url) { some(); return; }
+    var img = new Image();
+    img.onload = function () {
+      if (caixa.dataset.url !== url) return;                     // a vez já mudou de novo
+      some();
+      var camada = el('div', 'rvCamada'); camada.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+      caixa.appendChild(camada); void camada.offsetWidth; camada.classList.add('visivel');
+    };
+    img.src = url;
   }
 
   /** Mapa ampliado: a barra do herói da vez (nome, retrato e o tempo da vez, que vai acabando). */

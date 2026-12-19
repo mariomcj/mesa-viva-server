@@ -32,3 +32,12 @@ test("as ações vêm do combate atual; as narrações são as últimas do Mestr
   assert.ok(html.includes("indexOf('Combate!') === 0"));
   assert.ok(html.includes("l.tipo !== 'narr'") && html.includes("l.tipo === 'narr'"));
 });
+
+test("retrato do herói da vez: transparente no canto, beiradas apagadas pela máscara radial, troca devagar", () => {
+  assert.ok(html.includes('<div id="retratoVez" aria-hidden="true"></div>'));
+  assert.match(html, /#palco\.mapaGrande #retratoVez \{ display: block;/);
+  assert.match(html, /mask-image: radial-gradient\(ellipse 50% 50% at 42% 40%,[^;]*transparent 100%\)/);
+  assert.match(html, /#retratoVez \.rvCamada \{[^}]*transition: opacity 1\.2s/);
+  assert.ok(html.includes("function desenharRetratoVez(e)"));
+  assert.match(html, /\.chatLado\.esq\.ativo \{ top: calc\(var\(--rv\) \* \.8\); \}/, "o chat da esquerda começa logo abaixo do retrato");
+});
