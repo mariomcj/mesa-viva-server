@@ -44,7 +44,7 @@ const TOKEN_VALIDADE_MS = 90 * 24 * 3600_000;      // login vale 90 dias
 const TRAVA_MS = 150_000;                          // tempo máximo de uma narração em andamento
 const ONLINE_WINDOW_MS = 90_000;                   // 90 s sem atividade = offline
 const TYPING_TTL_MS = 6_000;                       // 6 s sem batida = parou de digitar
-const TEMPO_VEZ_MS = 600_000;                      // 10 min sem jogar: a vez pode ser passada por outro jogador
+const TEMPO_VEZ_MS = AU.TEMPO_VEZ_MS;              // 10 min sem jogar: a vez pode ser passada por outro jogador (ausente.js)
 const LIMITE_IA = { max: Number(process.env.LIMITE_IA_MAX) || 40, janelaMs: 10 * 60_000 }; // por conta: 40 pedidos à IA a cada 10 min
 
 // ── Admin: sem ADMIN_PASS definido, o painel fica desligado (nunca uma senha padrão) ──

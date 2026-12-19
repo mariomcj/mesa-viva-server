@@ -242,6 +242,23 @@
   #palco.mapaGrande #placaVez { display: block; position: absolute; left: calc(var(--u) * 1.4); top: calc(var(--u) * 1.2); z-index: 12; padding: calc(var(--u) * .35) calc(var(--u) * 1.1);
     border-radius: 99px; background: rgba(17,21,24,.88); border: 1px solid var(--ambar); color: var(--texto); font-size: calc(var(--u) * 1.5); pointer-events: none; }
   #palco.mapaGrande #placaVez:empty { display: none; }
+  /* Mapa ampliado: barra do herói da vez embaixo, por cima da beirada do mapa; esvazia com o tempo da vez */
+  #barraVez { display: none; }
+  #palco.mapaGrande #botoes { top: calc(var(--u) * 1.2); bottom: auto; right: calc(var(--u) * 1.4); }   /* a barra fica com a beirada de baixo */
+  #palco.mapaGrande #somAviso { bottom: calc(var(--u) * 5.8); left: 50%; transform: translateX(-50%); }   /* logo acima da barra */
+  #palco.mapaGrande #barraVez.ativa { display: flex; position: absolute; left: 50%; bottom: calc(var(--u) * 1.6); transform: translateX(-50%); z-index: 12; pointer-events: none;
+    width: min(64vw, calc(var(--u) * 54)); height: calc(var(--u) * 3.4); align-items: center; gap: calc(var(--u) * .9); padding: 0 calc(var(--u) * 1.3) 0 calc(var(--u) * .35);
+    border-radius: 99px; background: rgba(11,14,16,.72); border: 1px solid var(--ambar); box-shadow: 0 calc(var(--u) * .4) calc(var(--u) * 1.6) rgba(0,0,0,.55); overflow: hidden; animation: entra .35s ease; }
+  #barraVez .bvResta { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(90deg, rgba(230,180,80,.55), rgba(230,180,80,.28)); transition: width 1s linear, background .6s; }
+  #palco.mapaGrande #barraVez.ativa.pouco { border-color: var(--ruim); }
+  #barraVez.pouco .bvResta { background: linear-gradient(90deg, rgba(214,98,82,.7), rgba(214,98,82,.35)); }
+  #barraVez.parada .bvResta { background: rgba(150,160,170,.3); }
+  #barraVez .bvRetrato { position: relative; flex: none; width: calc(var(--u) * 2.7); height: calc(var(--u) * 2.7); border-radius: 50%; overflow: hidden; border: 2px solid var(--ambar);
+    background: var(--sup2); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--arcano); font-size: calc(var(--u) * 1.05); }
+  #barraVez .bvRetrato img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  #barraVez .bvNome { position: relative; flex: 1; min-width: 0; font-size: calc(var(--u) * 1.55); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #000; }
+  #barraVez .bvNome small { font-weight: 400; color: var(--apagado); font-size: .78em; margin-right: .4em; }
+  #barraVez .bvTempo { position: relative; flex: none; font-size: calc(var(--u) * 1.3); font-variant-numeric: tabular-nums; color: var(--texto); text-shadow: 0 1px 3px #000; }
   #palco.mapaGrande #veu { background: rgba(10,12,14,.92); }
   #palco.mapaGrande #rolagem { justify-content: center; padding-right: calc(var(--u) * 2.4); background: rgba(0,0,0,.38); }
   #palco.mapaGrande #rolagem .rCaixa { width: min(60vw, calc(var(--u) * 52)); }
@@ -288,6 +305,7 @@
   <div id="ordem" hidden></div>
   <div id="arena" hidden><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
+  <div id="barraVez" role="timer" aria-live="off"><div class="bvResta"></div><div class="bvRetrato"></div><div class="bvNome"></div><div class="bvTempo"></div></div>
   <div id="coluna"></div>
   <div id="grupo"></div>
   <div id="baixo">
@@ -329,6 +347,8 @@
   var som = function (nome) { if (SOM) SOM.efeito(nome); };
   var GUARDA_MAPA = 'mesaviva.projecao.mapaGrande';
   var mapaGrande = false;
+  var relogio = 0;              // diferença entre o relógio do servidor e o desta tela (ms)
+  var timerBarraVez = null;
   try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
   var reduzirMovimento = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
 
@@ -484,6 +504,7 @@
     mostrarPalco();
     var antes = anterior;
     anterior = e;
+    if (typeof e.agora === 'number') relogio = e.agora - Date.now();
     if (primeira) {
       ultimoLog = e.log.length ? e.log[e.log.length - 1].id : 0;
       limparPalco();
@@ -526,6 +547,7 @@
     desenharEspera(e);
     desenharTabuleiro(e, emBatalha);
     desenharOrdem(e);
+    desenharBarraVez(e);
     desenharGrupo(e);
     desenharNarracao(e, primeira);
     desenharSituacao(e);
@@ -711,13 +733,50 @@
     return '';
   }
 
+  /** Mapa ampliado: a barra do herói da vez (nome, retrato e o tempo da vez, que vai acabando). */
+  function desenharBarraVez(e) {
+    var b = $('#barraVez'), c = e.combate, tv = c && c.tempoVez;
+    var atual = c && c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null;
+    var ficha = tv && acharPorUid(e.fichas, tv.uid);
+    if (!tv || !atual || atual.id !== tv.uid || !ficha || ficha.pv <= 0) {
+      b.classList.remove('ativa'); delete b.dataset.uid; clearInterval(timerBarraVez); timerBarraVez = null; return;
+    }
+    var nova = b.dataset.uid !== tv.uid + '|' + tv.inicio;
+    b.dataset.uid = tv.uid + '|' + tv.inicio;
+    retrato(b.querySelector('.bvRetrato'), ficha.imagem, ficha.nome);
+    var nome = b.querySelector('.bvNome'); nome.textContent = '';
+    nome.appendChild(el('small', '', tr('Vez de', 'Turn:'))); nome.appendChild(document.createTextNode(ficha.nome));
+    b.classList.add('ativa');
+    if (nova) {                      // vez nova: a barra volta cheia sem animar o caminho de volta
+      var resta = b.querySelector('.bvResta'); resta.style.transition = 'none'; resta.style.width = '100%';
+      void resta.offsetWidth; resta.style.transition = '';
+    }
+    tic();
+    clearInterval(timerBarraVez); timerBarraVez = setInterval(tic, 1000);
+    function tic() {
+      var passou = tv.parado != null ? tv.parado : Date.now() + relogio - tv.inicio;
+      var falta = Math.max(0, tv.total - passou), frac = tv.total > 0 ? falta / tv.total : 0;
+      b.querySelector('.bvResta').style.width = (frac * 100).toFixed(2) + '%';
+      b.classList.toggle('pouco', frac <= 0.2);
+      b.classList.toggle('parada', tv.parado != null);
+      var txt;
+      if (tv.parado != null) txt = tr('Pausado', 'Paused');
+      else if (falta <= 0) txt = tv.ia ? tr('A IA vai jogar', 'The AI will play') : tr('A vez pode passar', 'The turn can pass');
+      else if (falta >= 60000) txt = Math.ceil(falta / 60000) + ' min';
+      else txt = Math.ceil(falta / 1000) + ' s';
+      b.querySelector('.bvTempo').textContent = txt;
+      b.setAttribute('aria-label', ficha.nome + ' · ' + txt);
+    }
+  }
+
   function desenharOrdem(e) {
     var o = $('#ordem'); var c = e.combate;
     o.hidden = !c;
     var placa = $('#placaVez');
     if (!c) { placa.textContent = ''; return; }
     var atual = c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null;
-    placa.textContent = (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada + (atual && !c.pausado ? tr(' · Vez de ', ' · Turn: ') + atual.nome : '');
+    // com a barra do herói da vez embaixo, a placa fica só com a rodada
+    placa.textContent = (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada + (atual && !c.pausado && !c.tempoVez ? tr(' · Vez de ', ' · Turn: ') + atual.nome : '');
     o.textContent = '';
     o.appendChild(el('span', 'rodada', (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada));
     var n = c.ordem.length, vez = n ? c.vez % n : 0;

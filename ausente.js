@@ -32,6 +32,24 @@ function configDaMesa(mesa) {
   return { ativo, minutos: minutosValidos(mesa?.iaAusenteMin) || PADRAO.minutos };
 }
 
+/** Sem "a IA joga pelo ausente": depois de 10 min sem jogar, qualquer outro jogador que agir passa a vez. */
+const TEMPO_VEZ_MS = 600_000;
+
+/**
+ * O relógio da vez de um jogador, para a projeção na TV: { uid, inicio, total, ia, parado? }.
+ * total = o tempo da mesa (IA ligada) ou os 10 min (IA desligada); parado = quanto já tinha passado quando pausou.
+ * null se não há combate, a vez não é de um jogador ou o combate não marcou o começo da vez.
+ */
+function tempoDaVez(combate, mesa, vezAtual) {
+  if (!combate || !combate.inicioVez) return null;
+  const v = vezAtual(combate);
+  if (!v || v.tipo !== "pj") return null;
+  const cfg = configDaMesa(mesa);
+  const r = { uid: v.id, inicio: combate.inicioVez, total: cfg.ativo ? cfg.minutos * 60_000 : TEMPO_VEZ_MS, ia: cfg.ativo };
+  if (combate.pausado) r.parado = Math.max(0, (combate.pausadoEm || combate.inicioVez) - combate.inicioVez);
+  return r;
+}
+
 /** Uid do jogador cuja vez venceu e por quem a IA deve jogar agora; null se não há. */
 function vezVencida(combate, mesa, agora, vezAtual) {
   const cfg = configDaMesa(mesa);
@@ -130,5 +148,5 @@ function magiaDeApoio(f, c, fichas) {
   return null;
 }
 
-module.exports = { PADRAO, magiaDeApoio, MINUTOS, INTERVALO_MS, DISTANCIA_SEGURA, minutosValidos, configDaMesa, vezVencida, mediaDano, mantemDistancia, opcoesDeAtaque,
+module.exports = { PADRAO, TEMPO_VEZ_MS, tempoDaVez, magiaDeApoio, MINUTOS, INTERVALO_MS, DISTANCIA_SEGURA, minutosValidos, configDaMesa, vezVencida, mediaDano, mantemDistancia, opcoesDeAtaque,
   casaADistancia, alvosEmOrdem, pocaoDeCura };

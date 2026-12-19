@@ -353,6 +353,10 @@ test("projeção: a TV pede o QR, o jogador pareia, a tela recebe a mesa e os av
   e = (await get(`/api/projecao/${id}/estado`, tela)).d;
   assert.deepEqual([e.combate.mapa.colunas, e.combate.mapa.linhas, e.combate.inimigos[0].nome], [10, 14, "Ogro"]);
   assert.ok(e.combate.posicoes[ana.id] && e.combate.posicoes.ini_0);
+  // o relógio da vez (a barra do herói da vez no mapa ampliado): só na vez de um jogador; IA ligada = 30 min
+  const vezAgora = e.combate.ordem[e.combate.vez % e.combate.ordem.length];
+  if (vezAgora.tipo === "pj") assert.deepEqual([e.combate.tempoVez.uid, e.combate.tempoVez.total, e.combate.tempoVez.ia], [vezAgora.id, 30 * 60_000, true]);
+  else assert.equal(e.combate.tempoVez, undefined);
   assert.ok(e.log.some((l) => l.texto.startsWith("Ogro ataca ")));
   // cada ataque leva os dados rolados, para a tela mostrar o d20 e o dano rolando
   const golpe = e.log.find((l) => l.texto.startsWith("Ogro ataca "));

@@ -13,6 +13,7 @@
 
 const crypto = require("crypto");
 const PG = require("./progressao");
+const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
 let qrcode = null;
 try { qrcode = require("qrcode-generator"); } catch (e) { /* sem o pacote, a tela mostra só o código */ }
 
@@ -207,9 +208,17 @@ function instalar(d) {
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
       fichas,
-      combate: combatePublico(json(mesa.combate)),
+      combate: comTempoDaVez(combatePublico(json(mesa.combate)), json(mesa.combate), mesa),
       log,
     };
+  }
+
+  /** O relógio da vez (a barra do herói da vez no mapa ampliado): só na vez de um jogador. */
+  function comTempoDaVez(publico, combate, mesa) {
+    if (!publico) return publico;
+    const tv = AU.tempoDaVez(combate, mesa, R.vezAtual);
+    if (tv) publico.tempoVez = tv;
+    return publico;
   }
 
   /** Mesa que vai para o app: quantas telas estão projetando (o campo só existe quando há alguma). */
