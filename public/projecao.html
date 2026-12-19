@@ -244,6 +244,24 @@
   #palco.mapaGrande #placaVez:empty { display: none; }
   /* Mapa ampliado: barra do herói da vez embaixo, por cima da beirada do mapa; esvazia com o tempo da vez */
   #barraVez { display: none; }
+  /* Mapa ampliado: as últimas ações à esquerda e as últimas narrações à direita, como no chat.
+     Ficam na sobra ao lado do mapa; se não couberem, passam por cima dele sem fundo (classe .sobre). */
+  .chatLado { display: none; }
+  #palco.mapaGrande .chatLado.ativo { display: flex; position: absolute; top: calc(var(--u) * 4.4); bottom: calc(var(--u) * 6); width: var(--chatL, calc(var(--u) * 22)); z-index: 11;
+    flex-direction: column; justify-content: flex-end; gap: calc(var(--u) * .5); overflow: hidden; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--u) * 3)); mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--u) * 3)); }
+  #palco.mapaGrande .chatLado.esq { left: calc(var(--u) * 1.4); }
+  #palco.mapaGrande .chatLado.dir { right: calc(var(--u) * 1.4); }
+  .chatLado .msg { flex: none; padding: calc(var(--u) * .45) calc(var(--u) * .8); border-radius: calc(var(--u) * .8); background: rgba(17,21,24,.86); border-left: 3px solid var(--linha);
+    font-size: calc(var(--u) * 1.2); line-height: 1.35; overflow-wrap: anywhere; }
+  .chatLado .msg.nova { animation: entra .35s ease; }
+  .chatLado .msg b { color: var(--ambar); font-weight: 600; }
+  .chatLado .msg .res { color: var(--apagado); margin-left: .5em; }
+  .chatLado .msg.acao { border-left-color: var(--arcano); } .chatLado .msg.bom { border-left-color: var(--bom); } .chatLado .msg.ruim { border-left-color: var(--ruim); }
+  .chatLado .msg.sys { color: var(--apagado); font-style: italic; }
+  .chatLado.dir .msg { font-family: Georgia, "Times New Roman", serif; font-size: calc(var(--u) * 1.3); line-height: 1.45; border-left-color: var(--brasa); }
+  .chatLado.dir .msg.antiga { opacity: .72; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #palco.mapaGrande .chatLado.sobre .msg { background: transparent; border-left-color: rgba(230,225,213,.35); text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 12px rgba(0,0,0,.9); }
   #palco.mapaGrande #botoes { top: calc(var(--u) * 1.2); bottom: auto; right: calc(var(--u) * 1.4); }   /* a barra fica com a beirada de baixo */
   #palco.mapaGrande #somAviso { bottom: calc(var(--u) * 5.8); left: 50%; transform: translateX(-50%); }   /* logo acima da barra */
   #palco.mapaGrande #barraVez.ativa { display: flex; position: absolute; left: 50%; bottom: calc(var(--u) * 1.6); transform: translateX(-50%); z-index: 12; pointer-events: none;
@@ -306,6 +324,8 @@
   <div id="arena" hidden><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
   <div id="barraVez" role="timer" aria-live="off"><div class="bvResta"></div><div class="bvRetrato"></div><div class="bvNome"></div><div class="bvTempo"></div></div>
+  <div id="chatAcoes" class="chatLado esq" aria-live="off"></div>
+  <div id="chatNarr" class="chatLado dir" aria-live="off"></div>
   <div id="coluna"></div>
   <div id="grupo"></div>
   <div id="baixo">
@@ -317,7 +337,7 @@
   <div id="votacao" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
@@ -347,6 +367,9 @@
   var som = function (nome) { if (SOM) SOM.efeito(nome); };
   var GUARDA_MAPA = 'mesaviva.projecao.mapaGrande';
   var mapaGrande = false;
+  var GUARDA_CHAT = { acoes: 'mesaviva.projecao.chatAcoes', narr: 'mesaviva.projecao.chatNarr' };
+  var chatLigado = { acoes: true, narr: true };   // os dois lados começam ligados; a escolha fica guardada na TV
+  try { Object.keys(GUARDA_CHAT).forEach(function (k) { chatLigado[k] = localStorage.getItem(GUARDA_CHAT[k]) !== '0'; }); } catch (e) {}
   var relogio = 0;              // diferença entre o relógio do servidor e o desta tela (ms)
   var timerBarraVez = null;
   try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
@@ -370,6 +393,16 @@
     $('#telaCheia').textContent = tr('Tela cheia', 'Full screen');
     textoMapaGrande();
     textoSom();
+    textoChats();
+  }
+  function textoChats() {
+    var a = $('#chatAcoesBt'), n = $('#chatNarrBt');
+    a.textContent = chatLigado.acoes ? tr('Ações ligadas', 'Actions on') : tr('Ações desligadas', 'Actions off');
+    a.title = tr('Últimas ações do combate, à esquerda do mapa (tecla A)', 'Latest combat actions, left of the map (key A)');
+    a.setAttribute('aria-pressed', chatLigado.acoes ? 'true' : 'false');
+    n.textContent = chatLigado.narr ? tr('Narrações ligadas', 'Narration log on') : tr('Narrações desligadas', 'Narration log off');
+    n.title = tr('Últimas narrações do Mestre, à direita do mapa (tecla T)', 'Latest Game Master narrations, right of the map (key T)');
+    n.setAttribute('aria-pressed', chatLigado.narr ? 'true' : 'false');
   }
   /** Os três botões do som e o aviso de clicar para liberar o som. */
   function textoSom() {
@@ -423,6 +456,7 @@
     geracaoFila++; filaRodando = false; rolagemAtiva = false; mostrado = null;
     var rol = $('#rolagem'); if (rol) rol.remove();
     $('#narracao').hidden = true; $('#narracao').textContent = '';
+    ['#chatAcoes', '#chatNarr'].forEach(function (s) { var c = $(s); c.textContent = ''; c._vistos = null; delete c.dataset.ids; });
     if (SOM) { SOM.calar(); SOM.musica(false); }
     limparTabuleiro();
   }
@@ -548,6 +582,7 @@
     desenharTabuleiro(e, emBatalha);
     desenharOrdem(e);
     desenharBarraVez(e);
+    desenharChats(e);
     desenharGrupo(e);
     desenharNarracao(e, primeira);
     desenharSituacao(e);
@@ -585,7 +620,24 @@
     var agora = emBatalha && mapaGrande;
     $('#palco').classList.toggle('mapaGrande', agora);
     textoMapaGrande();
+    arrumarChats();
     if (antes !== agora) requestAnimationFrame(ajustarTabuleiro);
+  }
+  /** Os dois lados do chat: só com o mapa ampliado; cada um liga e desliga no seu botão. */
+  function arrumarChats() {
+    var grande = $('#palco').classList.contains('mapaGrande');
+    $('#chatAcoesBt').hidden = !grande; $('#chatNarrBt').hidden = !grande;
+    $('#chatAcoes').classList.toggle('ativo', grande && chatLigado.acoes);
+    $('#chatNarr').classList.toggle('ativo', grande && chatLigado.narr);
+    textoChats();
+  }
+  function alternarChat(lado) {
+    chatLigado[lado] = !chatLigado[lado];
+    try { localStorage.setItem(GUARDA_CHAT[lado], chatLigado[lado] ? '1' : '0'); } catch (e) {}
+    arrumarChats();
+    requestAnimationFrame(ajustarTabuleiro);                // o mapa volta a crescer (ou encolhe) com o chat
+    $('#botoes').classList.add('mostra'); clearTimeout(alternarMapaGrande.timer);
+    alternarMapaGrande.timer = setTimeout(function () { $('#botoes').classList.remove('mostra'); }, 2500);
   }
   function alternarMapaGrande() {
     mapaGrande = !mapaGrande;
@@ -651,12 +703,31 @@
     var L = arena.clientWidth, A = arena.clientHeight; if (!L || !A) return;
     // mapa deitado: o mapa em pé gira 90° para ocupar a tela deitada (as peças e os números continuam de pé)
     var girar = $('#palco').classList.contains('mapaGrande') && m.linhas > m.colunas && L > A;
-    var lado = girar ? Math.floor(Math.min(L / m.linhas, A / m.colunas)) : Math.floor(Math.min(L / m.colunas, A / m.linhas));
+    var medir = function (larg) { return girar ? Math.floor(Math.min(larg / m.linhas, A / m.colunas)) : Math.floor(Math.min(larg / m.colunas, A / m.linhas)); };
+    var lado = medir(L);
+    // mapa ampliado com o chat ligado: o mapa encolhe até 15% para abrir espaço dos lados (o chat não cobre o mapa)
+    if (palco.classList.contains('mapaGrande') && (chatLigado.acoes || chatLigado.narr)) {
+      var uc = Math.min(22, Math.max(8, innerWidth * 0.0105));
+      lado = Math.max(medir(L - 2 * (uc * CHAT_MIN_U + uc * 1)), Math.floor(lado * 0.85), Math.min(lado, 8));
+    }
     tab.style.width = lado * m.colunas + 'px'; tab.style.height = lado * m.linhas + 'px';
     tab.style.transform = girar ? 'rotate(90deg)' : '';
     tab.style.setProperty('--contra', girar ? '-90deg' : '0deg');
     $('#grade').style.backgroundSize = lado + 'px ' + lado + 'px';
     tab.style.fontSize = Math.max(9, lado * 0.34) + 'px';
+    medirChats(L, girar ? lado * m.linhas : lado * m.colunas);
+  }
+  /** O chat de cada lado fica na sobra entre o mapa e a beirada; sem sobra bastante, passa por cima do mapa sem fundo. */
+  function medirChats(larguraArena, larguraMapa) {
+    var palco = $('#palco'), lados = [$('#chatAcoes'), $('#chatNarr')];
+    if (!palco.classList.contains('mapaGrande')) { palco.style.removeProperty('--chatL'); return; }
+    var u = Math.min(22, Math.max(8, innerWidth * 0.0105));
+    // a arena começa a 1u da beirada e o chat a 1,4u; deixa 0,6u de folga até o mapa
+    var sobra = (larguraArena - larguraMapa) / 2 + u * 1 - u * 1.4 - u * 0.6;
+    var minimo = u * CHAT_MIN_U, maximo = u * 28;
+    var largura = Math.max(minimo, Math.min(maximo, sobra));
+    palco.style.setProperty('--chatL', Math.round(largura) + 'px');
+    lados.forEach(function (c) { c.classList.toggle('sobre', sobra < minimo); });
   }
   window.addEventListener('resize', function () { ajustarTabuleiro(); caberGrupo(); });
 
@@ -767,6 +838,41 @@
       b.querySelector('.bvTempo').textContent = txt;
       b.setAttribute('aria-label', ficha.nome + ' · ' + txt);
     }
+  }
+
+  /** Chat dos lados (mapa ampliado): à esquerda as ações do combate, à direita as narrações; o mais novo embaixo. */
+  var MAX_ACOES = 9, MAX_NARR = 3, CHAT_MIN_U = 15;   // largura mínima de cada lado, em unidades da tela
+  function desenharChats(e) {
+    var ca = $('#chatAcoes'), cn = $('#chatNarr');
+    if (!(e.combate && e.combate.mapa)) { ca.textContent = ''; cn.textContent = ''; ca._vistos = null; cn._vistos = null; return; }
+    var log = e.log || [], ini = 0;
+    for (var i = log.length - 1; i >= 0; i--) if (log[i].tipo === 'sys' && String(log[i].texto || '').indexOf('Combate!') === 0) { ini = i; break; }
+    var acoes = log.slice(ini).filter(function (l) { return l.tipo !== 'narr'; }).slice(-MAX_ACOES);
+    var narr = log.filter(function (l) { return l.tipo === 'narr'; }).slice(-MAX_NARR);
+    preencherChat(ca, acoes, function (l) {
+      var classe = l.tipo === 'acao' ? 'acao' : l.tipo === 'sys' ? 'sys' : l.ok === true ? 'bom' : l.ok === false ? 'ruim' : '';
+      var m = el('div', 'msg ' + classe);
+      if (l.tipo === 'acao' && l.nome) { m.appendChild(el('b', '', l.nome)); m.appendChild(document.createTextNode(' ')); }
+      m.appendChild(document.createTextNode(String(vis(l)).replace(/ \(chance \d+%\)/, '')));
+      var r = l.tipo === 'roll' ? visRes(l) : '';
+      if (r) m.appendChild(el('span', 'res', r));
+      return m;
+    });
+    preencherChat(cn, narr, function (l, k, n) {
+      return el('div', 'msg' + (k < n - 1 ? ' antiga' : ''), String(vis(l)).replace(/[*_#]/g, ''));
+    });
+  }
+  function preencherChat(caixa, linhas, fazer) {
+    var assinatura = linhas.map(function (l) { return l.id; }).join(',');
+    if (caixa.dataset.ids === assinatura) return;
+    var vistos = caixa._vistos || {}, primeira = !caixa._vistos, novos = {};
+    caixa.dataset.ids = assinatura; caixa.textContent = '';
+    linhas.forEach(function (l, k) {
+      var m = fazer(l, k, linhas.length);
+      if (!primeira && !vistos[l.id]) m.classList.add('nova');
+      novos[l.id] = true; caixa.appendChild(m);
+    });
+    caixa._vistos = novos;
   }
 
   function desenharOrdem(e) {
@@ -1307,11 +1413,13 @@
   }
   $('#telaCheia').addEventListener('click', alternarTelaCheia);
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
+  $('#chatAcoesBt').addEventListener('click', function () { alternarChat('acoes'); });
+  $('#chatNarrBt').addEventListener('click', function () { alternarChat('narr'); });
   $('#somEfeitos').addEventListener('click', function () { alternarSom('efeitos'); });
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
   if (SOM) SOM.aoMudar(textoSom);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
@@ -1320,6 +1428,8 @@
     else if (k === 'e') { ev.preventDefault(); alternarSom('efeitos'); }
     else if (k === 's') { ev.preventDefault(); alternarSom('musica'); }
     else if (k === 'n') { ev.preventDefault(); alternarSom('narracao'); }
+    else if (k === 'a' && !$('#chatAcoesBt').hidden) { ev.preventDefault(); alternarChat('acoes'); }
+    else if (k === 't' && !$('#chatNarrBt').hidden) { ev.preventDefault(); alternarChat('narr'); }
   });
   function manterLigada() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
   document.addEventListener('visibilitychange', function () { manterLigada(); if (!document.hidden) agendarBusca(); });
