@@ -209,7 +209,7 @@ function guardarItem(f, item, qtd = 1) {
 }
 
 // ── Descanso curto ──
-/** Uma vez por ato: recupera metade da vida e metade da mana máximas (arredondado para cima). */
+/** Uma vez por dia do jogo: recupera metade da vida e metade da mana máximas (arredondado para cima). */
 function descansoCurto(f) {
   const pv = Math.min(f.pvMax - f.pv, Math.ceil(f.pvMax / 2));
   const mana = Math.min(f.manaMax - f.mana, Math.ceil(f.manaMax / 2));
@@ -374,7 +374,7 @@ function instalar(d) {
     db.prepare("DELETE FROM salvamentos WHERE codigo = ?").run(codigo);
     for (const r of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) {
       const f = R.normalizarFicha(json(r.dados), r.uid);
-      f.descanso = 0;
+      f.descanso = 0; f.descansoDia = 0;
       salvarFicha(codigo, f);
     }
   }
@@ -470,15 +470,18 @@ function instalar(d) {
     res.json({ ok: true, ouro: f.ouro });
   });
 
-  // ── Descanso curto (uma vez por ato) ──
+  // ── Descanso curto (uma vez por dia do jogo) ──
+  // descansoDia = o dia em que foi usado (é ele que vale). descanso = o ato, que o app compara para desligar o botão;
+  // a virada do dia zera o descanso, e o botão volta.
   app.post("/api/descanso-curto", authMw, (req, res) => {
     const p = preparar(req, res); if (!p) return;
     const { codigo, ctx, f } = p;
     const ato = Math.min(3, Math.max(1, Number(ctx.mesa.ato) || 1));
-    if (f.descanso === ato) return erro(res, 409, "Você já fez o descanso curto deste ato.");
+    const dia = Math.max(1, Number(ctx.mesa.dia) || 1);
+    if (f.descansoDia === dia) return erro(res, 409, "Você já fez o descanso curto hoje. Ele volta no próximo dia.");
     const ganho = descansoCurto(f);
     if (!ganho.pv && !ganho.mana) return erro(res, 409, "Você já está descansado.");
-    f.pv += ganho.pv; f.mana += ganho.mana; f.descanso = ato;
+    f.pv += ganho.pv; f.mana += ganho.mana; f.descanso = ato; f.descansoDia = dia;
     salvarFicha(codigo, f);
     const partes = [ganho.pv ? `${ganho.pv} PV` : "", ganho.mana ? `${ganho.mana} de ${T.atributoMagiaDoTema(ctx.mesa.tema).toLowerCase()}` : ""].filter(Boolean).join(" e ");
     registrar(codigo, { tipo: "roll", texto: `${f.nome} faz um descanso curto: recupera ${partes}`, ok: true });

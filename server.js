@@ -859,7 +859,7 @@ app.post("/api/salvar-ficha", authMw, (req, res) => {
     // saguão: livre dentro das regras de criação; XP, nível e pendências são do servidor; vida e mana cheias
     const criacao = ultimaCriacao(req.uid);
     nova = R.normalizarFicha({ ...recebida, xp: antiga?.xp ?? 0, nivel: antiga?.nivel ?? 1, pendencias: antiga?.pendencias ?? null,
-      ouro: antiga?.ouro, descanso: antiga?.descanso ?? 0, status: undefined,
+      ouro: antiga?.ouro, descanso: antiga?.descanso ?? 0, descansoDia: antiga?.descansoDia ?? 0, status: undefined,
       talentos: antiga?.talentos, subclasse: antiga?.subclasse, redistribuicoes: antiga?.redistribuicoes, equipados: antiga?.equipados,
       pv: undefined, mana: undefined, anotacoes: anotacoesRecebidas(recebida, antiga),
       magias: magiasPermitidas(recebida, antiga, criacao), inventario: inventarioPermitido(recebida, antiga, criacao) }, req.uid);
@@ -1978,7 +1978,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
   else if (campos.cena && campos.cena !== ctx.mesa.cena) campos.elementos = [];          // cena nova sem lista: só vale o que for narrado
   if (r?.resumo) campos.resumo = texto(r.resumo, 900);
   if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
-  aplicarArco(codigo, r);
+  aplicarArco(codigo, r, ctx.fichas);
 
   // XP: +5 para quem agiu, a cada ação narrada
   const ator = ctx.fichas[uidAtor];
@@ -2141,7 +2141,8 @@ function aplicarNovoDia(ctx, r, combate, narrAntes) {
   if (combate) { console.log("[novo_dia] recusado: em combate"); return; }
   if (narrAntes && narrAntes === Number(m.diaNarr)) { console.log("[novo_dia] recusado: o dia acabou de começar"); return; }
   const dia = Math.max(1, Number(m.dia) || 1) + 1;
-  for (const f of Object.values(ctx.fichas)) { f.pv = f.pvMax; f.mana = f.manaMax; salvarFicha(codigo, f); }
+  // dia novo: vida e mana cheias, e o descanso curto volta (descanso = 0 religa o botão no app)
+  for (const f of Object.values(ctx.fichas)) { f.pv = f.pvMax; f.mana = f.manaMax; f.descanso = 0; salvarFicha(codigo, f); }
   salvarMesa(codigo, { dia, diaNarr: Number(m.ultimaNarrativa) || 0 });
   ctx.mesa.dia = dia;
   registrar(codigo, { tipo: "sys", texto: `Dia ${dia} começa: vida e ${T.atributoMagiaDoTema(ctx.mesa.tema).toLowerCase()} recuperadas.`, ok: true });
@@ -2529,9 +2530,9 @@ async function gerarArco(mesa, fichas) {
  * Campos do arco na resposta do Mestre: "ato" (avança só +1), "ajuste_arco" (guarda os 6 últimos)
  * e "fim" (só no ato 3). Chamado em toda resposta narrada do Mestre durante o jogo.
  */
-function aplicarArco(codigo, r) {
+function aplicarArco(codigo, r, fichas) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return;
-  const m = db.prepare("SELECT fase, tema, arco, arcoAjustes, ato, arcoConcluido FROM mesas WHERE codigo = ?").get(codigo);
+  const m = db.prepare("SELECT fase, tema, arco, arcoAjustes, ato, arcoConcluido, dia FROM mesas WHERE codigo = ?").get(codigo);
   if (!m || m.fase !== "jogo") return;
   const campos = {};
   let arco = json(m.arco);
@@ -2558,8 +2559,17 @@ function aplicarArco(codigo, r) {
   if (Object.keys(campos).length) salvarMesa(codigo, campos);
   if (entradas.length) {
     const ids = registrar(codigo, ...entradas);
-    if (novoAto) { salvarMesa(codigo, { atoInicio: ids[0] }); NV.pedirPonto(codigo, entradas[0].texto); }
+    if (novoAto) { salvarMesa(codigo, { atoInicio: ids[0] }); NV.pedirPonto(codigo, entradas[0].texto); descansoSegueNoAto(codigo, novoAto, m.dia, fichas); }
   }
+}
+
+/** Ato novo no mesmo dia: quem já descansou hoje continua com o botão desligado no app (que compara o descanso com o ato). */
+// `fichas`: as da jogada em andamento (ctx.fichas), que serão gravadas depois; sem elas, as do banco.
+function descansoSegueNoAto(codigo, ato, diaMesa, fichas) {
+  const dia = Math.max(1, Number(diaMesa) || 1);
+  const lista = fichas ? Object.values(fichas)
+    : db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((r) => R.normalizarFicha(json(r.dados), r.uid));
+  for (const f of lista) if (f.descansoDia === dia && f.descanso !== ato) { f.descanso = ato; salvarFicha(codigo, f); }
 }
 
 /** XP e subida de nível (100 × nível, até o 20): PV e mana máximos sobem sozinhos; pontos, magias e técnicas viram pendências. */
@@ -2607,7 +2617,7 @@ async function avancarCombate(ctx, quemAgiu) {
       try {
         const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${ocorrido.map((o) => o.linha).join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${prox.nome}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
         if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
-        aplicarArco(codigo, r);
+        aplicarArco(codigo, r, ctx.fichas);
       } catch (e) {
         console.log(`[avancarCombate] narração falhou: ${e.message}`);
       }

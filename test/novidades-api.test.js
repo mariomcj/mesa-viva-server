@@ -262,7 +262,7 @@ test("loja: comprar, vender, estalagem; fechada no saguão e em combate", async 
   assert.equal((await get(`/api/mesa/${codigo}/loja`, o)).d.aberta, false);
 });
 
-test("descanso curto: uma vez por ato, metade da vida", async () => {
+test("descanso curto: uma vez por dia do jogo, metade da vida; volta quando o dia vira", async () => {
   const codigo = await mesaPronta([ana]);
   const o = { token: ana.token };
   await post("/api/comecar-aventura", { codigo }, o);
@@ -272,11 +272,23 @@ test("descanso curto: uma vez por ato, metade da vida", async () => {
   const r = await post("/api/descanso-curto", { codigo }, o);
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.equal(r.d.pv, Math.ceil(pvMax / 2));
-  assert.equal(lerFicha(codigo, ana.id).pv, 1 + Math.ceil(pvMax / 2));
-  gravarFicha(codigo, ana.id, (f) => { f.pv = 1; });
-  assert.equal((await post("/api/descanso-curto", { codigo }, o)).st, 409);        // já usou neste ato
-  await post("/api/agir", { codigo, texto: "Eu cumpro o objetivo" }, o);            // ato 2
-  assert.equal((await post("/api/descanso-curto", { codigo }, o)).st, 200);
+  let f = lerFicha(codigo, ana.id);
+  assert.deepEqual([f.pv, f.descanso, f.descansoDia], [1 + Math.ceil(pvMax / 2), 1, 1]);   // o app lê o ato; vale o dia
+  gravarFicha(codigo, ana.id, (x) => { x.pv = 1; });
+  let n = await post("/api/descanso-curto", { codigo }, o);
+  assert.equal(n.st, 409);                                                          // já usou hoje
+  assert.match(n.d.error, /hoje/);
+  await post("/api/agir", { codigo, texto: "Eu cumpro o objetivo" }, o);            // ato 2, mesmo dia: continua usado
+  gravarFicha(codigo, ana.id, (x) => { x.pv = 1; });
+  assert.equal((await post("/api/descanso-curto", { codigo }, o)).st, 409);
+  assert.equal(lerFicha(codigo, ana.id).descanso, 2, "no ato novo do mesmo dia, o botão segue desligado no app");
+  await post("/api/agir", { codigo, texto: "Eu durmo na estalagem" }, o);           // dia 2: o descanso volta
+  f = lerFicha(codigo, ana.id);
+  assert.equal(f.descanso, 0, "a virada do dia religa o botão no app");
+  gravarFicha(codigo, ana.id, (x) => { x.pv = 1; });
+  n = await post("/api/descanso-curto", { codigo }, o);
+  assert.equal(n.st, 200, JSON.stringify(n.d));
+  assert.equal(lerFicha(codigo, ana.id).descansoDia, 2);
 });
 
 test("pontos de salvamento: um por ato, manual só do dono, voltar desfaz o que veio depois", async () => {

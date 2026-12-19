@@ -640,9 +640,11 @@ function normalizarFicha(dados, uid, conceito) {
     conceito: conceito || safeStr(v.conceito, "", 300),
     notas: anotacoes,
     anotacoes,
-    // Ouro (loja da vila e saque) e o ato em que o descanso curto já foi usado. Ficha antiga começa com o ouro inicial.
+    // Ouro (loja da vila e saque) e o descanso curto: o ato (que o app lê) e o dia do jogo em que foi usado (que vale).
+    // Ficha antiga começa com o ouro inicial.
     ouro: v.ouro === undefined || v.ouro === null ? OURO_INICIAL : Math.max(0, Math.min(99999, Math.floor(Number(v.ouro)) || 0)),
     descanso: Math.max(0, Math.min(3, Math.floor(Number(v.descanso)) || 0)),
+    descansoDia: Math.max(0, Math.min(99999, Math.floor(Number(v.descansoDia)) || 0)),
   };
   if (classe === "Monge") artesMarciais(f.ataques, at, prof, lvl);
   // Draconato: a linhagem (elemento do sopro e da resistência); fogo se não escolheu

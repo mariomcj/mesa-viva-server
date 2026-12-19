@@ -532,6 +532,7 @@ const FRASES = [
   ["Você já escolheu sua especialização.", "You've already chosen your specialization."],
   ["Você já está descansado.", "You're already rested."],
   ["Você já fez o descanso curto deste ato.", "You've already taken this act's short rest."],
+  ["Você já fez o descanso curto hoje. Ele volta no próximo dia.", "You've already taken today's short rest. It comes back on the next day."],
   ["Você já fez sua ação neste turno.", "You've already taken your action this turn."],
   ["Você já fez sua ação: não dá mais para se mover neste turno.", "You've already taken your action: you can't move anymore this turn."],
   ["Você já jogou o desafio desta rolagem.", "You've already played this roll's challenge."],
