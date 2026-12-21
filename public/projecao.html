@@ -256,6 +256,7 @@
   #votacao .op span { position: relative; } #votacao .op .quem { color: var(--apagado); font-size: calc(var(--u) * 1.4); }
   #votacao .tempo { height: calc(var(--u) * .5); border-radius: 99px; background: #0b0e10; margin-top: calc(var(--u) * 1.4); overflow: hidden; }
   #votacao .tempo i { display: block; height: 100%; background: var(--ambar); transition: width 1s linear; }
+  #votacao .faltam { margin-top: calc(var(--u) * 1.4); color: var(--apagado); font-size: calc(var(--u) * 1.5); }
   /* Botões: um menu em coluna embaixo do ícone do canto de cima à direita (cabem todos, em qualquer tela).
      O ícone mostra e oculta; uma tecla de atalho mostra o menu por um instante. */
   #menuBt { position: absolute; top: calc(var(--u) * 1.1); right: calc(var(--u) * 1.1); z-index: 31; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); padding: 0;
@@ -1137,6 +1138,14 @@
       op.appendChild(b); op.appendChild(el('span', '', o)); op.appendChild(el('span', 'quem', quem.length ? quem.join(', ') : '—'));
       caixa.appendChild(op);
     });
+    // sem prazo: no lugar do relógio, quem ainda falta votar
+    if (v.semPrazo) {
+      var faltam = (v.faltam || []).map(function (u) { return e.mesa.nomes[u] || '?'; });
+      caixa.appendChild(el('div', 'faltam', faltam.length
+        ? tr('Falta votar: ', 'Still to vote: ') + faltam.join(', ')
+        : tr('Todos votaram.', 'Everyone has voted.')));
+      return;
+    }
     var tempo = el('div', 'tempo'), bt = el('i'); tempo.appendChild(bt); caixa.appendChild(tempo);
     var fim = Date.now() + v.restante, dur = Math.max(1, v.ate - v.desde);
     var tic = function () { bt.style.width = Math.max(0, Math.min(100, (fim - Date.now()) / dur * 100)) + '%'; };

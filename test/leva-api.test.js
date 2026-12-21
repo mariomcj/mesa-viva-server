@@ -203,12 +203,16 @@ test("votação: abre, todos votam, o resultado vai para o diário e para o Mest
   let m = await mesaDe(codigo, beto);
   assert.deepEqual([m.votacao.pergunta, m.votacao.opcoes, m.votacao.nomePor, m.votacao.origem], ["Aceitamos o acordo do barão?", ["Aceitar", "Recusar"], "Ana", "jogador"]);
   assert.equal("votacaoGrupo" in m, false);
-  assert.ok(m.votacao.restante > 80_000 && m.votacao.restante <= 90_000);
+  // sem prazo: o app novo vê "semPrazo" e quem falta; o app antigo vê um relógio de 999 s
+  assert.equal(m.votacao.semPrazo, true);
+  assert.deepEqual([...m.votacao.faltam].sort(), [ana.id, beto.id, caio.id].sort());
+  assert.ok(m.votacao.restante > 990_000 && m.votacao.restante <= 999_000);
 
   assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 5 }, o(ana))).st, 400);
   assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 1 }, o(ana))).d.encerrada, false);
   assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, o(beto))).d.encerrada, false);
   assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 1 }, o(beto))).d.encerrada, false);   // Beto muda de ideia
+  assert.deepEqual((await mesaDe(codigo, ana)).votacao.faltam, [caio.id]);
   r = await post(`/api/mesa/${codigo}/votar`, { opcao: 1 }, o(caio));
   assert.deepEqual([r.d.encerrada, r.d.vencedora], [true, 1]);
   m = await mesaDe(codigo, ana);
@@ -223,7 +227,7 @@ test("votação: abre, todos votam, o resultado vai para o diário e para o Mest
   assert.ok(registro.ultimoPrompt.includes("VOTAÇÃO DO GRUPO:"));
 });
 
-test("votação: o Mestre abre, quem abriu ou o dono encerra, e o prazo fecha sozinho", async () => {
+test("votação: o Mestre abre, quem abriu ou o dono encerra, e a votação antiga com prazo ainda fecha sozinha", async () => {
   const codigo = await mesaEmJogo([ana, beto]);
   // Beto ainda está com o app antigo: o Mestre não abre votação (ninguém ficaria esperando 90 s por um voto que não vem)
   await mesaDe(codigo, ana);
@@ -246,7 +250,7 @@ test("votação: o Mestre abre, quem abriu ou o dono encerra, e o prazo fecha so
   await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, { token: beto.token });
   const r = await post(`/api/mesa/${codigo}/votacao/encerrar`, {}, { token: ana.token });
   assert.deepEqual([r.st, r.d.vencedora], [200, 0]);
-  // prazo vencido: a leitura da mesa fecha a votação (sem votos, só cancela)
+  // votação gravada antes desta versão, com prazo vencido: a leitura da mesa fecha (sem votos, só cancela)
   await post(`/api/mesa/${codigo}/votacao`, { pergunta: "Dormimos aqui?", opcoes: ["Sim", "Não"] }, { token: ana.token });
   const v = JSON.parse(mesaDb(codigo).votacaoGrupo);
   db.prepare("UPDATE mesas SET votacaoGrupo = ? WHERE codigo = ?").run(JSON.stringify({ ...v, ate: Date.now() - 1 }), codigo);
@@ -400,6 +404,38 @@ test("votação aberta por jogador em mesa mista: fecha quando votam todos os qu
   assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, { token: ana.token })).d.encerrada, false);
   const r = await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, { token: beto.token });
   assert.deepEqual([r.d.encerrada, r.d.vencedora], [true, 0]);                   // não fica esperando o Caio
+});
+
+test("votação sem prazo: espera quem está offline, e só fecha antes disso se quem abriu encerrar", async () => {
+  const codigo = await mesaEmJogo([ana, beto, caio]);
+  for (const j of [ana, beto, caio]) await mesaDe(codigo, j);                    // os três com o app novo
+  db.prepare("UPDATE membros SET ultimaAtividade = 0 WHERE codigo = ? AND uid = ?").run(codigo, caio.id);   // Caio saiu do app
+  await post(`/api/mesa/${codigo}/votacao`, { pergunta: "Acampamos na clareira?", opcoes: ["Sim", "Não"] }, { token: beto.token });
+  assert.equal(JSON.parse(mesaDb(codigo).votacaoGrupo).ate, undefined);
+  assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, { token: ana.token })).d.encerrada, false);
+  const r = await post(`/api/mesa/${codigo}/votar`, { opcao: 0 }, { token: beto.token });
+  assert.equal(r.d.encerrada, false);                                            // falta o Caio
+  assert.deepEqual(r.d.votacao.faltam, [caio.id]);
+  // o tempo passa e a votação segue aberta
+  const v = JSON.parse(mesaDb(codigo).votacaoGrupo);
+  db.prepare("UPDATE mesas SET votacaoGrupo = ? WHERE codigo = ?").run(JSON.stringify({ ...v, desde: Date.now() - 3 * 3600_000 }), codigo);
+  assert.equal((await mesaDe(codigo, ana)).votacao.pergunta, "Acampamos na clareira?");
+  // Caio não abriu nem é o dono da mesa (a dona é a Ana)
+  assert.equal((await post(`/api/mesa/${codigo}/votacao/encerrar`, {}, { token: caio.token })).st, 403);
+  const fim = await post(`/api/mesa/${codigo}/votacao/encerrar`, {}, { token: beto.token });   // Beto abriu: pode encerrar
+  assert.deepEqual([fim.st, fim.d.vencedora], [200, 0]);
+  assert.equal((await mesaDe(codigo, ana)).votacao, undefined);
+  assert.ok((await textos(codigo, ana)).includes('Votação encerrada: "Acampamos na clareira?" — o grupo escolheu "Sim". Placar: Sim: 2 · Não: 0.'));
+});
+
+test("votação sem prazo: quando o último voto chega, mesmo de quem estava fora, fecha na hora", async () => {
+  const codigo = await mesaEmJogo([ana, beto]);
+  await mesaDe(codigo, ana);
+  db.prepare("UPDATE membros SET ultimaAtividade = 0 WHERE codigo = ? AND uid = ?").run(codigo, beto.id);
+  await post(`/api/mesa/${codigo}/votacao`, { pergunta: "Seguimos pelo rio?", opcoes: ["Sim", "Não"] }, { token: ana.token });
+  assert.equal((await post(`/api/mesa/${codigo}/votar`, { opcao: 1 }, { token: ana.token })).d.encerrada, false);
+  const r = await post(`/api/mesa/${codigo}/votar`, { opcao: 1 }, { token: beto.token });   // Beto volta e vota
+  assert.deepEqual([r.d.encerrada, r.d.vencedora], [true, 1]);
 });
 
 test("app antigo: a mesa e a ficha de quem não usa nada disso não ganham campos novos", async () => {

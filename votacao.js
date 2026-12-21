@@ -2,13 +2,18 @@
  * Votação do grupo: nas escolhas de risco, cada jogador vota e a maioria decide.
  *
  * Quem abre: qualquer jogador com personagem na mesa, ou o Mestre (campo "votacao" na resposta da IA).
- * Fecha quando todos os jogadores online votaram, quando o tempo acaba (90 s) ou quando quem abriu encerra.
+ * Não tem prazo: fecha quando todos os jogadores com personagem na mesa votaram (online ou não), ou quando
+ * quem abriu encerra (nas votações do Mestre, e em qualquer uma, o dono da mesa também pode encerrar).
+ * Votações antigas, gravadas com prazo ("ate"), ainda fecham no prazo.
  * O resultado vira uma linha "sys" no diário — o Mestre lê essa linha no histórico e segue a escolha do grupo.
  * Nunca usa tipo "narr" (o app leria em voz alta).
  *
  * App antigo não tem a tela de votar. O servidor sabe quem tem o app novo pelo cabeçalho `x-app-versao`
  * (2 ou mais) que o app manda ao consultar a mesa: o Mestre só abre votação quando todos os jogadores
- * online conseguem votar, e uma votação fecha assim que todos os que conseguem votar já votaram.
+ * online conseguem votar, e quem está com um app sem a tela de votar não é esperado.
+ *
+ * O app até a 0.2.17 mostra um relógio: para ele o servidor manda um "ate" sempre 999 s à frente ("semPrazo"
+ * diz ao app novo que não há prazo). "faltam" traz os uids de quem ainda não votou.
  *
  * Guarda em `mesas.votacaoGrupo` (o nome `votacao` já existe em bancos antigos, com outro formato).
  * Desligar a votação aberta pelo Mestre: VOTACAO_DO_MESTRE=0 no .env.
@@ -19,11 +24,12 @@
  */
 "use strict";
 
-const DURACAO_MS = 90_000;
+const DURACAO_MS = 90_000;                      // prazo das votações abertas antes da votação sem prazo
 const MAX_PERGUNTA = 120;
 const MAX_OPCAO = 60;
 const VERSAO_COM_VOTACAO = 2;
 const VALIDADE_DA_VERSAO_MS = 5 * 60_000;      // depois disso sem consultar a mesa, o app deixa de contar como novo
+const RELOGIO_DO_APP_ANTIGO_MS = 999_000;       // o app antigo mostra no máximo 999 s
 
 /** Pergunta e opções conferidas: { pergunta, opcoes } ou { erro }. 2 a 4 opções diferentes. */
 function conferirPedido(bruto, texto) {
@@ -52,12 +58,21 @@ function apurar(v, rng = Math.random) {
   return { contagem, vencedora, empate: lideres.length > 1, total };
 }
 
-/** O que sai para o app e para a projeção (os votos de cada um ficam visíveis: é uma mesa entre amigos). */
-function publica(v, agora) {
+/** A votação tem prazo (só as gravadas antes desta versão). */
+const temPrazo = (v) => Number.isFinite(v?.ate) && v.ate > 0;
+
+/**
+ * O que sai para o app e para a projeção (os votos de cada um ficam visíveis: é uma mesa entre amigos).
+ * `faltam`: uids de quem ainda precisa votar. Sem prazo, o "ate" é só para o relógio do app antigo.
+ */
+function publica(v, agora, faltam) {
   if (!v || typeof v !== "object" || !Array.isArray(v.opcoes)) return null;
+  const ate = temPrazo(v) ? v.ate : agora + RELOGIO_DO_APP_ANTIGO_MS;
   return { id: v.id, pergunta: v.pergunta, opcoes: v.opcoes, votos: v.votos || {}, por: v.por || "", nomePor: v.nomePor || "", origem: v.origem || "jogador",
     ...(v.tipo ? { tipo: v.tipo } : {}),
-    desde: v.desde, ate: v.ate, restante: Math.max(0, (v.ate || 0) - agora) };
+    ...(temPrazo(v) ? {} : { semPrazo: true }),
+    ...(Array.isArray(faltam) ? { faltam } : {}),
+    desde: v.desde, ate, restante: Math.max(0, ate - agora) };
 }
 
 /**
@@ -70,15 +85,17 @@ function instalar(d) {
   try { db.exec("ALTER TABLE mesas ADD COLUMN votacaoGrupo TEXT"); } catch (e) {}
   const temporizadores = new Map();   // codigo -> timer do fim do prazo
   const capazes = new Map();          // uid -> última vez em que consultou a mesa com um app que sabe votar
+  const antigos = new Map();          // uid -> última vez em que consultou a mesa com um app sem a tela de votar
 
-  /** Anota que este jogador está com um app que sabe votar (chamado a cada consulta da mesa). */
+  /** Anota se este jogador está com um app que sabe votar (chamado a cada consulta da mesa). */
   function anotarApp(uid, versao) {
     if (!uid) return;
-    if (Number(versao) >= VERSAO_COM_VOTACAO) capazes.set(uid, agora());
-    else capazes.delete(uid);
+    if (Number(versao) >= VERSAO_COM_VOTACAO) { capazes.set(uid, agora()); antigos.delete(uid); }
+    else { capazes.delete(uid); antigos.set(uid, agora()); }
   }
   const sabeVotar = (uid) => agora() - (capazes.get(uid) || 0) < VALIDADE_DA_VERSAO_MS;
-  setInterval(() => { for (const [u, t] of capazes) if (agora() - t >= VALIDADE_DA_VERSAO_MS) capazes.delete(u); }, 10 * 60_000).unref();
+  const naoTemComoVotar = (uid) => agora() - (antigos.get(uid) || 0) < VALIDADE_DA_VERSAO_MS;
+  setInterval(() => { for (const m of [capazes, antigos]) for (const [u, t] of m) if (agora() - t >= VALIDADE_DA_VERSAO_MS) m.delete(u); }, 10 * 60_000).unref();
 
   const ler = (codigo) => json(db.prepare("SELECT votacaoGrupo FROM mesas WHERE codigo = ?").get(codigo)?.votacaoGrupo);
   const idNovo = () => Math.random().toString(36).slice(2, 10);
@@ -91,14 +108,20 @@ function instalar(d) {
     const online = membros.filter((m) => m.ultimaAtividade && t - m.ultimaAtividade < janela).map((m) => m.uid);
     return { todos: membros.map((m) => m.uid), online, votantes: online.filter(sabeVotar) };
   }
+  /** Quem ainda precisa votar: todo jogador com personagem, online ou não, menos quem está com um app sem a tela de votar. */
+  function faltamVotar(codigo, v) {
+    return eleitores(codigo).todos.filter((u) => (v.votos || {})[u] === undefined && !naoTemComoVotar(u));
+  }
   /** Todos os jogadores online desta mesa estão com um app que sabe votar (e há pelo menos um). */
   function todosSabemVotar(codigo) {
     const e = eleitores(codigo);
     return e.online.length > 0 && e.votantes.length === e.online.length;
   }
 
+  /** Só as votações antigas (com prazo) têm temporizador. */
   function agendar(codigo, v) {
     clearTimeout(temporizadores.get(codigo));
+    if (!temPrazo(v)) return;
     const t = setTimeout(() => { try { fecharSeVenceu(codigo); } catch (e) { console.error("[votacao]", e.message); } }, Math.max(1000, v.ate - agora() + 500));
     t.unref?.();
     temporizadores.set(codigo, t);
@@ -106,7 +129,7 @@ function instalar(d) {
 
   function abrir(codigo, pedido, quem) {
     const v = { id: idNovo(), pergunta: pedido.pergunta, opcoes: pedido.opcoes, votos: {}, por: quem.uid || "", nomePor: quem.nome || "", origem: quem.origem || "jogador",
-      ...(pedido.tipo ? { tipo: pedido.tipo } : {}), desde: agora(), ate: agora() + DURACAO_MS };
+      ...(pedido.tipo ? { tipo: pedido.tipo } : {}), desde: agora() };
     salvarMesa(codigo, { votacaoGrupo: v });
     registrar(codigo, { tipo: "sys", texto: `Votação aberta${quem.origem === "mestre" ? " pelo Mestre" : quem.nome ? ` por ${quem.nome}` : ""}: "${v.pergunta}" (${v.opcoes.join(" / ")})` });
     agendar(codigo, v);
@@ -140,10 +163,10 @@ function instalar(d) {
     return r;
   }
 
-  /** Fecha se o prazo acabou (chamado pelo temporizador e a cada leitura da mesa: sobrevive a um reinício do servidor). */
+  /** Fecha a votação antiga cujo prazo acabou (pelo temporizador e a cada leitura da mesa: sobrevive a um reinício do servidor). */
   function fecharSeVenceu(codigo) {
     const v = ler(codigo);
-    if (v && agora() >= (v.ate || 0)) fechar(codigo, v);
+    if (v && temPrazo(v) && agora() >= v.ate) fechar(codigo, v);
   }
 
   app.post("/api/mesa/:codigo/votacao", authMw, (req, res) => {
@@ -157,7 +180,7 @@ function instalar(d) {
     const p = conferirPedido(req.body, texto);
     if (p.erro) return erro(res, 400, p.erro);
     const v = abrir(codigo, p, { uid: req.uid, nome: texto(ficha.nome, 30), origem: "jogador" });
-    res.json({ ok: true, votacao: publica(v, agora()) });
+    res.json({ ok: true, votacao: publica(v, agora(), faltamVotar(codigo, v)) });
   });
 
   // ── Descansar até amanhã: a votação que vira o dia ──
@@ -176,10 +199,11 @@ function instalar(d) {
     // quem pediu já vota "Sim"; sozinho na mesa, a votação fecha na hora
     v.votos = { [req.uid]: 0 };
     anotarApp(req.uid, VERSAO_COM_VOTACAO);
-    if (!eleitores(codigo).votantes.some((u) => v.votos[u] === undefined)) { fechar(codigo, v); return res.json({ ok: true, encerrada: true }); }
+    const faltam = faltamVotar(codigo, v);
+    if (!faltam.length) { fechar(codigo, v); return res.json({ ok: true, encerrada: true }); }
     salvarMesa(codigo, { votacaoGrupo: v });
     broadcast(codigo, "votacao", { id: v.id });
-    res.json({ ok: true, encerrada: false, votacao: publica(v, agora()) });
+    res.json({ ok: true, encerrada: false, votacao: publica(v, agora(), faltam) });
   });
 
   app.post("/api/mesa/:codigo/votar", authMw, (req, res) => {
@@ -193,12 +217,12 @@ function instalar(d) {
     if (!e.todos.includes(req.uid)) return erro(res, 403, "Só quem tem personagem na mesa vota.");
     v.votos = { ...(v.votos || {}), [req.uid]: i };
     anotarApp(req.uid, VERSAO_COM_VOTACAO);          // quem votou, sabe votar
-    // todos os que estão jogando agora e conseguem votar já votaram: não precisa esperar o relógio
-    const pendentes = eleitores(codigo).votantes.filter((u) => v.votos[u] === undefined);
+    // todos os jogadores da mesa já votaram: a votação fecha
+    const pendentes = faltamVotar(codigo, v);
     if (!pendentes.length) { const r = fechar(codigo, v); return res.json({ ok: true, encerrada: true, vencedora: r.vencedora }); }
     salvarMesa(codigo, { votacaoGrupo: v });
     broadcast(codigo, "votacao", { id: v.id });
-    res.json({ ok: true, encerrada: false, votacao: publica(v, agora()) });
+    res.json({ ok: true, encerrada: false, votacao: publica(v, agora(), pendentes) });
   });
 
   app.post("/api/mesa/:codigo/votacao/encerrar", authMw, (req, res) => {
@@ -235,13 +259,19 @@ function instalar(d) {
     mesa.descansarEmGrupo = true;                 // o app mostra "Descansar até amanhã" (leva 26)
     let v = json(mesa.votacaoGrupo);
     delete mesa.votacaoGrupo;
-    if (v && agora() >= (v.ate || 0)) { fechar(codigo, v); v = null; }
-    if (v) mesa.votacao = publica(v, agora());
+    if (v && temPrazo(v) && agora() >= v.ate) { fechar(codigo, v); v = null; }
+    if (v) {
+      // quem faltava saiu da mesa (ou um app antigo deixou de contar): ninguém mais a esperar, fecha
+      const faltam = faltamVotar(codigo, v);
+      if (!faltam.length && Object.keys(v.votos || {}).length) { fechar(codigo, v); v = null; }
+      else mesa.votacao = publica(v, agora(), faltam);
+    }
   }
 
   const aoReiniciar = (codigo) => { clearTimeout(temporizadores.get(codigo)); temporizadores.delete(codigo); salvarMesa(codigo, { votacaoGrupo: null }); };
 
-  return { aoNarrar, mesaPublica, aoReiniciar, anotarApp, todosSabemVotar, ler: (codigo) => publica(ler(codigo), agora()) };
+  const lerPublica = (codigo) => { const v = ler(codigo); return v ? publica(v, agora(), faltamVotar(codigo, v)) : null; };
+  return { aoNarrar, mesaPublica, aoReiniciar, anotarApp, todosSabemVotar, ler: lerPublica };
 }
 
-module.exports = { instalar, conferirPedido, apurar, publica, DURACAO_MS };
+module.exports = { instalar, conferirPedido, apurar, publica, DURACAO_MS, RELOGIO_DO_APP_ANTIGO_MS };
