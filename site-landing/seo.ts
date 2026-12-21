@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { dicts, type Dict, type Lang } from './src/texts'
-import { APK_URL, DELETE_ACCOUNT_URL, GOOGLE_PLAY_URL, PRIVACY_URL, RULEBOOK_URL, SITE_URL } from './src/config'
+import { APK_URL, DELETE_ACCOUNT_URL, GOOGLE_PLAY_URL, PRIVACY_URL, RULEBOOK_URL, RULEBOOK_URL_EN, rulebookUrl, SITE_URL } from './src/config'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 export const PAGE_URL: Record<Lang, string> = { pt: SITE_URL, en: `${SITE_URL}en/` }
@@ -74,7 +74,7 @@ function conteudo(lang: Lang, t: Dict) {
 <section id="amigos"><h2>${esc(t.friends.title)}</h2><p>${esc(t.friends.text)}</p>${li(t.friends.chips)}<h3>${esc(t.friends.tvTitle)}</h3><p>${esc(t.friends.tvText)}</p></section>
 <section id="recursos"><h2>${esc(t.features.title)}</h2><ul>${t.features.items.map((f) => `<li><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p></li>`).join('')}</ul></section>
 <section id="perguntas"><h2>${esc(t.faq.title)}</h2>${t.faq.items.map((it) => `<h3>${esc(it.q)}</h3><p>${esc(it.a)}</p>`).join('')}</section>
-<section id="baixar"><h2>${esc(t.final.title)}</h2><p>${esc(t.final.text)}</p><p><a class="pre-cta" href="${esc(GOOGLE_PLAY_URL)}">${esc(t.play.cta)}</a> · <a href="${esc(APK_URL)}">${esc(t.final.apk)}</a> · <a href="${esc(RULEBOOK_URL)}">${esc(t.final.rulebook)}</a></p></section>
+<section id="baixar"><h2>${esc(t.final.title)}</h2><p>${esc(t.final.text)}</p><p><a class="pre-cta" href="${esc(GOOGLE_PLAY_URL)}">${esc(t.play.cta)}</a> · <a href="${esc(APK_URL)}">${esc(t.final.apk)}</a> · <a href="${esc(rulebookUrl(lang))}">${esc(t.final.rulebook)}</a></p></section>
 </main>
 <footer><p><a href="${esc(PAGE_URL[other])}" hreflang="${other === 'pt' ? 'pt-BR' : 'en'}">${other === 'pt' ? 'Português' : 'English'}</a> · <a href="${esc(PRIVACY_URL)}">${esc(t.footer.privacy)}</a> · <a href="${esc(DELETE_ACCOUNT_URL)}">${esc(t.footer.deleteAccount)}</a></p></footer>
 </div>`
@@ -104,7 +104,8 @@ function llmsTxt() {
     `- [Site em português](${PAGE_URL.pt})`,
     `- [Site in English](${PAGE_URL.en})`,
     `- [Google Play](${GOOGLE_PLAY_URL})`,
-    `- [Livro de regras / Rulebook (em português)](${new URL(RULEBOOK_URL, SITE_URL).href}): raças, classes, evolução do nível 1 ao 20, magias e técnicas com dano e nível, armas e combate`,
+    `- [Livro de regras](${new URL(RULEBOOK_URL, SITE_URL).href}): raças, classes, evolução do nível 1 ao 20, magias e técnicas com dano e nível, armas e combate`,
+    `- [Rulebook (English)](${new URL(RULEBOOK_URL_EN, SITE_URL).href}): races, classes, leveling from 1 to 20, spells and techniques with damage and level, weapons and combat`,
     `- [Política de privacidade / Privacy policy](${new URL(PRIVACY_URL, SITE_URL).href})`,
     '',
     bloco('pt'),

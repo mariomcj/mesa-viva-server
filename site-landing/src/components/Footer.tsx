@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, DELETE_ACCOUNT_URL, PRIVACY_URL, RULEBOOK_URL, SOCIAL_LINKS } from '../config'
+import { CONTACT_EMAIL, DELETE_ACCOUNT_URL, PRIVACY_URL, rulebookUrl, SOCIAL_LINKS } from '../config'
 import { useI18n } from '../i18n'
 import { LangToggle } from './Nav'
 
@@ -11,7 +11,7 @@ const socialIcons: Record<string, { label: string; path: string }> = {
 }
 
 export function Footer() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const socials = Object.entries(SOCIAL_LINKS).filter(([, url]) => url)
   return (
     <footer className="relative border-t border-ouro/10 bg-[#080605]">
@@ -28,7 +28,7 @@ export function Footer() {
         <nav aria-label={t.footer.contact}>
           <ul className="space-y-3 text-sm">
             <li>
-              <a className="text-cinza hover:text-ouro" href={RULEBOOK_URL}>
+              <a className="text-cinza hover:text-ouro" href={rulebookUrl(lang)}>
                 {t.footer.rulebook}
               </a>
             </li>

@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { useI18n, type Lang } from '../i18n'
 import { scrollToId } from '../lib/motion'
 import { Icon, PlayIcon } from './ui'
-import { GOOGLE_PLAY_URL, RULEBOOK_URL } from '../config'
+import { GOOGLE_PLAY_URL, rulebookUrl } from '../config'
 
 export function LangToggle() {
   const { lang, setLang, t } = useI18n()
@@ -29,7 +29,7 @@ export function LangToggle() {
 }
 
 export function Nav() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [solid, setSolid] = useState(false)
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -68,7 +68,7 @@ export function Nav() {
             </li>
           ))}
           <li>
-            <a href={RULEBOOK_URL} className="inline-flex items-center gap-1.5 rounded-lg border border-ouro/30 px-3 py-1.5 text-pergaminho transition-colors hover:border-ouro hover:text-ouro">
+            <a href={rulebookUrl(lang)} className="inline-flex items-center gap-1.5 rounded-lg border border-ouro/30 px-3 py-1.5 text-pergaminho transition-colors hover:border-ouro hover:text-ouro">
               <Icon name="book" className="size-4" /> {t.nav.rulebook}
             </a>
           </li>
@@ -96,7 +96,7 @@ export function Nav() {
               </li>
             ))}
             <li className="border-t border-white/5">
-              <a href={RULEBOOK_URL} className="flex items-center gap-2.5 py-4 font-titulo text-lg text-pergaminho">
+              <a href={rulebookUrl(lang)} className="flex items-center gap-2.5 py-4 font-titulo text-lg text-pergaminho">
                 <Icon name="book" className="size-5 text-ouro" /> {t.nav.rulebook}
               </a>
             </li>

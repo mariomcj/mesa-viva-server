@@ -230,7 +230,7 @@ export const en: Dict = {
     title: 'Start with 3 free credits',
     text: 'Every new account gets 3 welcome credits, enough for a few hours of play. Call your friends and pull up a chair.',
     apk: 'Rather install it directly? Download the APK',
-    rulebook: 'Read the rulebook (in Portuguese)',
+    rulebook: 'Read the rulebook',
   },
   faq: {
     eyebrow: 'FAQ',
@@ -251,7 +251,7 @@ export const en: Dict = {
     social: 'Social media',
     privacy: 'Privacy policy',
     deleteAccount: 'Delete account',
-    rulebook: 'Rulebook (in Portuguese)',
+    rulebook: 'Rulebook',
     contact: 'Contact',
     rights: 'All rights reserved.',
     playNote: 'Google Play is a trademark of Google LLC.',

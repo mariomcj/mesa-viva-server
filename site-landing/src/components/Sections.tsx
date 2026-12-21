@@ -3,7 +3,7 @@ import { m, useMotionValue, useSpring, useTransform } from 'framer-motion'
 import { useI18n } from '../i18n'
 import type { Tier } from '../lib/perf'
 import { scrollToId, useGsap } from '../lib/motion'
-import { APK_URL, RULEBOOK_URL, TRAILER_YOUTUBE_ID } from '../config'
+import { APK_URL, rulebookUrl, TRAILER_YOUTUBE_ID } from '../config'
 import { SceneSlot } from './SceneSlot'
 import { D20Art, PhoneMock, TableArt } from './Art'
 import { GhostButton, Icon, PlayButton, SectionHead } from './ui'
@@ -374,7 +374,7 @@ export function Trailer() {
 /* -------------------------------------------------------- CHAMADA FINAL */
 
 export function Final({ tier }: { tier: Tier }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return (
     <section id="baixar" aria-labelledby="titulo-final" className="relative overflow-hidden">
       <SceneSlot
@@ -400,7 +400,7 @@ export function Final({ tier }: { tier: Tier }) {
         <p className="revelar mt-6 max-w-xl text-lg leading-relaxed text-pergaminho/85">{t.final.text}</p>
         <div className="revelar mt-10 flex flex-wrap items-center justify-center gap-3">
           <PlayButton size="lg" />
-          <GhostButton href={RULEBOOK_URL}>
+          <GhostButton href={rulebookUrl(lang)}>
             <Icon name="book" className="size-5" /> {t.final.rulebook}
           </GhostButton>
         </div>
