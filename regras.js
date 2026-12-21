@@ -908,7 +908,10 @@ function golpeDaRolagem(rol) {
 function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   natural = Math.max(1, Math.min(20, Math.round(Number(natural)) || 1));
   const total = natural + (rol.bonus || 0);
-  const sucesso = natural === 20 || (natural !== 1 && total >= (rol.cd || 13));
+  let sucesso = natural === 20 || (natural !== 1 && total >= (rol.cd || 13));
+  // sucesso com custo (veterano.js): num teste, ficar até rol.faixaCusto abaixo da CD ainda é sucesso, com um preço
+  const custo = !sucesso && rol.tipo !== "ataque" && natural !== 1 && Number(rol.faixaCusto) > 0 && total >= (rol.cd || 13) - Number(rol.faixaCusto);
+  if (custo) sucesso = true;
   let dano, descricao, ajuste = null, rolado = null;
   const naArea = [];   // magia de área: os outros inimigos atingidos (area.js)
   // bônus de equipamento já está em rol.bonus; aqui só explica a conta
@@ -951,9 +954,9 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
       descricao = `${rol.rotulo}: ${conta} = ${total} vs CA ${rol.cd} — errou.`;
     }
   } else {
-    descricao = `${rol.rotulo}: ${conta} = ${total} vs CD ${rol.cd} — ${sucesso ? "sucesso" : "falha"}.`;
+    descricao = `${rol.rotulo}: ${conta} = ${total} vs CD ${rol.cd} — ${custo ? "sucesso com custo" : sucesso ? "sucesso" : "falha"}.`;
   }
-  const resultado = { natural, total, sucesso, dano, descricao };
+  const resultado = { natural, total, sucesso, dano, descricao, ...(custo ? { custo: true } : {}) };
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
     ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
@@ -1014,10 +1017,13 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     }
     const alvos = lista.filter((f) => f.pv > 0);
     if (!alvos.length) break;
-    if (opcoes.foge && opcoes.foge(inimigo, c, alvos)) {
+    // foge: true (muito ferido), "foge" (perdeu a coragem) ou "rende" (veterano.js: moral)
+    const fuga = opcoes.foge ? opcoes.foge(inimigo, c, alvos) : false;
+    if (fuga) {
       inimigo.pv = 0;
       inimigo.fugiu = true;
-      anotar([`${inimigo.nome} está muito ferido e foge do combate.`]);
+      if (fuga === "rende") inimigo.rendeu = true;
+      anotar([fuga === "rende" ? `${inimigo.nome} larga as armas e se rende.` : fuga === "foge" ? `${inimigo.nome} perde a coragem e foge do combate.` : `${inimigo.nome} está muito ferido e foge do combate.`]);
       avancar();
       continue;
     }

@@ -279,6 +279,13 @@ const FRASES = [
   ["{a} sofre {n} de dano e cai", "{a} takes {n} damage and falls"],
   ["{a} sofre {n} de dano", "{a} takes {n} damage"],
   ["{a} está muito ferido e foge do combate.", "{a} is badly hurt and flees the combat."],
+  // ── Mestre veterano: moral, sucesso com custo e relógios de ameaça ──
+  ["{a} perde a coragem e foge do combate.", "{a} loses heart and flees the combat."],
+  ["{a} larga as armas e se rende.", "{a} drops their weapons and surrenders."],
+  ["{a} se machuca no esforço: {n} de dano.", "{a} gets hurt in the effort: {n} damage."],
+  ["Ameaça avança — {a}: {n}/{m}", "Threat advances — {a}: {n}/{m}"],
+  ["Ameaça recua — {a}: {n}/{m}", "Threat recedes — {a}: {n}/{m}"],
+  ["Ameaça completa — {a}!", "Threat complete — {a}!"],
   ["{a} fica {t} por {n} turno.", "{a} is {t} for {n} turn."],
   ["{a} fica {t} por {n} turnos.", "{a} is {t} for {n} turns."],
   ["{a} está atordoado e perde a vez.", "{a} is stunned and loses the turn."],
@@ -377,6 +384,7 @@ const FRASES = [
   ["errou por pouco", "barely missed"],
   ["sucesso crítico", "critical success"],
   ["falha por pouco", "barely failed"],
+  ["sucesso, com custo", "success, at a cost"],
   ["errou", "missed"],
 
   // ── Erros e avisos ──

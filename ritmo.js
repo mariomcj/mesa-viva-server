@@ -180,6 +180,7 @@ function instalar(d) {
     else if (porAcao) e.semAvanco += 1;
     if (empurrou) e.empurroes += 1;
     gravar(e);
+    if (empurrou && d.aoEmpurrar) { try { d.aoEmpurrar(ctx); } catch (err) { console.error("[ritmo] empurrão:", err.message); } }   // a ameaça anda (veterano.js)
   }
 
   M.acrescentarAoContexto?.((mesa) => {

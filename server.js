@@ -334,7 +334,7 @@ function carregar(codigo, uid) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -409,6 +409,7 @@ let VT = null, PJ = null, PUSH = null;
 // Créditos da mesa (só o líder gasta): ligados mais abaixo
 let CRA = null;
 let VC = null;   // vídeo do combate (video-combate.js)
+let VET = null;  // Mestre veterano: sucesso com custo, relógios, reação e moral, verbetes, segredos (veterano.js)
 // Ritmo da mesa (empurrão quando a história empaca e evento de mesa parada): ligado mais abaixo
 let RT = null;
 /** XP por ação narrada. Padrão 5; XP_POR_ACAO no .env deixa a subida de nível mais lenta (recomendado: 2). */
@@ -733,6 +734,7 @@ app.post("/api/reiniciar-mesa", authMw, (req, res) => {
   })();
   NV.aoReiniciar(codigo);
   MH.aoReiniciar(codigo);
+  try { VET.aoReiniciar(codigo); } catch (e) { console.error("[veterano]", e.message); }
   VT.aoReiniciar(codigo);
   try { RT.aoReiniciar(codigo); } catch (e) { console.error("[ritmo]", e.message); }
   broadcast(codigo, "reinicio", {});
@@ -1155,6 +1157,7 @@ async function resolverRolagemPendente(ctx, f, valor) {
     if (sorte.linha) { natural = sorte.natural; registrar(codigo, { tipo: "sys", texto: sorte.linha }); }
     // elementos (melhorias) + talentos e subclasse (dano extra, caçador de gigantes, sede de sangue) + joias e condições (leva 25)
     const gravar = (ficha) => salvarFicha(codigo, ficha);
+    VET.antesDaRolagem(rol);                                       // sucesso com custo: a faixa vai na rolagem (só testes)
     const r2 = R.resolverRolagem(rol, natural, combate, f.nome, EF.opcoesDeRolagem(ctx, f, PG.opcoesDeRolagem(f, MH.opcoesDeRolagem(ctx), gravar), gravar));
     registrar(codigo, {
       tipo: "roll", texto: `${f.nome} · ${rol.rotulo}: ${r2.natural}${R.sinal(rol.bonus)} = ${r2.total} vs ${rol.tipo === "ataque" ? "CA" : "CD"} ${rol.cd}${valor !== null ? " (dado real)" : ""}`,
@@ -1163,6 +1166,9 @@ async function resolverRolagemPendente(ctx, f, valor) {
       dados: r2.dados,
     });
     for (const aviso of r2.avisos || []) registrar(codigo, { tipo: "sys", texto: aviso });
+    // o preço do sucesso por pouco ou a complicação da falha, sorteados aqui; o Mestre só narra
+    const veterano = VET.depoisDaRolagem(ctx, f, rol, r2);
+    for (const l of veterano.linhas) registrar(codigo, { tipo: "sys", texto: l });
     try { CQ?.aoRolar(codigo, f, rol, r2); } catch (e) { console.error("[conquistas]", e.message); }   // 20 natural, área com 3+
     for (const a of r2.area || []) {
       const fim = a.caiu ? ", e cai." : ".";
@@ -1173,7 +1179,7 @@ async function resolverRolagemPendente(ctx, f, valor) {
     const fim = combate && R.combateAcabou(combate, ctx.fichas);
     if (OPENROUTER_KEY) {
       try {
-        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
+        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${veterano.texto ? `\n${veterano.texto}` : ""}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
         const r = await M.perguntar(OPENROUTER_KEY, prompt, ctx.mesa.qualidade || "rapido", 3000, 0.5);
         await aplicar(ctx, { ...r, combate: null, efeitos: [] }, false, f.uid);
       } catch (e) {
@@ -1892,6 +1898,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   // propostas de troca de arma: só as do jogador, com os nomes dos personagens
   mesa.trocas = trocasPublicas(mesa, req.uid, Object.fromEntries(db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((r) => [r.uid, { nome: json(r.dados)?.nome || "" }])));
   MH.mesaPublica(mesa);
+  VET.mesaPublica(mesa);                                                     // relógios, segredos e boatos ficam no servidor
   try { VT.mesaPublica(mesa, codigo, { uid: req.uid, versao: req.get("x-app-versao") }); } catch (e) { delete mesa.votacaoGrupo; }
   try { PJ.mesaPublica(mesa, codigo); } catch (e) {}
   try { CRA?.mesaPublica(mesa, codigo, req.uid, M.idiomaValido(req.get("x-idioma"))); } catch (e) { delete mesa.creditos; }
@@ -2001,6 +2008,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
   if (r?.resumo) campos.resumo = texto(r.resumo, 900);
   if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
   aplicarArco(codigo, r, ctx.fichas);
+  VET.aoNarrar(ctx, r, { combate: ctx.mesa.combate });             // relógios, segredos, boato, prisioneiros e o resumo do ato que terminou
 
   // XP: +5 para quem agiu, a cada ação narrada
   const ator = ctx.fichas[uidAtor];
@@ -2177,6 +2185,7 @@ function virarDia(codigo, fichas) {
   for (const f of lista) { f.pv = f.pvMax; f.mana = f.manaMax; f.descanso = 0; salvarFicha(codigo, f); }
   salvarMesa(codigo, { dia, diaNarr: Number(m.ultimaNarrativa) || 0 });
   registrar(codigo, { tipo: "sys", texto: `Dia ${dia} começa: vida e ${T.atributoMagiaDoTema(m.tema).toLowerCase()} recuperadas.`, ok: true });
+  VET?.aoVirarDia(codigo);                                          // as ameaças andam e uma facção age longe do grupo
   return dia;
 }
 
@@ -2644,7 +2653,7 @@ async function avancarCombate(ctx, quemAgiu) {
     const chaveVez = () => `${combate.rodada}:${(Number(combate.vez) || 0) % (combate.ordem?.length || 1)}`;
     const vezAntes = chaveVez();
     if (combate.mapa) MP.completarPosicoes(combate);
-    const turno = MH.opcoesDeTurno(ctx);          // condições com duração, fuga de inimigos feridos e CA de quem está protegido
+    const turno = VET.comMoral(MH.opcoesDeTurno(ctx));          // condições com duração, fuga e rendição pela moral (veterano.js) e CA de quem está protegido
     const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
       ...PG.opcoesDeTurno((expr) => R.rolar(expr).total) }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
     for (const l of EF.depoisDoTurno(combate)) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });   // a muralha cai
@@ -2674,6 +2683,7 @@ async function avancarCombate(ctx, quemAgiu) {
     salvarMesa(codigo, { combate: null });
     ctx.mesa.combate = null;
     MH.aoFimDoCombate(ctx);
+    VET.aoFimDoCombate(ctx, combate);                                // quem se rendeu vira prisioneiro
     try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // pergunta ao dono: gerar o vídeo?
     if (vivos.length) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
@@ -2706,6 +2716,8 @@ FJ.instalar({ app, authMw, mesaDoMembro, carregar, salvarFicha, registrar, broad
 // ── Melhorias só de servidor: memória da campanha, clima, elementos, condições, fuga, fundos reaproveitados e uso da IA ──
 MH = require("./melhorias").instalar({ app, db, adminMw, salvarMesa, salvarFicha, registrar, broadcast, erro, json, texto, M, T, ganharXp,
   baseUrl: () => SERVER_BASE_URL, pastaPublica: require("path").join(__dirname, "public") });
+// ── Mestre veterano: o servidor decide custos, ameaças, reações e moral; o Mestre só conta ──
+VET = require("./veterano").instalar({ db, salvarMesa, salvarFicha, registrar, json, M, T });
 
 // ── Painel de administração: métricas para os gráficos (só leitura) ──
 require("./painel").instalar({ app, db, adminMw, erro, json, T });
@@ -2730,7 +2742,7 @@ MG.instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, e
   // a chance mostrada no rótulo (CHANCE_VISIVEL=1) acompanha o bônus do minigame
   aoAjustar: (rol) => { rol.rotulo = String(rol.rotulo || "").replace(/\(chance \d+%\)/, `(chance ${require("./melhorias").chanceDeSucesso(rol.bonus, rol.cd)}%)`); } });
 PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json, texto, agora, broadcast, R, T, clientes: () => wss.clients,
-  votacao: (codigo) => VT.ler(codigo), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
+  votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
 CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M });
@@ -2911,7 +2923,7 @@ if (process.env.IA_AUSENTE !== "0") setInterval(() => { jogarPelosAusentes(); },
 // ── Sugestões dos jogadores (Ajustes → Sobre → Enviar sugestão) e a aba Sugestões do painel ──
 require("./sugestoes").instalar({ app, db, authMw, adminMw, erro, agora });
 const RTM = require("./ritmo");
-RT = RTM.instalar({ app, db, adminMw, erro, json, agora, M, travaMs: TRAVA_MS, narrarParado: narrarMesaParada,
+RT = RTM.instalar({ app, db, adminMw, erro, json, agora, M, travaMs: TRAVA_MS, narrarParado: narrarMesaParada, aoEmpurrar: (ctx) => VET.aoEmpurrar(ctx),
   temporizador: process.env.RITMO_EVENTOS !== "0",
   digitando: (codigo) => { limparDigitando(codigo); return !!digitando.get(codigo)?.size; },
   online: (codigo) => db.prepare("SELECT uid FROM membros WHERE codigo = ? AND ultimaAtividade > ? ORDER BY ultimaAtividade DESC").all(codigo, agora() - ONLINE_WINDOW_MS).map((m) => m.uid) });

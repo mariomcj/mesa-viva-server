@@ -165,7 +165,10 @@ test("clima e período: o Mestre muda, o teste de perícia recebe o ajuste e a c
     await post("/api/rolar", { codigo, valor }, { token: ana.token });
     return (await diario(codigo, ana)).filter((e) => e.tipo === "roll").pop().res;
   };
-  assert.equal(await selo(8), "falha por pouco");
+  // de 1 a 3 abaixo da CD é sucesso com custo (veterano.js); a "falha por pouco" sobra para os ataques ("errou por pouco")
+  assert.equal(await selo(8), "sucesso, com custo");
+  assert.equal(await selo(6), "sucesso, com custo");
+  assert.equal(await selo(5), "falha");
   assert.equal(await selo(3), "falha");
   assert.equal(await selo(20), "sucesso crítico");
   assert.equal(await selo(1), "falha crítica");

@@ -313,6 +313,7 @@ function seloDaRolagem(rol, r, selElemento = "") {
   }
   if (r.natural === 20) return "sucesso crítico";
   if (r.natural === 1) return "falha crítica";
+  if (r.custo) return "sucesso, com custo";
   if (!r.sucesso && margem >= -2) return "falha por pouco";
   return "";
 }
