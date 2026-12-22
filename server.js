@@ -357,9 +357,13 @@ function salvarMesa(codigo, campos) {
   if (gravaCombate && PUSH) { try { PUSH.aoGravarCombate(codigo, antes, json(c)); } catch (e) { console.log(`[push] ${e.message}`); } }
   // um quadro do combate para o vídeo do fim da luta (só com mapa)
   if (gravaCombate && VC && c) { try { VC.aoGravarCombate(codigo, json(c)); } catch (e) { console.error(`[video] ${e.message}`); } }
+  // o placar dos prêmios: o que mudou nos inimigos vai para quem estava na vez
+  if (gravaCombate && PR && c) PR.aoGravarCombate(codigo, antes, json(c));
 }
 function salvarFicha(codigo, f) {
+  const pvAntes = PR ? PR.pvAntes(codigo, f.uid) : undefined;      // em combate: a vida de antes, para o placar dos prêmios
   db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(JSON.stringify(f), codigo, f.uid);
+  if (PR) PR.aoSalvarFicha(codigo, pvAntes, f);
   try { CQ?.aoSalvarFicha(codigo, f); } catch (e) { console.error("[conquistas]", e.message); }    // nível e ouro
 }
 
@@ -409,6 +413,7 @@ let VT = null, PJ = null, PUSH = null;
 // Créditos da mesa (só o líder gasta): ligados mais abaixo
 let CRA = null;
 let VC = null;   // vídeo do combate (video-combate.js)
+let PR = null;   // prêmios da batalha: títulos e o cartão do fim da luta (premios.js)
 let VET = null;  // Mestre veterano: sucesso com custo, relógios, reação e moral, verbetes, segredos (veterano.js)
 // Ritmo da mesa (empurrão quando a história empaca e evento de mesa parada): ligado mais abaixo
 let RT = null;
@@ -735,6 +740,7 @@ app.post("/api/reiniciar-mesa", authMw, (req, res) => {
   NV.aoReiniciar(codigo);
   MH.aoReiniciar(codigo);
   try { VET.aoReiniciar(codigo); } catch (e) { console.error("[veterano]", e.message); }
+  PR?.aoReiniciar(codigo);
   VT.aoReiniciar(codigo);
   try { RT.aoReiniciar(codigo); } catch (e) { console.error("[ritmo]", e.message); }
   broadcast(codigo, "reinicio", {});
@@ -1170,6 +1176,7 @@ async function resolverRolagemPendente(ctx, f, valor) {
     const veterano = VET.depoisDaRolagem(ctx, f, rol, r2);
     for (const l of veterano.linhas) registrar(codigo, { tipo: "sys", texto: l });
     try { CQ?.aoRolar(codigo, f, rol, r2); } catch (e) { console.error("[conquistas]", e.message); }   // 20 natural, área com 3+
+    PR?.aoRolar(codigo, f, rol, r2, combate);                       // 20 e 1 naturais e acertos, para os prêmios da batalha
     for (const a of r2.area || []) {
       const fim = a.caiu ? ", e cai." : ".";
       registrar(codigo, { tipo: "sys", texto: a.metade ? `${a.nome} se esquiva em parte da área: ${a.dano} de dano${fim}` : `${a.nome} também é atingido pela área: ${a.dano} de dano${fim}` });
@@ -1903,6 +1910,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { PJ.mesaPublica(mesa, codigo); } catch (e) {}
   try { CRA?.mesaPublica(mesa, codigo, req.uid, M.idiomaValido(req.get("x-idioma"))); } catch (e) { delete mesa.creditos; }
   try { Object.assign(mesa, VC ? VC.paraMesa(codigo, req.uid, mesa.dono) : { videos: [], ofertaVideo: null }); } catch (e) { mesa.videos = []; mesa.ofertaVideo = null; }
+  try { mesa.cartoes = PR ? PR.paraMesa(codigo) : []; } catch (e) { mesa.cartoes = []; }          // cartões dos prêmios (Ajustes → Vídeos)
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
   if (EN.idiomaDoPedido(req) === "en") mesaEmIngles(mesa, tema, codigo);
@@ -2657,6 +2665,7 @@ async function avancarCombate(ctx, quemAgiu) {
     const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
       ...PG.opcoesDeTurno((expr) => R.rolar(expr).total) }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
     for (const l of EF.depoisDoTurno(combate)) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });   // a muralha cai
+    PR?.turnoDosInimigos(codigo, combate, ocorrido.map((o) => o.log.texto), ctx.fichas);   // prêmios: o turno dos inimigos não tem dono (só os ataques de oportunidade)
     try { CQ?.aoOcorrer(codigo, ocorrido, ctx.fichas); } catch (e) { console.error("[conquistas]", e.message); }   // acertou um ataque de oportunidade
     if (chaveVez() !== vezAntes || (combate.mapa && !combate.deslocamento)) zerarDeslocamento(combate, ctx.fichas); // a vez mudou: deslocamento novo
     if (chaveVez() !== vezAntes) combate.turno = null;                                                               // e turno novo
@@ -2685,6 +2694,7 @@ async function avancarCombate(ctx, quemAgiu) {
     MH.aoFimDoCombate(ctx);
     VET.aoFimDoCombate(ctx, combate);                                // quem se rendeu vira prisioneiro
     try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // pergunta ao dono: gerar o vídeo?
+    PR?.aoFimDoCombate(ctx, combate, vivos.length > 0);             // prêmios da batalha: os títulos no diário e o cartão (sem IA)
     if (vivos.length) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
       for (const f of vivos) ganharXp(ctx, f, 25);
@@ -2742,7 +2752,7 @@ MG.instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, e
   // a chance mostrada no rótulo (CHANCE_VISIVEL=1) acompanha o bônus do minigame
   aoAjustar: (rol) => { rol.rotulo = String(rol.rotulo || "").replace(/\(chance \d+%\)/, `(chance ${require("./melhorias").chanceDeSucesso(rol.bonus, rol.cd)}%)`); } });
 PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json, texto, agora, broadcast, R, T, clientes: () => wss.clients,
-  votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), arco: (mesa) => M.arcoPublico(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
+  votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), premios: (mesa) => (PR ? PR.paraTv(mesa.codigo) : null), arco: (mesa) => M.arcoPublico(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
 CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M });
@@ -2751,6 +2761,10 @@ VC = require("./video-combate").instalar({ app, db, authMw, mesaDoMembro, erro, 
   CR: { config: () => CRA.config(), bloqueio: (...a) => CRA.bloqueio(...a), estimativa: CR.estimativa }, contextoMw: CR.contextoMw,
   chaveIA: () => OPENROUTER_KEY, baseUrl: () => SERVER_BASE_URL, pastaPublica: require("path").join(__dirname, "public"),
   pastaVideos: process.env.VIDEO_PASTA || require("path").join(__dirname, "videos"), idiomaDe, traduzir: EN.traduzir });
+// ── Prêmios da batalha: um título para cada jogador no fim da luta e o cartão com os retratos (ffmpeg, sem IA) ──
+PR = require("./premios").instalar({ app, db, json, agora, registrar, broadcast, baseUrl: () => SERVER_BASE_URL,
+  pastaCartoes: process.env.CARTOES_PASTA || require("path").join(__dirname, "cartoes"),
+  imagemLocal: (...a) => VC.imagemLocal(...a), procurarFfmpeg: require("./video-combate").procurarFfmpeg, procurarFonte: require("./video-combate").procurarFonte });
 
 // ── Ritmo: o Mestre empurra a história quando ela empaca e narra algo quando a mesa fica parada ──
 /**
@@ -2967,4 +2981,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR };

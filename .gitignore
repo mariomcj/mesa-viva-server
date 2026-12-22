@@ -18,5 +18,6 @@ public/images/
 site-landing/node_modules/
 site-landing/dist/
 
-# Vídeos do combate gerados em produção
+# Vídeos do combate e cartões dos prêmios gerados em produção
 videos/
+cartoes/

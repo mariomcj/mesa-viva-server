@@ -953,7 +953,7 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
   }
 
   return {
-    aoGravarCombate, aoFimDoCombate, paraMesa, ligado,
+    aoGravarCombate, aoFimDoCombate, paraMesa, ligado, imagemLocal,
     /** Testes: troca o montador do vídeo (sem ffmpeg) e liga o recurso. */
     usarRenderizador(fn) { render = fn; bin = bin || "ffmpeg"; fonte = fonte || __filename; },
     esperar: async () => { while (ativos.size) await Promise.all([...ativos]); await fila; },

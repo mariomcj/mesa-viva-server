@@ -339,6 +339,10 @@
     background: #3a1a16; border: 2px solid var(--ruim); color: var(--texto); font-size: calc(var(--u) * 1.7); font-weight: 600; white-space: nowrap; pointer-events: none; }
   #semRede:not([hidden]) ~ #somAviso { display: none; }
   #parear p.sub { white-space: normal; }
+  /* Prêmios da batalha: o cartão do fim da luta */
+  #premiosTela { position: absolute; inset: 0; z-index: 17; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 11, .88); animation: aparece 1s ease; cursor: pointer; }
+  #premiosTela[hidden] { display: none; }
+  #premiosTela img { max-height: 94vh; max-width: 94vw; border-radius: calc(var(--u) * 1); box-shadow: 0 0 calc(var(--u) * 5) rgba(242, 193, 78, .28); }
   /* Fim da aventura */
   #fimAventura { position: absolute; inset: 0; z-index: 16; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 3);
     text-align: center; background: radial-gradient(ellipse at 50% 30%, #30261a 0%, #0e1114 70%); animation: aparece 1.4s ease; }
@@ -463,11 +467,12 @@
   <div id="anterior" hidden aria-live="polite"></div>
   <div id="votacao" hidden></div>
   <div id="fimAventura" hidden aria-live="polite"></div>
+  <div id="premiosTela" hidden><img id="premiosImg" alt=""></div>
   <div id="semRede" role="status" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
   <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
@@ -523,6 +528,8 @@
     $('#tCodigo').textContent = tr('Código da tela', 'Screen code');
     $('#tMesa').textContent = tr('Mesa', 'Table');
     $('#telaCheia').textContent = tr('Tela cheia', 'Full screen');
+    $('#premiosBt').textContent = tr('Prêmios da luta', 'Battle awards');
+    $('#premiosImg').alt = tr('Prêmios da batalha', 'Battle awards');
     textoMapaGrande();
     textoSom();
     textoChats();
@@ -740,6 +747,7 @@
     desenharVotacao(e);
     desenharAnterior(e, primeira);
     desenharFim(e, primeira);
+    desenharPremios(e, primeira);
     caberGrupo();
     if (antes && !primeira) mostrarDiferencas(antes, e);
   }
@@ -1297,6 +1305,34 @@
     setTimeout(function () { if (!c.classList.contains('mostra')) c.hidden = true; }, 1300);
   }
 
+  // ── Prêmios da batalha: o cartão aparece por alguns segundos quando a luta acaba (P ou o botão mostram de novo) ──
+  var premiosVisto = '', premiosTimer = null;
+  function desenharPremios(e, primeira) {
+    var p = e.mesa.premios;
+    $('#premiosBt').hidden = !p;
+    if (e.combate) { esconderPremios(); if (primeira) premiosVisto = p ? p.id : ''; return; }
+    if (!p) { if (primeira) premiosVisto = ''; return; }
+    if (primeira) { premiosVisto = p.id; return; }               // ao abrir a TV, o cartão de antes não pula na frente
+    if (p.id === premiosVisto) return;
+    premiosVisto = p.id;
+    if (typeof e.agora === 'number' && e.agora - p.criadoEm > 180000) return;
+    mostrarPremios(p);
+  }
+  function mostrarPremios(p) {
+    p = p || (anterior && anterior.mesa.premios);
+    if (!p) return;
+    var img = $('#premiosImg');
+    img.onerror = esconderPremios;
+    if (img.getAttribute('src') !== p.url) img.src = p.url;
+    $('#premiosTela').hidden = false;
+    clearTimeout(premiosTimer);
+    premiosTimer = setTimeout(esconderPremios, 15000);
+  }
+  function esconderPremios() { clearTimeout(premiosTimer); $('#premiosTela').hidden = true; }
+  function alternarPremios() { if ($('#premiosTela').hidden) mostrarPremios(); else esconderPremios(); }
+  $('#premiosTela').addEventListener('click', esconderPremios);
+  $('#premiosBt').addEventListener('click', alternarPremios);
+
   // ── Fim da aventura: título, heróis e o destino de cada um ──
   var fimVisto = '', fimTimer = null, fimNarr = 0;
   function desenharFim(e, primeira) {
@@ -1794,7 +1830,7 @@
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
   if (SOM) SOM.aoMudar(textoSom);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; B = mostrar/ocultar os botões
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; B = mostrar/ocultar os botões; P = prêmios da luta
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
@@ -1810,6 +1846,8 @@
     else if (k === 'a' && !$('#chatAcoesBt').hidden) { ev.preventDefault(); alternarChat('acoes'); }
     else if (k === 't' && !$('#chatNarrBt').hidden) { ev.preventDefault(); alternarChat('narr'); }
     else if (k === 'b') { ev.preventDefault(); alternarMenu(); }
+    else if (k === 'p' && !$('#premiosBt').hidden) { ev.preventDefault(); alternarPremios(); }
+    else if (k === 'escape' && !$('#premiosTela').hidden) { esconderPremios(); }
     else if (k === 'escape' && $('#botoes').classList.contains('aberto')) { alternarMenu(false); }
   });
   function manterLigada() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }

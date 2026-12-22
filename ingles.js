@@ -782,6 +782,9 @@ const noIdioma = (texto, req) => (idiomaDoPedido(req) === "en" ? paraIngles(text
 /** Entrada do diário com o inglês ao lado (textoEn, resEn), só nas linhas que o servidor escreve. */
 function entradaEmIngles(e) {
   if (!e || typeof e !== "object" || e.tipo === "narr") return e;
+  // prêmios da batalha: a linha já vem pronta em inglês, junto com os dados do cartão
+  const pronto = e.dados && typeof e.dados === "object" && e.dados.premios && e.dados.premios.textoEn;
+  if (typeof pronto === "string" && pronto) { e.textoEn = pronto; return e; }
   const t = traduzir(e.texto);
   if (t && t !== e.texto) e.textoEn = t;
   const r = e.res ? traduzir(e.res) : null;

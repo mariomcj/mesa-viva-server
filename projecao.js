@@ -177,6 +177,11 @@ function instalar(d) {
     try { return d.relogios ? d.relogios(mesa) || [] : []; } catch (e) { return []; }
   }
 
+  /** O último cartão dos prêmios da batalha, para a TV mostrar no fim da luta (null sem o premios.js). */
+  function premiosDe(mesa) {
+    try { return d.premios ? d.premios(mesa) || null : null; } catch (e) { return null; }
+  }
+
   /** Fim da aventura para a TV: título e, quando o Mestre já contou, o destino de cada um. null enquanto a história anda. */
   function fimDe(mesa) {
     if (mesa.fase !== "jogo" || !Number(mesa.arcoConcluido)) return null;
@@ -223,6 +228,7 @@ function instalar(d) {
         rolagem: rol ? { jogador: rol.jogador, nome: nomeDe(rol.jogador), tipo: rol.tipo, rotulo: rol.rotulo, ...(mesa.idioma === "en" && EN.termo(rol.rotulo) ? { rotuloEn: EN.termo(rol.rotulo) } : {}), bonus: rol.bonus, ...(cdVisivel ? { cd: rol.cd } : {}) } : null,
         votacao: d.votacao ? d.votacao(codigo) : null,
         fim: fimDe(mesa),                                 // tela de fim da aventura
+        premios: premiosDe(mesa),                         // cartão dos prêmios da última luta
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
