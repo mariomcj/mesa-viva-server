@@ -334,6 +334,81 @@
   #espera { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: calc(var(--u) * 1.4); padding: 10vh 10vw; }
   #espera h2 { font-size: calc(var(--u) * 4.4); margin: 0; color: var(--brasa); font-weight: 600; }
   #espera p { margin: 0; color: var(--apagado); font-size: calc(var(--u) * 2.1); }
+  /* Conexão perdida: uma faixa que se lê do sofá, não só o ponto colorido */
+  #semRede { position: absolute; left: 50%; bottom: calc(var(--u) * 1); transform: translateX(-50%); z-index: 32; padding: calc(var(--u) * .6) calc(var(--u) * 1.8); border-radius: 99px;
+    background: #3a1a16; border: 2px solid var(--ruim); color: var(--texto); font-size: calc(var(--u) * 1.7); font-weight: 600; white-space: nowrap; pointer-events: none; }
+  #semRede:not([hidden]) ~ #somAviso { display: none; }
+  #parear p.sub { white-space: normal; }
+  /* Fim da aventura */
+  #fimAventura { position: absolute; inset: 0; z-index: 16; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 3);
+    text-align: center; background: radial-gradient(ellipse at 50% 30%, #30261a 0%, #0e1114 70%); animation: aparece 1.4s ease; }
+  #fimAventura h2 { margin: 0; color: var(--ambar); font-size: calc(var(--u) * 1.8); letter-spacing: .2em; text-transform: uppercase; font-weight: 600; }
+  #fimAventura .fimTitulo { font-size: calc(var(--u) * 5); line-height: 1.12; max-width: 86vw; }
+  #fimHerois { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.2) calc(var(--u) * 2); max-width: 100%; min-height: 0; overflow: hidden; }
+  .fimHeroi { width: calc(var(--u) * 20); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .5); }
+  .fimHeroi .retrato { width: calc(var(--u) * 8); height: calc(var(--u) * 8); font-size: calc(var(--u) * 2.6); border-color: var(--ambar); }
+  .fimHeroi b { font-size: calc(var(--u) * 1.8); line-height: 1.15; }
+  .fimHeroi p { margin: 0; font-size: calc(var(--u) * 1.5); line-height: 1.35; color: #cfd6da; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  #fimHerois.muitos .retrato { width: calc(var(--u) * 5); height: calc(var(--u) * 5); font-size: calc(var(--u) * 1.7); }
+  #fimHerois.muitos .fimHeroi p { -webkit-line-clamp: 3; }
+  #fimHerois.lotado .fimHeroi { width: calc(var(--u) * 16); }
+  #fimAventura .fimDica { color: var(--apagado); font-size: calc(var(--u) * 1.6); }
+
+  /* Relógio de ameaça: também durante o combate (na linha do título) e no mapa ampliado (dentro da placa) */
+  .chip.dica { border-color: transparent; background: transparent; padding-left: 0; font-style: italic; }
+  #palco.batalha #topo > div:first-child { display: flex; align-items: center; gap: calc(var(--u) * 1.6); min-width: 0; }
+  #palco.batalha #cena { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #palco.batalha #chips.comRelogio { display: flex; flex: none; flex-wrap: nowrap; margin-top: 0; }
+  #palco.batalha #chips .chip:not(.relogio) { display: none; }
+  #palco.mapaGrande #placaVez { display: flex; align-items: center; }
+  #placaVez .pRelogio { display: inline-flex; align-items: center; gap: .35em; margin-left: .8em; padding-left: .8em; border-left: 1px solid var(--linha); color: var(--ambar); vertical-align: middle; }
+  #placaVez .pRelogio.completo { color: #ff8a6a; }
+  #placaVez svg { width: 1.15em; height: 1.15em; flex: none; }
+
+  /* colunas de largura igual, que nunca passam da coluna da direita */
+  #palco.batalha #grupo.dois { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #palco.batalha #grupo.muitos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #palco.batalha #grupo .linhaPv .barra { min-width: calc(var(--u) * 1.5); }
+  /* o corte da narração em 3 ou 4 linhas fica no texto de dentro: nenhum pedaço de linha aparece na borda */
+  #palco.batalha #narracao { display: block; }
+  #palco.batalha #narracao[hidden] { display: none; }
+  #palco.batalha #narracao .nTexto { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #palco.batalha.apertado #narracao .nTexto { -webkit-line-clamp: 3; }
+
+  #grupo .selo { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+  #palco.batalha #grupo.muitos .cartao { padding-left: calc(var(--u) * .4); padding-right: calc(var(--u) * .4); }
+  #grupo.muitos .selo { border: 0; padding: 0; letter-spacing: -.02em; } #grupo.muitos .selo .sep { display: none; }
+  #palco.batalha #grupo .selo .un, #grupo.muitos .selo .un, #grupo.duasCol .selo .un { display: none; }
+
+  /* Combate com muita gente: os que não couberam viram uma linha "e mais 2", e os inimigos ficam sempre à vista */
+  #grupo .mais { display: none; grid-column: 1 / -1; color: var(--apagado); }
+  #palco.batalha #grupo .mais.mostra { display: block; }
+  #palco.batalha #grupo .cartao.naoCoube { display: none; }
+  #palco.batalha #grupo.enxuto .retrato { display: none; }
+  #palco.batalha #grupo.enxuto .cartao.ini .selo:not([class*="st-"]) { display: none; }
+
+  /* Menu: no começo o botão tem nome; pelo controle remoto, setas e OK */
+  #menuBt { font-family: inherit; }
+  #menuBt span { display: none; font-size: calc(var(--u) * 1.5); font-weight: 600; }
+  #palco.menuNomeado #menuBt { width: auto; padding: 0 calc(var(--u) * 1.1); gap: calc(var(--u) * .5); border-radius: 99px; opacity: 1; border-color: var(--ambar); }
+  #palco.menuNomeado #menuBt span { display: inline; }
+  #palco.menuNomeado #menuBt svg { width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); }
+  #palco.menuNomeado #topo { padding-right: calc(var(--u) * 13); }
+  #botoes.aberto { transition: opacity .3s, visibility 0s; }      /* já recebe o foco do controle ao abrir */
+  #botoes button { background: #192025; }
+  #botoes button[aria-pressed="true"] { background: #4a3714; }
+  #botoes button:focus { border-color: var(--ambar); box-shadow: 0 0 0 calc(var(--u) * .25) var(--ambar); outline: none; }
+  #botoes .controle { padding: calc(var(--u) * .4) calc(var(--u) * 1.2); border-radius: 99px; background: #0e1114; color: var(--texto); font-size: calc(var(--u) * 1.5); text-align: right; text-shadow: 0 1px 4px #000; }
+
+  /* Piso de leitura: nada de texto secundário abaixo de 1,5u (30 px numa TV de 1920). O #palco repetido é para
+     vencer as regras de cima, que mudam o tamanho conforme o espaço. */
+  #palco#palco#palco .chip, #palco#palco#palco #cantoMesa, #palco#palco#palco .sub, #palco#palco#palco .selo, #palco#palco#palco .ev, #palco#palco#palco .separa, #palco#palco#palco .mais,
+  #palco#palco#palco #ordem .item, #palco#palco#palco #ordem .rodada, #palco#palco#palco .rFaces, #palco#palco#palco #anterior h2, #palco#palco#palco #votacao h2, #palco#palco#palco #votacao .quem,
+  #palco#palco#palco #botoes button, #palco#palco#palco #somAviso, #palco#palco#palco .chatLado .msg, #palco#palco#palco #barraVez .bvTempo, #palco#palco#palco #barraVez .bvNome small { font-size: calc(var(--u) * 1.5); }
+  #palco#palco#palco.batalha #grupo .nomeP { font-size: calc(var(--u) * 1.5); }
+  #palco#palco#palco:not(.batalha) #grupo .nomeP { font-size: calc(var(--u) * max(1.5, 1.65 * var(--eg, 1))); }
+  #palco#palco#palco .selo { line-height: 1.35; }
+  #palco#palco#palco .separa { letter-spacing: .1em; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
   @media (max-aspect-ratio: 1/1) {              /* tela em pé (celular, tablet): o grupo vai para baixo do tabuleiro */
     #parear { flex-direction: column; gap: calc(var(--u) * 3); } #parear .lado { max-width: 90vw; } #qrCaixa { width: min(60vw, 40vh); height: min(60vw, 40vh); }
@@ -387,10 +462,12 @@
   <div id="espera" hidden><h2 class="titulo" id="esperaTitulo"></h2><p id="esperaTexto"></p></div>
   <div id="anterior" hidden aria-live="polite"></div>
   <div id="votacao" hidden></div>
+  <div id="fimAventura" hidden aria-live="polite"></div>
+  <div id="semRede" role="status" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
-  <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button></div>
+  <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
@@ -428,7 +505,9 @@
   try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
   var reduzirMovimento = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
 
-  var NOME_STATUS = { envenenado: ['Envenenado', 'Poisoned'], em_chamas: ['Em chamas', 'Burning'], atordoado: ['Atordoado', 'Stunned'], protegido: ['Protegido', 'Shielded'], regenerando: ['Regenerando', 'Regenerating'] };
+  var NOME_STATUS = { envenenado: ['Envenenado', 'Poisoned'], em_chamas: ['Em chamas', 'Burning'], atordoado: ['Atordoado', 'Stunned'], protegido: ['Protegido', 'Shielded'], regenerando: ['Regenerando', 'Regenerating'],
+    abencoado: ['Abençoado', 'Blessed'], orientado: ['Orientado', 'Guided'], escudo: ['Escudo arcano', 'Arcane shield'], adormecido: ['Adormecido', 'Asleep'], veloz: ['Veloz', 'Hasted'], lento: ['Lento', 'Slowed'],
+    preso: ['Preso', 'Restrained'], oculto: ['Oculto', 'Hidden'], infundido: ['Arma infundida', 'Infused weapon'], marcado: ['Marcado', 'Marked'], focado: ['Focado', 'Focused'], iludido: ['Iludido', 'Deluded'], blindado: ['Blindado', 'Warded'] };
   var NOME_ELEMENTO = { fogo: ['Fogo', 'Fire'], gelo: ['Gelo', 'Ice'], raio: ['Raio', 'Lightning'], veneno: ['Veneno', 'Poison'], luz: ['Luz', 'Light'], sombra: ['Sombra', 'Shadow'] };
   var NOME_PERIODO = { manha: ['Manhã', 'Morning'], tarde: ['Tarde', 'Afternoon'], noite: ['Noite', 'Night'], madrugada: ['Madrugada', 'Late night'] };
   var doPar = function (par) { return par ? par[idioma === 'en' ? 1 : 0] : ''; };
@@ -477,7 +556,7 @@
     var aviso = $('#somAviso');
     var algum = SOM && ['efeitos', 'musica', 'narracao'].some(function (k) { return SOM.ligado(k); });
     aviso.hidden = !SOM || SOM.ativado() || !algum || $('#palco').hidden;
-    aviso.textContent = tr('Clique na tela para ligar o som', 'Click the screen to turn on the sound');
+    aviso.textContent = tr('Para ligar o som, clique na tela ou aperte OK no controle', 'To turn on the sound, click the screen or press OK on the remote');
   }
   function alternarSom(tipo) {
     if (!SOM) return;
@@ -496,8 +575,12 @@
   function pedir(metodo, rota, corpo) {
     var cab = { 'Content-Type': 'application/json' };
     if (sessao) cab['x-projecao-chave'] = sessao.chave;
-    return fetch(rota, { method: metodo, headers: cab, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { st: r.status, d: d }; }); });
+    // sem resposta em 12 s, o pedido é cancelado: uma rede que caiu não deixa a tela esperando para sempre
+    var corte = window.AbortController ? new AbortController() : null;
+    var prazo = corte && setTimeout(function () { corte.abort(); }, 12000);
+    return fetch(rota, { method: metodo, headers: cab, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store', signal: corte ? corte.signal : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { st: r.status, d: d }; }); })
+      .then(function (r) { clearTimeout(prazo); return r; }, function (e) { clearTimeout(prazo); throw e; });
   }
   function guardar() { try { sessionStorage.setItem(GUARDA, JSON.stringify(sessao)); } catch (e) {} }
   function esquecer() { sessao = null; try { sessionStorage.removeItem(GUARDA); } catch (e) {} }
@@ -510,6 +593,7 @@
     geracaoFila++; filaRodando = false; rolagemAtiva = false; mostrado = null;
     var rol = $('#rolagem'); if (rol) rol.remove();
     $('#narracao').hidden = true; $('#narracao').textContent = '';
+    clearTimeout(fimTimer); fimVisto = ''; $('#fimAventura').hidden = true; $('#semRede').hidden = true;
     $('#retratoVez').textContent = ''; delete $('#retratoVez').dataset.url;
     ['#chatAcoes', '#chatNarr'].forEach(function (s) { var c = $(s); c.textContent = ''; c._vistos = null; delete c.dataset.ids; });
     if (SOM) { SOM.calar(); SOM.musica(false); }
@@ -561,6 +645,17 @@
     ws.onerror = function () { try { ws.close(); } catch (e) {} };
   }
   function marcarConexao(ok) { var p = $('#ponto'); if (p) p.className = ok ? '' : 'fora'; }
+  /** Buscas seguidas que falharam: na segunda, a faixa avisa; na primeira que dá certo, ela some. */
+  var falhas = 0;
+  function redeRespondeu(ok) {
+    falhas = ok ? 0 : falhas + 1;
+    marcarConexao(ok);
+    var f = $('#semRede');
+    f.hidden = falhas < 2;
+    if (!f.hidden) f.textContent = tr('Sem conexão. Tentando de novo…', 'No connection. Trying again…');
+  }
+  window.addEventListener('offline', function () { falhas = Math.max(falhas, 1); redeRespondeu(false); });
+  window.addEventListener('online', function () { agendarBusca(); });
 
   /** Uma busca por vez, no máximo a cada 700 ms (o servidor limita os pedidos por minuto). */
   function agendarBusca() {
@@ -573,19 +668,19 @@
     if (buscando) { pedirDeNovo = true; return; }
     buscando = true; ultimaBusca = Date.now();
     pedir('GET', '/api/projecao/' + sessao.id + '/estado').then(function (r) {
-      if (r.st === 404) { novaSessao(); return; }
-      if (r.st !== 200) return;
-      marcarConexao(true);
+      if (r.st === 404) { redeRespondeu(true); novaSessao(); return; }
+      if (r.st !== 200) { redeRespondeu(r.st === 429); return; }       // o servidor está reiniciando: o vínculo continua
+      redeRespondeu(true);
       if (!r.d.pareada) { mostrarParear(); if (sessao.expiraEm && Date.now() > sessao.expiraEm) novaSessao(); return; }
       try { receber(r.d); } catch (e) { if (window.console) console.error(e); }
-    }).catch(function () { marcarConexao(false); })
+    }).catch(function () { redeRespondeu(false); })
       .then(function () { buscando = false; if (pedirDeNovo) { pedirDeNovo = false; agendarBusca(); } });
   }
   setInterval(function () { if (sessao && !document.hidden) agendarBusca(); }, 4000);
 
   // ── Telas ──
   function mostrarParear() { $('#parear').hidden = false; $('#palco').hidden = true; }
-  function mostrarPalco() { $('#parear').hidden = true; $('#palco').hidden = false; textoSom(); }
+  function mostrarPalco() { $('#parear').hidden = true; $('#palco').hidden = false; textoSom(); nomearMenu(true); }
 
   function receber(e) {
     var primeira = !anterior || anterior.mesa.codigo !== e.mesa.codigo;
@@ -644,6 +739,7 @@
     desenharSituacao(e);
     desenharVotacao(e);
     desenharAnterior(e, primeira);
+    desenharFim(e, primeira);
     caberGrupo();
     if (antes && !primeira) mostrarDiferencas(antes, e);
   }
@@ -718,11 +814,16 @@
     (e.mesa.relogios || []).forEach(function (r) {
       var completo = r.marcadas >= r.partes, c = el('span', 'chip relogio' + (completo ? ' completo' : ''));
       c.innerHTML = pizza(r.marcadas, r.partes);
-      c.appendChild(el('span', '', r.nome + ' ' + r.marcadas + '/' + r.partes));
+      c.appendChild(el('span', '', textoRelogio(r)));
       c.title = completo ? tr('A ameaça se completou', 'The threat is complete') : tr('Ameaça: quando encher, acontece', 'Threat: when it fills up, it happens');
       chips.appendChild(c);
     });
+    var rel = e.mesa.relogios || [];
+    chips.classList.toggle('comRelogio', rel.length > 0);
+    // a TV não tem dica de mouse: a explicação fica escrita
+    if (rel.some(function (r) { return r.marcadas < r.partes; })) chips.appendChild(el('span', 'chip dica', tr('Quando o relógio enche, a ameaça acontece.', 'When the clock fills up, the threat happens.')));
   }
+  function textoRelogio(r) { return tr('Ameaça: ', 'Threat: ') + r.nome + ' ' + r.marcadas + '/' + r.partes; }
 
   /** Relógio de ameaça em pizza: [partes] fatias, [marcadas] cheias. */
   function pizza(marcadas, partes) {
@@ -972,6 +1073,14 @@
     caixa._vistos = novos;
   }
 
+  /** O que acontece agora, ao lado da rodada: o Mestre narrando, alguém para rolar ou de quem é a vez. */
+  function situacaoDaPlaca(e, atual) {
+    var c = e.combate, m = e.mesa;
+    if (m.narrando) return ' · ' + tr('O Mestre está narrando…', 'The Game Master is narrating…');
+    if (m.rolagem) return ' · ' + (m.rolagem.nome || '?') + tr(' vai rolar o dado', ' is about to roll');
+    return atual && !c.pausado && !c.tempoVez ? tr(' · Vez de ', ' · Turn: ') + atual.nome : '';
+  }
+
   function desenharOrdem(e) {
     var o = $('#ordem'); var c = e.combate;
     o.hidden = !c;
@@ -979,7 +1088,13 @@
     if (!c) { placa.textContent = ''; return; }
     var atual = c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null;
     // com a barra do herói da vez embaixo, a placa fica só com a rodada
-    placa.textContent = (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada + (atual && !c.pausado && !c.tempoVez ? tr(' · Vez de ', ' · Turn: ') + atual.nome : '');
+    placa.textContent = (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada + situacaoDaPlaca(e, atual);
+    // no mapa ampliado o topo some: o relógio de ameaça mais adiantado vai junto da rodada
+    var rel = (e.mesa.relogios || []).slice().sort(function (a, b) { return b.marcadas / b.partes - a.marcadas / a.partes; })[0];
+    if (rel) {
+      var pr = el('span', 'pRelogio' + (rel.marcadas >= rel.partes ? ' completo' : '')); pr.innerHTML = pizza(rel.marcadas, rel.partes);
+      pr.appendChild(el('span', '', textoRelogio(rel))); placa.appendChild(pr);
+    }
     o.textContent = '';
     o.appendChild(el('span', 'rodada', (c.pausado ? tr('Pausado · ', 'Paused · ') : '') + tr('Rodada ', 'Round ') + c.rodada));
     var n = c.ordem.length, vez = n ? c.vez % n : 0;
@@ -992,6 +1107,14 @@
       it.title = p.nome;
       o.appendChild(it);
     }
+  }
+
+  /** "Abençoado · 3 turnos": o nome da condição e quanto falta (em cartão estreito, sem a palavra "turnos"). */
+  function textoCondicao(s) {
+    var n = Number(s.turnos) || 0;
+    var c = el('span', 'selo st-' + s.tipo, (doPar(NOME_STATUS[s.tipo]) || String(s.tipo || '').replace(/_/g, ' ')));
+    if (n > 0) { c.appendChild(el('span', 'sep', ' ·')); c.appendChild(document.createTextNode(' ' + n)); c.appendChild(el('span', 'un', n === 1 ? tr(' turno', ' turn') : tr(' turnos', ' turns'))); }
+    return c;
   }
 
   // ── Grupo e inimigos ──
@@ -1030,7 +1153,7 @@
       retrato(card.querySelector('.retrato'), x.ini ? d.icone : d.imagem, d.nome);
       card.querySelector('.nomeP').textContent = d.nome;
       card.title = d.nome;
-      card.querySelector('.sub').textContent = x.ini ? (d.fugiu ? tr('fugiu', 'fled') : d.pv + ' / ' + d.pvMax) : d.pv + ' / ' + d.pvMax + ' PV';
+      card.querySelector('.sub').textContent = x.ini ? (d.fugiu ? tr('fugiu', 'fled') : d.pv + ' / ' + d.pvMax) : d.pv + ' / ' + d.pvMax + (c ? '' : tr(' PV', ' HP'));
       var barra = card.querySelector('.barra i');
       barra.style.width = fr * 100 + '%'; barra.className = fr <= 0.25 ? 'baixa' : fr <= 0.5 ? 'media' : '';
       var mana = card.querySelector('.barra.mana');
@@ -1040,7 +1163,7 @@
       card.classList.toggle('vez', !!vez && vez.id === x.id && d.pv > 0);
       var selos = card.querySelector('.selos'); selos.textContent = '';
       if (!x.ini) selos.appendChild(el('span', 'selo classe', d.classe + ' · ' + tr('nível ', 'level ') + d.nivel)).style.color = 'var(--apagado)';
-      (d.status || []).forEach(function (s) { selos.appendChild(el('span', 'selo st-' + s.tipo, (doPar(NOME_STATUS[s.tipo]) || s.tipo) + ' ' + s.turnos)); });
+      (d.status || []).forEach(function (s) { selos.appendChild(textoCondicao(s)); });
       if (x.ini) {
         (d.fraquezas || []).forEach(function (k) { selos.appendChild(el('span', 'selo el-' + k, tr('Fraco: ', 'Weak: ') + (doPar(NOME_ELEMENTO[k]) || k))); });
         (d.resistencias || []).forEach(function (k) { selos.appendChild(el('span', 'selo el-' + k, tr('Resiste: ', 'Resists: ') + (doPar(NOME_ELEMENTO[k]) || k))); });
@@ -1055,7 +1178,9 @@
   /** No combate, todos os cartões têm de aparecer: se não couberem, ficam compactos e depois três por linha. */
   function caberGrupo() {
     var caixa = $('#grupo'), palco = $('#palco'), n = Object.keys(cartoes).length;
-    caixa.classList.remove('compacto'); palco.classList.remove('apertado');
+    caixa.classList.remove('compacto', 'enxuto'); palco.classList.remove('apertado');
+    Object.keys(cartoes).forEach(function (id) { cartoes[id].classList.remove('naoCoube'); });
+    var mais = caixa.querySelector('.mais'); if (mais) mais.classList.remove('mostra');
     caixa.classList.toggle('dois', n > 4 && n <= 10); caixa.classList.toggle('muitos', n > 10);
     if (!palco.classList.contains('batalha')) { caberSemCombate(caixa); return; }
     caixa.classList.remove('duasCol'); palco.classList.remove('grupoDuplo'); caixa.style.removeProperty('--eg');
@@ -1065,8 +1190,34 @@
     caixa.classList.add('compacto');                                   // 1) cartões mais baixos
     if (!sobra()) return;
     palco.classList.add('apertado');                                   // 2) narração de 3 linhas e um aviso só
-    if (!sobra() || caixa.classList.contains('muitos')) return;
-    caixa.classList.remove('dois'); caixa.classList.add('muitos');    // 3) três por linha
+    if (!sobra()) return;
+    caixa.classList.add('enxuto');                                     // 3) sem retrato (ele já está no mapa) e só as condições
+    if (!sobra()) return;
+    caixa.classList.remove('dois'); caixa.classList.add('muitos');    // 4) três por linha
+    if (!sobra()) return;
+    esconderSobra(caixa, sobra);                                       // 5) o resto vira "e mais 2", com os inimigos à vista
+  }
+  /** Tira cartões até caber: primeiro quem já caiu, depois heróis que não estão na vez, por fim inimigos (sempre ficam ao menos dois). */
+  function esconderSobra(caixa, sobra) {
+    var mais = caixa.querySelector('.mais');
+    if (!mais) { mais = el('div', 'mais'); }
+    var lista = Array.prototype.slice.call(caixa.querySelectorAll('.cartao')).reverse();
+    var eh = function (x, k) { return x.classList.contains(k); };
+    var livres = lista.filter(function (x) { return !eh(x, 'vez'); });
+    var fora = function (x) { return eh(x, 'caido') || eh(x, 'fugiu'); };
+    var inis = livres.filter(function (x) { return eh(x, 'ini') && !fora(x); });
+    var ordem = livres.filter(function (x) { return eh(x, 'ini') && fora(x); }).concat(livres.filter(function (x) { return !eh(x, 'ini'); }), inis.slice(0, Math.max(0, inis.length - 2)));
+    caixa.appendChild(mais); mais.classList.add('mostra');
+    mais.textContent = '…';
+    var tirados = [];
+    for (var i = 0; i < ordem.length && (i === 0 || sobra()); i++) { ordem[i].classList.add('naoCoube'); tirados.push(ordem[i]); }
+    // quem cabe no espaço que ficou livre (o resto de uma linha) volta
+    tirados.slice().reverse().forEach(function (x) { x.classList.remove('naoCoube'); if (sobra()) x.classList.add('naoCoube'); });
+    tirados = tirados.filter(function (x) { return eh(x, 'naoCoube'); });
+    var inimigos = tirados.filter(function (x) { return eh(x, 'ini'); }).length, herois = tirados.length - inimigos, partes = [];
+    if (herois) partes.push(herois + (herois === 1 ? tr(' herói', ' hero') : tr(' heróis', ' heroes')));
+    if (inimigos) partes.push(inimigos + (inimigos === 1 ? tr(' inimigo', ' enemy') : tr(' inimigos', ' enemies')));
+    if (partes.length) mais.textContent = tr('E mais ', 'Plus ') + partes.join(tr(' e ', ' and ')) + '.'; else mais.classList.remove('mostra');
   }
 
   /** Fora do combate: os cartões encolhem aos poucos até caberem todos; se nem assim, duas colunas (e encolhem de novo). */
@@ -1093,7 +1244,7 @@
     if (!ultima) { n.hidden = true; return; }
     if (ultima.id === narracaoMostrada) return;
     narracaoMostrada = ultima.id;
-    n.hidden = false; n.textContent = ultima.texto.replace(/[*_#]/g, '');
+    n.hidden = false; n.textContent = ''; n.appendChild(el('span', 'nTexto', ultima.texto.replace(/[*_#]/g, '')));
     n.classList.remove('nova'); if (!primeira) { void n.offsetWidth; n.classList.add('nova'); }
     if (!primeira && SOM) SOM.narrar(ultima.texto, idioma);
   }
@@ -1144,6 +1295,43 @@
     var c = $('#anterior');
     c.classList.remove('mostra');
     setTimeout(function () { if (!c.classList.contains('mostra')) c.hidden = true; }, 1300);
+  }
+
+  // ── Fim da aventura: título, heróis e o destino de cada um ──
+  var fimVisto = '', fimTimer = null, fimNarr = 0;
+  function desenharFim(e, primeira) {
+    var caixa = $('#fimAventura'), f = e.mesa.fim;
+    if (!f || e.combate || e.mesa.votacao) { clearTimeout(fimTimer); caixa.hidden = true; if (!f) fimVisto = ''; return; }
+    var chave = e.mesa.codigo + '|' + f.titulo + '|' + f.personagens.length;
+    if (fimVisto === chave) {
+      // o grupo seguiu jogando o epílogo: a tela de fim sai da frente
+      if (ultimaNarr(e) > fimNarr) { clearTimeout(fimTimer); caixa.hidden = true; }
+      return;
+    }
+    var veioDestino = f.personagens.length > 0;
+    fimVisto = chave; fimNarr = ultimaNarr(e);
+    clearTimeout(fimTimer);
+    // a última narração fica na tela o tempo de ler antes do "Fim"
+    var narr = $('#narracao').textContent.length;
+    if (primeira || veioDestino) mostrarFim(e); else fimTimer = setTimeout(function () { mostrarFim(e); }, Math.min(75000, 8000 + narr * 60));
+  }
+  function mostrarFim(e) {
+    var caixa = $('#fimAventura'), f = e.mesa.fim;
+    esconderAnterior();
+    caixa.textContent = '';
+    caixa.appendChild(el('h2', '', tr('Fim da aventura', 'The end')));
+    caixa.appendChild(el('div', 'fimTitulo titulo', f.titulo || e.mesa.temaNome || 'Mesa Viva'));
+    var lista = el('div', e.fichas.length > 8 ? 'muitos lotado' : e.fichas.length > 4 ? 'muitos' : ''); lista.id = 'fimHerois';
+    e.fichas.forEach(function (h) {
+      var c = el('div', 'fimHeroi'), r = el('div', 'retrato'); retrato(r, h.imagem, h.nome);
+      c.appendChild(r); c.appendChild(el('b', '', h.nome));
+      var d = f.personagens.filter(function (p) { return semAcento(p.nome) === semAcento(h.nome); })[0];
+      c.appendChild(el('p', '', d && d.destino ? d.destino : h.classe + ' · ' + tr('nível ', 'level ') + h.nivel));
+      lista.appendChild(c);
+    });
+    caixa.appendChild(lista);
+    caixa.appendChild(el('div', 'fimDica', tr('Obrigado por jogar. A história continua se alguém agir no app.', 'Thanks for playing. The story goes on if someone acts in the app.')));
+    caixa.hidden = false;
   }
 
   function desenharVotacao(e) {
@@ -1564,12 +1752,35 @@
   $('#telaCheia').addEventListener('click', alternarTelaCheia);
   /** O ícone do canto mostra e oculta os botões (a escolha vale até recarregar a página). */
   function alternarMenu(abrir) {
+    nomearMenu(false);
     var m = $('#botoes'), aberto = typeof abrir === 'boolean' ? abrir : !m.classList.contains('aberto');
     m.classList.toggle('aberto', aberto);
     if (!aberto) m.classList.remove('mostra');
     textoMenu();
   }
+  /** No começo o botão mostra "Opções" por 25 s (ou até alguém usar), para a pessoa saber que ele existe. */
+  var menuTimer = null, menuJaNomeado = false;
+  function nomearMenu(sim) {
+    if (sim && menuJaNomeado) return;
+    clearTimeout(menuTimer);
+    if (sim) { menuJaNomeado = true; menuTimer = setTimeout(function () { nomearMenu(false); }, 25000); }
+    $('#palco').classList.toggle('menuNomeado', sim);
+  }
+  /** Controle remoto da TV: as setas andam pelos botões; esquerda ou Voltar fecha. */
+  function botoesVisiveis() { return Array.prototype.slice.call($('#botoes').querySelectorAll('button')).filter(function (b) { return !b.hidden && !b.disabled; }); }
+  function setaNoMenu(k) {
+    var lista = botoesVisiveis(), aberto = $('#botoes').classList.contains('aberto');
+    if (!lista.length) return;
+    if (!aberto) { alternarMenu(true); $('#controleDica').hidden = false; lista[0].focus(); return; }
+    if (k === 'arrowleft') { alternarMenu(false); document.activeElement.blur(); return; }
+    if (k === 'arrowright') return;
+    var i = lista.indexOf(document.activeElement), passo = k === 'arrowup' ? -1 : 1;
+    $('#controleDica').hidden = false;
+    lista[i < 0 ? 0 : (i + passo + lista.length) % lista.length].focus();
+  }
   function textoMenu() {
+    $('#menuNome').textContent = tr('Opções', 'Options');
+    $('#controleDica').textContent = tr('▲ ▼ escolher · OK trocar · ◀ fechar', '▲ ▼ choose · OK switch · ◀ close');
     var b = $('#menuBt'), aberto = $('#botoes').classList.contains('aberto');
     b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
     b.title = aberto ? tr('Ocultar os botões (tecla B)', 'Hide the buttons (key B)') : tr('Mostrar os botões (tecla B)', 'Show the buttons (key B)');
@@ -1587,6 +1798,10 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
+    if (/^arrow(up|down|left|right)$/.test(k)) { ev.preventDefault(); setaNoMenu(k); return; }
+    // OK sem nenhum botão em foco abre o menu; com um botão em foco, o próprio navegador aperta
+    if (k === 'enter' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { ev.preventDefault(); setaNoMenu(k); return; }
+    if ((k === 'goback' || k === 'browserback') && $('#botoes').classList.contains('aberto')) { ev.preventDefault(); alternarMenu(false); return; }
     if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
     else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }
     else if (k === 'e') { ev.preventDefault(); alternarSom('efeitos'); }
@@ -1608,12 +1823,25 @@
     sessao = guardada;
     $('#codigo').textContent = sessao.id;
     conectarWs();
-    pedir('GET', '/api/projecao/' + sessao.id + '/estado').then(function (r) {
-      if (r.st !== 200) { novaSessao(); return; }
-      if (!r.d.pareada) { novaSessao(); return; }          // ainda sem mesa: pede um QR novo (o antigo não foi guardado)
-      receber(r.d);
-    }).catch(novaSessao);
+    voltarParaMesa(1);
   } else novaSessao();
+  /** Página recarregada: volta para a mesa de antes. Só esquece o vínculo se o servidor disser que ele acabou (404); sem rede, insiste. */
+  function voltarParaMesa(tentativa) {
+    var minha = sessao;
+    var insistir = function () {
+      if (sessao !== minha) return;
+      $('#avisoParear').textContent = tr('Sem conexão com o servidor. Voltando para a sua mesa…', 'No connection to the server. Returning to your table…');
+      $('#qrCaixa').textContent = '…';
+      setTimeout(function () { if (sessao === minha && $('#palco').hidden) voltarParaMesa(tentativa + 1); }, Math.min(10000, 1500 * tentativa));
+    };
+    pedir('GET', '/api/projecao/' + minha.id + '/estado').then(function (r) {
+      if (sessao !== minha) return;
+      if (r.st === 404 || (r.st === 200 && !r.d.pareada)) { novaSessao(); return; }   // vínculo acabou, ou ainda sem mesa (o QR antigo não foi guardado)
+      if (r.st !== 200) { insistir(); return; }
+      $('#avisoParear').textContent = '';
+      receber(r.d);
+    }).catch(insistir);
+  }
 })();
 </script>
 </body>

@@ -177,6 +177,17 @@ function instalar(d) {
     try { return d.relogios ? d.relogios(mesa) || [] : []; } catch (e) { return []; }
   }
 
+  /** Fim da aventura para a TV: título e, quando o Mestre já contou, o destino de cada um. null enquanto a história anda. */
+  function fimDe(mesa) {
+    if (mesa.fase !== "jogo" || !Number(mesa.arcoConcluido)) return null;
+    let titulo = "";
+    try { titulo = (d.arco && d.arco(mesa)?.titulo) || ""; } catch (e) {}
+    const ep = json(mesa.epilogo);
+    const personagens = Array.isArray(ep?.personagens) ? ep.personagens.map((p) => ({ nome: String(p?.nome || ""), destino: String(p?.destino || "") })) : [];
+    if (mesa.idioma === "en") require("./ingles").respostaEmIngles("", { epilogo: { personagens } });
+    return { titulo: String(titulo), personagens };
+  }
+
   function estado(mesa, t) {
     const codigo = mesa.codigo;
     const tema = T.temaPorId(mesa.tema);
@@ -211,6 +222,7 @@ function instalar(d) {
         narrando: proc && t - proc.desde < travaMs ? (proc.nome || nomeDe(proc.por) || "") : "",
         rolagem: rol ? { jogador: rol.jogador, nome: nomeDe(rol.jogador), tipo: rol.tipo, rotulo: rol.rotulo, ...(mesa.idioma === "en" && EN.termo(rol.rotulo) ? { rotuloEn: EN.termo(rol.rotulo) } : {}), bonus: rol.bonus, ...(cdVisivel ? { cd: rol.cd } : {}) } : null,
         votacao: d.votacao ? d.votacao(codigo) : null,
+        fim: fimDe(mesa),                                 // tela de fim da aventura
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },

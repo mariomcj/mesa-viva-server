@@ -2742,7 +2742,7 @@ MG.instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, e
   // a chance mostrada no rótulo (CHANCE_VISIVEL=1) acompanha o bônus do minigame
   aoAjustar: (rol) => { rol.rotulo = String(rol.rotulo || "").replace(/\(chance \d+%\)/, `(chance ${require("./melhorias").chanceDeSucesso(rol.bonus, rol.cd)}%)`); } });
 PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json, texto, agora, broadcast, R, T, clientes: () => wss.clients,
-  votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
+  votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), arco: (mesa) => M.arcoPublico(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
 CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M });
