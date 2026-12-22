@@ -98,6 +98,24 @@ test("cartão: de 1 a 10 jogadores, tudo cabe dentro do quadro", () => {
   }
 });
 
+/** Largura e altura de um JPEG (o quadro SOF). */
+function tamanhoJpeg(b) {
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+test("a arte do cartão está no repositório (coroa, louros, moldura, faixa, letreiros e um emblema por título)", () => {
+  const arte = path.join(__dirname, "..", "arte-cartao");
+  for (const f of ["coroa.png", "louros.png", "canto.png", "divisor.png", "faixa.png", "titulo-vitoria-pt.png", "titulo-vitoria-en.png", "titulo-fim-pt.png", "titulo-fim-en.png"])
+    assert.ok(fs.existsSync(path.join(arte, f)), f);
+  for (const id of ["heroi", "escudeiro", ...P.PREMIOS.map((p) => p.id)]) assert.ok(fs.existsSync(path.join(arte, "emblemas", `${id}.png`)), id);
+});
+
 test("cartão de verdade com o ffmpeg (pula se não houver ffmpeg)", async (t) => {
   const bin = V.procurarFfmpeg(), fonte = V.procurarFonte();
   if (!bin || !fonte) return t.skip("sem ffmpeg ou sem fonte");
@@ -105,13 +123,19 @@ test("cartão de verdade com o ffmpeg (pula se não houver ffmpeg)", async (t) =
   try {
     const foto = path.join(pasta, "foto.png");
     require("child_process").spawnSync(bin, ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x7a3b2e:s=300x400", "-frames:v", "1", foto]);
-    const lista = Array.from({ length: 8 }, (_, i) => ({ nome: `Herói Número ${i + 1}`, titulo: i ? "Amaldiçoado pelos Dados" : "Herói da Batalha",
+    const ids = ["heroi", "amaldicoado", "ceifador", "fenix", "id_sem_emblema", "muralha", "anjo", "escudeiro"];
+    const lista = Array.from({ length: 8 }, (_, i) => ({ id: ids[i], nome: `Herói Número ${i + 1}`, titulo: i ? "Amaldiçoado pelos Dados" : "Herói da Batalha",
       linha: "esteve na luta do começo ao fim", mvp: !i, img: i % 2 ? null : foto, caido: i === 3 }));
-    const saida = path.join(pasta, "cartao.png");
-    const trabalho = fs.mkdtempSync(path.join(pasta, "t-"));
-    await P.renderizarCartao({ bin, fonte, pasta: trabalho, saida, en: false, titulo: "VITÓRIA!", subtitulo: "Prêmios da batalha · Ponte velha · Dia 2", lista });
-    const b = fs.readFileSync(saida);
-    assert.deepEqual([...b.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);        // PNG
-    assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [1080, 1350]);   // largura e altura
+    // com a cena de fundo (uma das imagens do jogo) e sem ela (o couro escuro)
+    for (const [k, fundo] of [path.join(__dirname, "..", "public", "fundos", "geral", "castelo.jpg"), null].entries()) {
+      const saida = path.join(pasta, `cartao${k}.jpg`);
+      const trabalho = fs.mkdtempSync(path.join(pasta, "t-"));
+      await P.renderizarCartao({ bin, fonte, pasta: trabalho, saida, en: false, vitoria: true, titulo: "VITÓRIA!", subtitulo: "Prêmios da batalha · Ponte velha · Dia 2",
+        fundo: fundo && fs.existsSync(fundo) ? fundo : null, lista });
+      const b = fs.readFileSync(saida);
+      assert.deepEqual([...b.subarray(0, 2)], [0xff, 0xd8]);                    // JPEG
+      assert.deepEqual(tamanhoJpeg(b), [1080, 1350]);                            // largura e altura
+      assert.ok(b.length < 700 * 1024, `${b.length} bytes`);                   // leve para mandar no celular
+    }
   } finally { fs.rmSync(pasta, { recursive: true, force: true }); }
 });

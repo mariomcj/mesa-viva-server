@@ -59,7 +59,7 @@ before(async () => {
   mario = await conta("Mário", "mario@premios.br");
   lucia = await conta("Lúcia", "lucia@premios.br");
   // sem ffmpeg nos testes: o montador falso grava um PNG mínimo e guarda o que recebeu
-  premios.usarRenderizador(async (p) => { montados.push(p); fs.writeFileSync(p.saida, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])); });
+  premios.usarRenderizador(async (p) => { montados.push(p); fs.writeFileSync(p.saida, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])); });
 });
 
 async function mesaEmJogo() {
@@ -73,7 +73,7 @@ async function mesaEmJogo() {
   return d.codigo;
 }
 
-test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê o último e o PNG sai pelo endereço com chave", async () => {
+test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê o último e a imagem sai pelo endereço com chave", async () => {
   const codigo = await mesaEmJogo();
   const inimigos = [gob(0), gob(1)];
   db.prepare("UPDATE mesas SET combate = ?, rolagem = NULL WHERE codigo = ?").run(JSON.stringify({
@@ -95,6 +95,9 @@ test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê
   assert.equal(montados.length, 1);
   const m = montados[0];
   assert.equal(m.titulo, "VITÓRIA!");
+  assert.equal(m.vitoria, true);
+  assert.deepEqual(m.lista.map((x) => x.id), ["heroi", "ceifador"], "o id escolhe o emblema");
+  assert.ok(m.fundo && fs.existsSync(m.fundo), "o fundo do cartão é a imagem da cena que a mesa já tem");
   assert.match(m.subtitulo, /^Prêmios da batalha · .* · Dia 1$|^Prêmios da batalha · Dia 1$/);
   assert.deepEqual(m.lista.map((x) => [x.nome, x.titulo, x.linha, x.mvp]), [
     ["Lúcia", "Herói da Batalha", "1 derrubado · golpe final", true],
@@ -108,7 +111,7 @@ test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê
   assert.equal(linha.tipo, "sys");
   assert.equal(linha.texto, "Prêmios da batalha: Lúcia, Herói da Batalha (1 derrubado · golpe final); Mário, Ceifador (1 inimigo derrubado).");
   const p = linha.dados.premios;
-  assert.match(p.url, /\/cartoes\/[0-9a-f-]{36}-[0-9a-f]{24}\.png$/);
+  assert.match(p.url, /\/cartoes\/[0-9a-f-]{36}-[0-9a-f]{24}\.jpg$/);
   assert.deepEqual(p.lista.map((x) => x.titulo), ["Herói da Batalha", "Ceifador"]);
   assert.ok(!("uid" in p.lista[0]));
   assert.ok(log.findIndex((e) => e.dados?.premios) > log.findIndex((e) => e.texto === "Combate encerrado. Vitória do grupo!"));
@@ -126,9 +129,9 @@ test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê
   const rota = new URL(p.url).pathname;
   const img = await get(rota);
   assert.equal(img.st, 200);
-  assert.equal(img.tipo, "image/png");
-  assert.deepEqual([...img.d.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
-  assert.equal((await get(rota.replace(/-[0-9a-f]{24}\.png$/, "-000000000000000000000000.png"))).st, 404);
+  assert.equal(img.tipo, "image/jpeg");
+  assert.deepEqual([...img.d.subarray(0, 2)], [0xff, 0xd8]);
+  assert.equal((await get(rota.replace(/-[0-9a-f]{24}\.jpg$/, "-000000000000000000000000.jpg"))).st, 404);
 });
 
 test("o turno dos inimigos não dá pontos a ninguém e quem leva dano de pé aparece no placar", async () => {

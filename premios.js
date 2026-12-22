@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const MAX_CARTOES_POR_MESA = 30;
 const W = 1080, H = 1350;
-const OURO = "0xf2c14e", CLARO = "0xf3e9d8", APAGADO = "0xb9a98f";
+const OURO = "0xf2c14e", CLARO = "0xf7eedd", APAGADO = "0xa89a84", PERGAMINHO = "0xe2cfa8";
 
 // ── O placar (puro) ──
 
@@ -218,134 +218,215 @@ function rodar(bin, args, cwd) {
 }
 
 /** O texto e o tamanho da letra para caber em `largura` px: encolhe até 72% e, se ainda não couber, corta. */
-function ajustar(texto, fs, largura, fator = 0.56) {
+function ajustar(texto, fs, largura, fator = 0.56, minimo = 0.72) {
   const t = limpo(texto);
-  const tam = Math.max(Math.round(fs * 0.72), Math.min(fs, Math.floor(largura / Math.max(1, t.length * fator))));
+  const tam = Math.max(Math.round(fs * minimo), Math.min(fs, Math.floor(largura / Math.max(1, t.length * fator))));
   return { t: caber(t, Math.floor(largura / (tam * fator))), fs: tam };
 }
 
+/** A arte fixa do cartão (coroa, louros, moldura, faixa, letreiros e emblemas), desenhada por arte-cartao/desenhar.py. */
+const ARTE = path.join(__dirname, "arte-cartao");
+const arte = (nome) => path.join(ARTE, nome);
+const ICONE = path.join(__dirname, "public", "icon-192.png");
+/** A letra com serifa dos nomes e títulos (a DejaVu Serif vem no mesmo pacote da DejaVu Sans do vídeo). */
+function procurarSerifa() {
+  const lista = [process.env.PREMIOS_FONTE_SERIFA, "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", "C:/Windows/Fonts/georgiab.ttf",
+    "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"];
+  return lista.find((f) => f && fs.existsSync(f)) || null;
+}
+
 /**
- * Onde vai cada coisa no cartão. `n`: quantos jogadores além do Herói. Até 6, cada um numa coluna (retrato em cima);
- * com mais, duas colunas com o retrato à esquerda e o texto ao lado.
+ * Onde vai cada coisa no cartão. `n`: quantos jogadores além do Herói. Até 6, cada um num painel em coluna (retrato
+ * em cima); com mais, duas colunas de painéis com o retrato à esquerda e o texto ao lado.
  */
 function layout(n) {
-  const mvpD = n > 6 ? 200 : n > 3 ? 236 : 280;
-  const yP = 330;
-  const yNome = yP + mvpD + 26, yTit = yNome + 64, yLinha = yTit + 56;
-  const y0 = n ? yLinha + 74 : 0, yFim = H - 96;
+  const mvpD = n > 8 ? 170 : n > 6 ? 196 : n > 3 ? 232 : n ? 272 : 340;
+  const yTopo = n ? 318 : 396;                         // onde começa a coroa (sozinho, o Herói fica no meio do cartão)
+  const coroaL = Math.round(mvpD * 0.8), coroaA = Math.round(coroaL * 236 / 320);
+  const yP = yTopo + Math.round(coroaA * 0.7);         // o retrato do Herói (a coroa encosta nele)
+  const louro = mvpD / 290;                            // os louros foram desenhados para um retrato de 290
+  const faixaL = Math.round(mvpD * 2.15), faixaA = Math.round(faixaL * 120 / 700);
+  const yFaixa = yP + mvpD - Math.round(faixaA * 0.32);
+  const yNome = yFaixa + faixaA + 6, fsNome = n > 8 ? 40 : n > 6 ? 44 : n > 3 ? 48 : 54;
+  const yLinha = yNome + Math.round(fsNome * 1.22);
+  const y0 = n ? yLinha + 50 : 0, yFim = H - 128;
   const lado = n > 6;
   const cols = lado ? 2 : n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3;
   const linhas = Math.ceil(n / cols) || 0;
   const alt = linhas ? (yFim - y0) / linhas : 0;
-  const largura = (W - 120) / cols;
+  const largura = Math.min((W - 120) / cols, n <= 2 ? 420 : Infinity);   // com um ou dois, o painel não fica vazio
   const celulas = [];
-  if (lado) {
-    const retrato = Math.round(Math.min(110, alt - 12));
-    const fs1 = alt >= 110 ? 30 : 27, fs3 = alt >= 110 ? 22 : 20;
-    for (let i = 0; i < n; i++) {
-      const lin = Math.floor(i / cols), col = i % cols;
-      const naLinha = Math.min(cols, n - lin * cols);
-      const x0 = 60 + (W - 120 - naLinha * largura) / 2 + col * largura + 14;
-      const yc = y0 + lin * alt + alt / 2;
-      celulas.push({ lado: true, x: Math.round(x0), y: Math.round(yc - retrato / 2), retrato, fs1, fs3, tx: Math.round(x0 + retrato + 18),
-        largura: Math.round(largura - retrato - 46), ty: Math.round(yc - (fs1 * 2.5 + fs3 * 1.2) / 2) });
-    }
-  } else {
-    const grande = alt >= 200;
-    const fs1 = grande ? 32 : 26, fs3 = grande ? 24 : 20;
-    const texto = fs1 * 2 * 1.3 + fs3 * 1.3 + 14;
-    const retrato = Math.max(56, Math.min(170, Math.round(alt - texto - 18)));
-    for (let i = 0; i < n; i++) {
-      const lin = Math.floor(i / cols), col = i % cols;
-      const naLinha = Math.min(cols, n - lin * cols);                    // a última linha fica centrada
-      const x0 = 60 + (W - 120 - naLinha * largura) / 2 + col * largura;
-      celulas.push({ cx: Math.round(x0 + largura / 2), y: Math.round(y0 + lin * alt + 8), retrato, fs1, fs3, largura: Math.round(largura - 20) });
+  for (let i = 0; i < n; i++) {
+    const lin = Math.floor(i / cols), col = i % cols;
+    const naLinha = Math.min(cols, n - lin * cols);    // a última linha fica centrada
+    const x0 = 60 + (W - 120 - naLinha * largura) / 2 + col * largura;
+    const painel = { x: Math.round(x0 + 8), y: Math.round(y0 + lin * alt + 6), w: Math.round(largura - 16), h: Math.round(alt - 12) };
+    if (lado) {
+      const retrato = Math.round(Math.min(104, painel.h - 18));
+      const fs1 = painel.h >= 100 ? 28 : painel.h >= 88 ? 24 : 22, fs3 = painel.h >= 100 ? 21 : painel.h >= 88 ? 18 : 17;
+      const x = painel.x + 14, yc = painel.y + painel.h / 2;
+      celulas.push({ lado: true, painel, x, y: Math.round(yc - retrato / 2), retrato, fs1, fs3, tx: x + retrato + 20,
+        largura: Math.round(painel.x + painel.w - (x + retrato + 20) - 14), ty: Math.round(yc - (fs1 * 2.5 + fs3 * 1.2) / 2) });
+    } else {
+      const grande = painel.h >= 250;
+      const fs1 = grande ? 31 : 26, fs3 = grande ? 23 : 20;
+      const texto = fs1 * 2 * 1.28 + fs3 * 1.3 + 18;
+      const retrato = Math.max(56, Math.min(150, Math.round(painel.h - texto - 34)));
+      celulas.push({ painel, cx: Math.round(x0 + largura / 2), y: painel.y + 16, retrato, fs1, fs3, largura: Math.round(painel.w - 36) });
     }
   }
-  return { mvpD, yP, yNome, yTit, yLinha, celulas };
+  return { mvpD, yTopo, coroaL, coroaA, yP, louro, faixaL, faixaA, yFaixa, yNome, fsNome, yLinha, celulas };
 }
 
 /**
- * Monta o PNG. `p`: { bin, fonte, pasta (de trabalho, vazia), saida, en, titulo, subtitulo,
- * lista: [{ nome, titulo, linha, mvp, img|null, caido }] (o Herói primeiro) }.
+ * Monta o PNG. `p`: { bin, fonte, serifa?, pasta (de trabalho, vazia), saida, en, vitoria?, titulo, subtitulo, fundo? (a
+ * imagem da cena), lista: [{ id, nome, titulo, linha, mvp, img|null, caido }] (o Herói primeiro) }.
  */
 async function renderizarCartao(p) {
   const { bin, pasta } = p;
   fs.copyFileSync(p.fonte, path.join(pasta, "fonte.ttf"));
+  fs.copyFileSync(p.serifa || procurarSerifa() || p.fonte, path.join(pasta, "serifa.ttf"));
   let nTxt = 0;
   const txt = (t) => { const nome = `t${nTxt++}.txt`; fs.writeFileSync(path.join(pasta, nome), t, "utf8"); return nome; };
-  const texto = (t, tam, x, y, cor, extra = "") => `drawtext=fontfile=fonte.ttf:textfile=${txt(t)}:fontsize=${tam}:fontcolor=${cor}:x=${x}:y=${y}${extra}`;
-  const centrado = (t, tam, cx, y, cor, extra) => texto(t, tam, `${cx}-tw/2`, y, cor, extra);
+  const texto = (t, tam, x, y, cor, extra = "", f = "fonte") => `drawtext=fontfile=${f}.ttf:textfile=${txt(t)}:fontsize=${tam}:fontcolor=${cor}:x=${x}:y=${y}${extra}`;
+  const centrado = (t, tam, cx, y, cor, extra, f) => texto(t, tam, `${cx}-tw/2`, y, cor, extra, f);
+  const sombra = ":shadowcolor=black@0.75:shadowx=2:shadowy=3";
   const png = (args, nome) => rodar(bin, [...args, "-frames:v", "1", nome], pasta);
-  const circulo = (lado) => `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-${lado / 2},Y-${lado / 2}),${lado / 2}),255,0)'`;
-
-  // fundo: madeira escura com um brilho quente atrás do Herói e a moldura dourada
-  await png(["-f", "lavfi", "-i", `color=c=black:s=${W}x${H}`, "-vf",
-    `format=rgb24,geq=r='14+46*max(0,1-hypot(X-540,Y-470)/760)':g='11+28*max(0,1-hypot(X-540,Y-470)/760)':b='9+12*max(0,1-hypot(X-540,Y-470)/760)',` +
-    `drawbox=x=26:y=26:w=${W - 52}:h=${H - 52}:color=${OURO}@0.55:t=3,drawbox=x=36:y=36:w=${W - 72}:h=${H - 72}:color=${OURO}@0.18:t=1`], "fundo.png");
-  // coroa do Herói: base e três pontas com joias
-  const ponta = (ax, ay, w) => `lte(abs(X-${ax}),${w})*gte(Y,${ay}+(62-${ay})*abs(X-${ax})/${w})*lte(Y,62)`;
-  const joia = (cx, cy) => `lte(hypot(X-${cx},Y-${cy}),9)`;
-  await png(["-f", "lavfi", "-i", `color=c=${OURO}:s=150x100`, "-vf",
-    `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*gt(between(Y,58,90)*between(X,16,134)+${ponta(28, 16, 22)}+${ponta(75, 4, 28)}+${ponta(122, 16, 22)}+${joia(28, 14)}+${joia(75, 6)}+${joia(122, 14)},0)'`], "coroa.png");
-
+  const circulo = (lado) => `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(${lado / 2}-hypot(X-${(lado - 1) / 2},Y-${(lado - 1) / 2}),0,1)'`;
   const L = layout(p.lista.length - 1);
-  // retratos: círculo com o anel (dourado no Herói); quem terminou caído fica em cinza
+  const temArte = fs.existsSync(arte("coroa.png"));
+
+  // fundo: a imagem da cena, borrada e escura; sem ela, o couro escuro com grão. Por cima, a luz quente atrás do Herói.
+  const cy = L.yP + L.mvpD / 2;
+  const luz = `geq=r='255*0.55*max(0,1-hypot(X-${W / 4},Y-${cy / 2})/300)':g='170*0.55*max(0,1-hypot(X-${W / 4},Y-${cy / 2})/300)':b='70*0.55*max(0,1-hypot(X-${W / 4},Y-${cy / 2})/300)'`;
+  await png(["-f", "lavfi", "-i", `color=c=black:s=${W / 2}x${H / 2}`, "-vf", `format=rgb24,${luz},scale=${W}:${H}`], "luz.png");
+  let cena = null;
+  if (p.fundo && fs.existsSync(p.fundo)) {
+    try {
+      fs.copyFileSync(p.fundo, path.join(pasta, "cena"));
+      await png(["-i", "cena", "-vf", `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},gblur=sigma=9,eq=brightness=-0.2:saturation=0.7,format=rgb24`], "cena.png");
+      cena = "cena.png";
+    } catch { cena = null; }
+  }
+  const couro = `format=rgb24,geq=r='20+10*sin(X/37+Y/91)':g='15+7*sin(X/37+Y/91)':b='11+4*sin(X/37+Y/91)',noise=alls=14:allf=u`;
+  await png([...(cena ? ["-i", cena] : ["-f", "lavfi", "-i", `color=c=black:s=${W}x${H}`]), "-i", "luz.png", "-filter_complex",
+    `[0]${cena ? "format=rgb24" : couro},format=gbrp[b];[1]format=gbrp[l];[b][l]blend=all_mode=screen,format=rgb24,vignette=angle=PI/3.2,` +
+    // escurece em cima e embaixo, onde vão os textos
+    `format=rgba,geq=r='r(X,Y)*(1-0.55*pow(abs(Y-${cy})/${H},1.2))':g='g(X,Y)*(1-0.55*pow(abs(Y-${cy})/${H},1.2))':b='b(X,Y)*(1-0.55*pow(abs(Y-${cy})/${H},1.2))':a=255,` +
+    `drawbox=x=21:y=21:w=${W - 42}:h=${H - 42}:color=${OURO}@0.9:t=6,drawbox=x=39:y=39:w=${W - 78}:h=${H - 78}:color=${OURO}@0.55:t=3`], "fundo.png");
+
+  // painéis dos outros jogadores: retângulo arredondado escuro com a borda dourada
+  const pc = L.celulas[0]?.painel;
+  if (pc) {
+    const r = 18, cx2 = (pc.w - 1) / 2, cy2 = (pc.h - 1) / 2;
+    const dist = `hypot(max(abs(X-${cx2})-${cx2 - r},0),max(abs(Y-${cy2})-${cy2 - r},0))`;
+    await png(["-f", "lavfi", "-i", `color=c=black:s=${pc.w}x${pc.h}`, "-vf",
+      `format=rgba,geq=r='if(gt(${dist},${r - 2.5}),205,22)':g='if(gt(${dist},${r - 2.5}),150,16)':b='if(gt(${dist},${r - 2.5}),60,12)':` +
+      `a='if(gt(${dist},${r - 2.5}),215,168)*clip(${r}-${dist},0,1)'`], "painel.png");
+  }
+
+  // retratos: círculo com o anel dourado (mais grosso no Herói); quem terminou caído fica em cinza
   const retratos = [];
   for (const [i, x] of p.lista.entries()) {
     const lado = i === 0 ? L.mvpD : L.celulas[i - 1].retrato;
-    const anel = i === 0 ? 10 : Math.max(3, Math.round(lado / 30));
-    const cinza = x.caido ? ",hue=s=0,eq=brightness=-0.08" : "";
-    const nome = `r${i}.png`, base = lado - 2 * anel;
-    if (x.img) {
-      fs.copyFileSync(x.img, path.join(pasta, `img${i}`));
-      await png(["-f", "lavfi", "-i", `color=c=${i === 0 ? OURO : x.caido ? "0x6d6a66" : "0x8a6a3a"}:s=${lado}x${lado}`, "-i", `img${i}`, "-filter_complex",
-        `[0]${circulo(lado)}[b];[1]scale=${base}:${base}:force_original_aspect_ratio=increase,crop=${base}:${base}${cinza},${circulo(base)}[r];[b][r]overlay=${anel}:${anel}`], nome);
-    } else {
-      await png(["-f", "lavfi", "-i", `color=c=${i === 0 ? OURO : "0x8a6a3a"}:s=${lado}x${lado}`, "-f", "lavfi", "-i", `color=c=0x2a1f17:s=${base}x${base}`, "-filter_complex",
-        `[0]${circulo(lado)}[b];[1]${centrado(iniciais(x.nome), Math.round(base * 0.4), `${base / 2}`, `(h-th)/2`, CLARO)}${cinza},${circulo(base)}[r];[b][r]overlay=${anel}:${anel}`], nome);
-    }
+    const anel = i === 0 ? 11 : Math.max(4, Math.round(lado / 24));
+    const cinza = x.caido ? ",hue=s=0,eq=brightness=-0.1" : "";
+    const nome = `r${i}.png`, base = lado - 2 * anel, borda = lado - 4;
+    const aro = `color=c=0x3a2008:s=${lado}x${lado}`, ouroC = `color=c=${x.caido ? "0x8d8a84" : i === 0 ? OURO : "0xd7a54a"}:s=${borda}x${borda}`;
+    const miolo = x.img ? ["-i", `img${i}`] : ["-f", "lavfi", "-i", `color=c=0x2a1f17:s=${base}x${base}`];
+    if (x.img) fs.copyFileSync(x.img, path.join(pasta, `img${i}`));
+    const dentro = x.img
+      ? `[2]scale=${base}:${base}:force_original_aspect_ratio=increase,crop=${base}:${base}${cinza},${circulo(base)}[r]`
+      : `[2]${centrado(iniciais(x.nome), Math.round(base * 0.4), `${base / 2}`, `(h-th)/2`, CLARO, "", "serifa")}${cinza},${circulo(base)}[r]`;
+    await png(["-f", "lavfi", "-i", aro, "-f", "lavfi", "-i", ouroC, ...miolo, "-filter_complex",
+      `[0]${circulo(lado)}[a];[1]${circulo(borda)}[o];[a][o]overlay=2:2[ao];${dentro};[ao][r]overlay=${anel}:${anel}`], nome);
     retratos.push({ nome, lado });
   }
 
-  // a composição: fundo, coroa, retratos e os textos
-  const ins = ["-i", "fundo.png", "-i", "coroa.png", ...retratos.flatMap((r) => ["-i", r.nome])];
+  // a composição: tudo numa passada só
+  const ins = [];
+  const entrada = (arq) => { ins.push("-i", arq); return ins.length / 2 - 1; };
   const partes = [];
-  let atual = "[0]";
-  const por = (k, x, y) => { const s = `[v${k}]`; partes.push(`${atual}[${k}]overlay=${Math.round(x)}:${Math.round(y)}${s}`); atual = s; };
-  retratos.forEach((r, i) => {
-    if (i === 0) por(2, (W - r.lado) / 2, L.yP);
-    else { const c = L.celulas[i - 1]; por(i + 2, c.lado ? c.x : c.cx - r.lado / 2, c.y); }
+  let atual = `[${entrada("fundo.png")}]`, k = 0;
+  const por = (idx, x, y, filtro = "") => {
+    let fonte = `[${idx}]`;
+    if (filtro) { const f = `[f${k}]`; partes.push(`${fonte}${filtro}${f}`); fonte = f; }
+    const s = `[v${k++}]`; partes.push(`${atual}${fonte}overlay=${Math.round(x)}:${Math.round(y)}${s}`); atual = s;
+  };
+  if (temArte) {
+    const canto = entrada(arte("canto.png"));
+    partes.push(`[${canto}]split=4[c0][c1][c2][c3]`, "[c1]hflip[c1h]", "[c2]vflip[c2v]", "[c3]hflip,vflip[c3hv]");
+    for (const [nome, x, y] of [["c0", 8, 8], ["c1h", W - 198, 8], ["c2v", 8, H - 198], ["c3hv", W - 198, H - 198]]) {
+      const s = `[v${k++}]`; partes.push(`${atual}[${nome}]overlay=${x}:${y}${s}`); atual = s;
+    }
+  }
+  // o letreiro do topo (em ouro, desenhado); sem a arte, o texto
+  const letreiro = arte(`titulo-${p.vitoria === false || /ACABOU|OVER/.test(p.titulo || "") ? "fim" : "vitoria"}-${p.en ? "en" : "pt"}.png`);
+  if (temArte && fs.existsSync(letreiro)) {
+    const idx = entrada(letreiro);
+    partes.push(`[${idx}]scale='min(iw,860)':-1[tit]`);
+    const s = `[v${k++}]`; partes.push(`${atual}[tit]overlay=(W-w)/2:${p.en && /OVER/.test(p.titulo || "") ? 104 : 92}${s}`); atual = s;
+  }
+  if (temArte) { const dv = entrada(arte("divisor.png")); partes.push(`[${dv}]split=2[d0][d1]`); }
+  if (temArte) {
+    let s = `[v${k++}]`; partes.push(`${atual}[d0]overlay=(W-w)/2:${282}${s}`); atual = s;
+    s = `[v${k++}]`; partes.push(`${atual}[d1]overlay=(W-w)/2:${H - 124}${s}`); atual = s;
+  }
+  // o Herói: louros, retrato, coroa e a faixa
+  const cxH = W / 2;
+  if (temArte) por(entrada(arte("louros.png")), cxH - 260 * L.louro, cy - 196 * L.louro, `scale=${Math.round(520 * L.louro)}:-1`);
+  por(entrada(retratos[0].nome), cxH - L.mvpD / 2, L.yP);
+  if (temArte) por(entrada(arte("coroa.png")), cxH - L.coroaL / 2, L.yTopo, `scale=${L.coroaL}:${L.coroaA}`);
+  if (temArte) por(entrada(arte("faixa.png")), cxH - L.faixaL / 2, L.yFaixa, `scale=${L.faixaL}:${L.faixaA}`);
+  // os outros: painel, retrato e o emblema do título
+  if (L.celulas.length) {
+    const pIdx = entrada("painel.png");
+    partes.push(`[${pIdx}]split=${L.celulas.length}${L.celulas.map((_, i) => `[p${i}]`).join("")}`);
+    L.celulas.forEach((c, i) => { const s = `[v${k++}]`; partes.push(`${atual}[p${i}]overlay=${c.painel.x}:${c.painel.y}${s}`); atual = s; });
+  }
+  p.lista.slice(1).forEach((x, i) => {
+    const c = L.celulas[i], r = retratos[i + 1];
+    const rx = c.lado ? c.x : c.cx - r.lado / 2;
+    por(entrada(r.nome), rx, c.y);
+    const em = arte(path.join("emblemas", `${x.id}.png`));
+    if (temArte && x.id && fs.existsSync(em)) {
+      const t = Math.round(r.lado * 0.44);
+      por(entrada(em), rx + r.lado - t * 0.72, c.y + r.lado - t * 0.78, `scale=${t}:${t}`);
+    }
   });
-  por(1, (W - 150) / 2, L.yP - 82);
+  if (fs.existsSync(ICONE)) por(entrada(ICONE), W / 2 - 200, H - 96, "scale=44:44");
+
   const textos = [];
-  textos.push(centrado("MESA VIVA", 30, W / 2, 62, OURO, ":borderw=1:bordercolor=black"));
-  textos.push(centrado(p.titulo, 88, W / 2, 104, OURO, ":borderw=3:bordercolor=0x2a1a0c"));
-  if (p.subtitulo) textos.push(centrado(caber(p.subtitulo, 52), 32, W / 2, 214, APAGADO));
+  textos.push(centrado("M E S A   V I V A", 26, W / 2, 58, OURO, sombra, "serifa"));
+  if (!temArte || !fs.existsSync(letreiro)) textos.push(centrado(p.titulo, 88, W / 2, 104, OURO, ":borderw=3:bordercolor=0x2a1a0c", "serifa"));
+  if (p.subtitulo) { const a = ajustar(p.subtitulo, 30, W - 220); textos.push(centrado(a.t, a.fs, W / 2, 242, PERGAMINHO, sombra, "serifa")); }
   const h = p.lista[0];
-  const linhaTexto = (t, fs, largura, poe) => { const a = ajustar(t, fs, largura); poe(a.t, a.fs); };
-  linhaTexto(h.nome, 50, W - 160, (t, fs) => textos.push(centrado(t, fs, W / 2, L.yNome, CLARO, ":borderw=2:bordercolor=black")));
-  linhaTexto(h.titulo, 44, W - 160, (t, fs) => textos.push(centrado(t, fs, W / 2, L.yTit, OURO, ":borderw=2:bordercolor=black")));
-  linhaTexto(h.linha, 30, W - 160, (t, fs) => textos.push(centrado(t, fs, W / 2, L.yLinha, APAGADO)));
+  const linhaTexto = (t, fs, largura, poe) => { const a = ajustar(t, fs, largura, 0.56, 0.6); poe(a.t, a.fs); };
+  // na faixa, o título do Herói em maiúsculas
+  linhaTexto(h.titulo.toLocaleUpperCase(p.en ? "en" : "pt-BR"), Math.round(L.faixaA * 0.3), Math.round(L.faixaL * 0.62),
+    (t, fs) => textos.push(centrado(t, fs, cxH, Math.round(L.yFaixa + L.faixaA * 0.385 - fs / 2), "0xfff1d0", ":borderw=2:bordercolor=0x3a0608", "serifa")));
+  linhaTexto(h.nome, L.fsNome, W - 200, (t, fs) => textos.push(centrado(t, fs, cxH, L.yNome, CLARO, `:borderw=2:bordercolor=black${sombra}`, "serifa")));
+  linhaTexto(h.linha, 29, W - 200, (t, fs) => textos.push(centrado(t, fs, cxH, L.yLinha, PERGAMINHO, sombra)));
   p.lista.slice(1).forEach((x, i) => {
     const c = L.celulas[i];
-    const cor1 = x.caido ? APAGADO : CLARO, borda = ":borderw=1:bordercolor=black";
+    const cor1 = x.caido ? APAGADO : CLARO;
     if (c.lado) {
-      const y2 = c.ty + Math.round(c.fs1 * 1.25), y3 = y2 + Math.round(c.fs1 * 1.25);
-      linhaTexto(x.nome, c.fs1, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, c.ty, cor1, borda)));
-      linhaTexto(x.titulo, c.fs1, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, y2, OURO, borda)));
-      linhaTexto(x.linha, c.fs3, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, y3, APAGADO)));
+      const y2 = c.ty + Math.round(c.fs1 * 1.22), y3 = y2 + Math.round(c.fs1 * 1.26);
+      linhaTexto(x.nome, c.fs1, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, c.ty, cor1, sombra, "serifa")));
+      linhaTexto(x.titulo, c.fs1, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, y2, OURO, sombra, "serifa")));
+      linhaTexto(x.linha, c.fs3, c.largura, (t, fs) => textos.push(texto(t, fs, c.tx, y3, PERGAMINHO)));
       return;
     }
-    const y1 = c.y + c.retrato + 10, y2 = y1 + Math.round(c.fs1 * 1.3), y3 = y2 + Math.round(c.fs1 * 1.3);
-    linhaTexto(x.nome, c.fs1, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y1, cor1, borda)));
-    linhaTexto(x.titulo, c.fs1, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y2, OURO, borda)));
-    linhaTexto(x.linha, c.fs3, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y3, APAGADO)));
+    const y1 = c.y + c.retrato + 14, y2 = y1 + Math.round(c.fs1 * 1.28), y3 = y2 + Math.round(c.fs1 * 1.32);
+    linhaTexto(x.nome, c.fs1, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y1, cor1, sombra, "serifa")));
+    linhaTexto(x.titulo, c.fs1, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y2, OURO, sombra, "serifa")));
+    linhaTexto(x.linha, c.fs3, c.largura, (t, fs) => textos.push(centrado(t, fs, c.cx, y3, PERGAMINHO)));
   });
-  textos.push(centrado("mesa-viva.proflow.online", 26, W / 2, H - 70, APAGADO));
+  textos.push(texto("mesa-viva.proflow.online", 27, W / 2 - 144, H - 86, PERGAMINHO, sombra, "serifa"));
   partes.push(`${atual}${textos.join(",")}[fim]`);
-  await rodar(bin, [...ins, "-filter_complex", partes.join(";"), "-map", "[fim]", "-frames:v", "1", "-compression_level", "9", "cartao.png"], pasta);
-  fs.copyFileSync(path.join(pasta, "cartao.png"), p.saida);
+  await rodar(bin, [...ins, "-filter_complex", partes.join(";"), "-map", "[fim]", "-frames:v", "1", "-q:v", "3", "cartao.jpg"], pasta);
+  fs.copyFileSync(path.join(pasta, "cartao.jpg"), p.saida);
 }
 
 // ── Instalação ──
@@ -426,7 +507,7 @@ function instalar(d) {
     });
   }
 
-  const urlDe = (c) => `${d.baseUrl()}/cartoes/${c.id}-${c.chave}.png`;
+  const urlDe = (c) => `${d.baseUrl()}/cartoes/${c.id}-${c.chave}.jpg`;
   let fila = Promise.resolve();
   const ativos = new Set();
 
@@ -457,6 +538,7 @@ function instalar(d) {
         vitoria: !!vitoria, en, lista,
         titulo: vitoria ? (en ? "VICTORY!" : "VITÓRIA!") : (en ? "THE FIGHT IS OVER" : "A LUTA ACABOU"),
         subtitulo: [en ? "Battle awards" : "Prêmios da batalha", lugar, en ? `Day ${dia}` : `Dia ${dia}`].filter(Boolean).join(" · "),
+        fundo: typeof mesa.fundo === "string" ? mesa.fundo : "",
         retratos: Object.fromEntries(uids.map((u) => [u, { imagem: fichas[u].imagem || "", caido: (Number(fichas[u].pv) || 0) <= 0 }])),
       };
       const cartao = { id: crypto.randomUUID(), chave: crypto.randomBytes(12).toString("hex"), codigo, combate: c.id, criadoEm: agora() };
@@ -486,11 +568,15 @@ function instalar(d) {
         const r = dados.retratos[x.uid] || {};
         let img = null;
         try { img = r.imagem ? await d.imagemLocal(r.imagem, trabalho, `orig${i}`) : null; } catch { img = null; }
-        lista.push({ nome: x.nome, titulo: dados.en ? x.tituloEn : x.titulo, linha: dados.en ? x.linhaEn : x.linha, mvp: x.mvp, img, caido: !!r.caido });
+        lista.push({ id: x.id, nome: x.nome, titulo: dados.en ? x.tituloEn : x.titulo, linha: dados.en ? x.linhaEn : x.linha, mvp: x.mvp, img, caido: !!r.caido });
       }
       fs.mkdirSync(pasta, { recursive: true });
-      const arquivo = `${cartao.id}.png`;
-      await render({ bin, fonte, pasta: trabalho, saida: path.join(pasta, arquivo), en: dados.en, titulo: dados.titulo, subtitulo: dados.subtitulo, lista });
+      const arquivo = `${cartao.id}.jpg`;   // JPEG: a foto da cena e os retratos pesam 4x menos que em PNG
+      // o fundo é a imagem da cena que a mesa já tem (sem gerar nada); sem ela, o cartão usa o couro escuro
+      let fundo = null;
+      try { fundo = dados.fundo ? await d.imagemLocal(dados.fundo, trabalho, "fundo-orig") : null; } catch { fundo = null; }
+      await render({ bin, fonte, pasta: trabalho, saida: path.join(pasta, arquivo), en: dados.en, vitoria: dados.vitoria, titulo: dados.titulo,
+        subtitulo: dados.subtitulo, fundo, lista });
       db.prepare("UPDATE premios_cartoes SET estado = 'pronto', arquivo = ? WHERE id = ?").run(arquivo, cartao.id);
       limparAntigos(cartao.codigo);
       return true;
@@ -512,12 +598,12 @@ function instalar(d) {
   }
 
   app.get("/cartoes/:nome", (req, res) => {
-    const m = String(req.params.nome || "").match(/^([0-9a-f-]{36})-([0-9a-f]{24})\.png$/);
+    const m = String(req.params.nome || "").match(/^([0-9a-f-]{36})-([0-9a-f]{24})\.jpg$/);
     const c = m && db.prepare("SELECT * FROM premios_cartoes WHERE id = ? AND chave = ? AND estado = 'pronto'").get(m[1], m[2]);
     const arq = c && path.join(pasta, c.arquivo || "");
     if (!c || !fs.existsSync(arq)) return res.status(404).send("Cartão não encontrado.");
-    if (req.query.baixar) res.attachment(`mesa-viva-premios-${new Date(c.criadoEm).toISOString().slice(0, 10)}.png`);
-    res.sendFile(arq, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
+    if (req.query.baixar) res.attachment(`mesa-viva-premios-${new Date(c.criadoEm).toISOString().slice(0, 10)}.jpg`);
+    res.sendFile(arq, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" } });
   });
 
   const publico = (c) => {
