@@ -276,7 +276,9 @@ test("esquivar: CA +4 contra os ataques até a próxima vez, e depois a condiç�
   assert.deepEqual([mover.st, mover.d.error], [409, "Você já fez sua ação: não dá mais para se mover neste turno."]);
   if (vezDe(lerCombate(codigo)) === mario.id) assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
   const t = textos(codigo);
-  assert.ok(t.some((x) => /^Goblin 1 ataca Mário: .*\(esquivando \+4/.test(x)), t.slice(-6).join(" | "));
+  const golpe = t.find((x) => /^Goblin 1 ataca Mário: /.test(x)) || "";
+  assert.match(golpe, /\(esquivando \+4\)/, t.slice(-6).join(" | "));
+  assert.match(EN.entradaEmIngles({ tipo: "roll", texto: golpe }).textoEn || EN.traduzir(golpe) || "", /\(dodging \+4\)/);
   assert.ok(t.includes("Mário não está mais esquivando."), t.slice(-6).join(" | "));
   assert.deepEqual(lerFicha(codigo, mario).status || [], []);
   assert.ok(EN.traduzir("Mário entra em guarda e se esquiva: CA +4 até a próxima vez."));

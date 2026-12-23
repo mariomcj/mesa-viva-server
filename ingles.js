@@ -725,6 +725,9 @@ const TRECHOS = [
   [/ — (.+) cai$/, " — $1 falls"], [/→ errou$/, "→ missed"], [/ — CRÍTICO! /g, " — CRITICAL! "], [/ — errou\.$/, " — missed."],
   [/ — sucesso\.$/, " — success."], [/ — falha\.$/, " — failure."],
   [/\+(\d+) de flanco/g, "+$1 flanking"], [/\+(\d+) de ajuda de ([^,)]+)/g, "+$1 help from $2"],   // combate tático
+  // a CA das condições no golpe do inimigo: "(esquivando +4)", "(com escudo arcano +5, blindado +3)"
+  [/(\(|, )(protegido|abençoado|orientado|com escudo arcano|adormecido|veloz|lento|preso|oculto|marcado|focado|iludido|blindado|esquivando) ([+−-]\d+)/g,
+    (_, antes, nome, v) => `${antes}${OUTROS[nome]} ${v}`],
 ];
 const PEDACO_PT = /(^|[\s(])(de|do|da|não|você|errou|acertou|sucesso|falha|cobertura|protegido|talentos|cai|dano|aprendeu)(?=$|[\s,.:)])/i;
 
