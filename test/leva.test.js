@@ -181,13 +181,19 @@ test("votação: pedido conferido e apuração, com empate decidido na sorte", (
   assert.equal(VT.publica({ id: "x", pergunta: "?", opcoes: ["a", "b"], votos: {}, ate: 1500 }, 1000).restante, 500);
 });
 
-test("minigames: só Prestidigitação e Investigação, bônus de −1 a +2", () => {
+test("minigames: Prestidigitação, Investigação, Percepção, Arcanismo, Atletismo e Furtividade, bônus de −1 a +2", () => {
   assert.equal(MG.tipoDaRolagem({ tipo: "teste", rotulo: "Prestidigitação" }), "fechadura");
   assert.equal(MG.tipoDaRolagem({ tipo: "teste", rotulo: "Investigação (chuva −2)" }), "runas");
-  assert.equal(MG.tipoDaRolagem({ tipo: "teste", rotulo: "Atletismo" }), null);
+  assert.equal(MG.tipoDaRolagem({ tipo: "teste", rotulo: "Medicina" }), null);
+  assert.deepEqual(["Percepção", "Arcanismo (vento +1)", "Atletismo", "Furtividade"].map((r) => MG.tipoDaRolagem({ tipo: "teste", rotulo: r })),
+    ["detalhe", "selos", "escalada", "sombras"]);
+  assert.deepEqual(MG.aoMontarRolagem({ tipo: "teste", rotulo: "Percepção" }).minigame, { tipo: "detalhe", alvo: 4 });
+  assert.deepEqual(MG.aoMontarRolagem({ tipo: "teste", rotulo: "Arcanismo" }).minigame, { tipo: "selos", alvo: 6 });
+  assert.deepEqual(MG.aoMontarRolagem({ tipo: "teste", rotulo: "Atletismo" }).minigame, { tipo: "escalada", alvo: 3 });
+  assert.deepEqual(MG.aoMontarRolagem({ tipo: "teste", rotulo: "Furtividade" }).minigame, { tipo: "sombras", alvo: 5 });
   assert.equal(MG.tipoDaRolagem({ tipo: "ataque", rotulo: "Prestidigitação vs Rato" }), null);
   assert.deepEqual(MG.aoMontarRolagem({ tipo: "teste", rotulo: "Investigação" }).minigame, { tipo: "runas", alvo: 5 });
-  assert.equal("minigame" in MG.aoMontarRolagem({ tipo: "teste", rotulo: "Furtividade" }), false);
+  assert.equal("minigame" in MG.aoMontarRolagem({ tipo: "teste", rotulo: "Persuasão" }), false);
   assert.deepEqual([0, 1, 2, 3, 9].map((n) => MG.ajusteDoResultado(n, 3)), [-1, 0, 1, 2, 2]);
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((n) => MG.ajusteDoResultado(n, 5)), [-1, -1, 0, 1, 1, 2]);
   process.env.MINIGAMES = "0";

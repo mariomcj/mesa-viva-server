@@ -112,7 +112,7 @@ const OUTROS = {
   Obstáculo: "Obstacle", Cobertura: "Cover", "Terreno difícil": "Difficult terrain", Água: "Water", Abismo: "Chasm",
   "Campo de batalha": "Battlefield", "Pilar de pedra": "Stone pillar", "Campo aberto com alguns obstáculos": "Open field with a few obstacles",
   // minijogos
-  "a fechadura": "the lock", "o enigma das runas": "the rune riddle", "com perfeição": "perfectly", bem: "well", "por pouco": "barely", mal: "poorly",
+  "a fechadura": "the lock", "o enigma das runas": "the rune riddle", "o detalhe escondido": "the hidden detail", "os selos arcanos": "the arcane seals", "a escalada": "the climb", "a ronda do guarda": "the guard's patrol", "com perfeição": "perfectly", bem: "well", "por pouco": "barely", mal: "poorly",
   // história e salvamento
   "O Começo": "The Beginning", "O Meio": "The Middle", "O Fim": "The End", "Ponto de salvamento": "Save point",
   // raças, classes, sexo, mana

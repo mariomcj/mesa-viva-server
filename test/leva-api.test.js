@@ -26,6 +26,7 @@ const RESPOSTAS = {
   "abro a fechadura": () => ({ narracao: "A fechadura é velha, mas teimosa.", teste: { tipo: "pericia", pericia: "Prestidigitação", cd: 13, motivo: "abrir a porta" } }),
   "leio as runas": () => ({ narracao: "As runas brilham fracas.", teste: { tipo: "pericia", pericia: "Investigação", cd: 13, motivo: "entender o enigma" } }),
   "escalo o muro": () => ({ narracao: "O muro é alto.", teste: { tipo: "pericia", pericia: "Atletismo", cd: 12, motivo: "subir" } }),
+  "cuido do ferido": () => ({ narracao: "O guarda sangra.", teste: { tipo: "pericia", pericia: "Medicina", cd: 12, motivo: "estancar" } }),
   "chego na escada": () => ({ narracao: "A escada desce para o escuro.", votacao: { pergunta: "Descer mais um andar?", opcoes: ["Descer", "Voltar"] } }),
   "olho em volta": () => ({ narracao: "Nada se move.", votacao: { pergunta: "Outra votação?", opcoes: ["Sim", "Não"] } }),
   "acordo o ogro": (uid) => ({ narracao: "O ogro se levanta.", combate: {
@@ -263,7 +264,7 @@ test("votação: o Mestre abre, quem abriu ou o dono encerra, e a votação anti
   assert.ok(log.filter((e) => e.texto.startsWith("Votação")).every((e) => e.tipo === "sys"));
 });
 
-test("minigame: aparece em Prestidigitação e Investigação, soma o bônus uma vez e o dado segue valendo", async () => {
+test("minigame: aparece em Prestidigitação, Investigação e Atletismo, soma o bônus uma vez e o dado segue valendo", async () => {
   const codigo = await mesaEmJogo([ana, beto]);
   const o = { token: ana.token };
   let d = await agir(codigo, ana, "abro a fechadura");
@@ -288,8 +289,12 @@ test("minigame: aparece em Prestidigitação e Investigação, soma o bônus uma
   r = await post("/api/minigame", { codigo, acertos: 0 }, o);
   assert.equal(r.d.ajuste, -1);
   await post("/api/rolar", { codigo, valor: 10 }, o);
-  // outras perícias não têm desafio, e quem não joga rola como sempre
+  // Atletismo tem a escalada; quem não joga rola como sempre
   d = await agir(codigo, ana, "escalo o muro");
+  assert.deepEqual(d.rolagem.minigame, { tipo: "escalada", alvo: 3 });
+  assert.equal((await post("/api/rolar", { codigo, valor: 10 }, o)).st, 200);
+  // outras perícias não têm desafio
+  d = await agir(codigo, ana, "cuido do ferido");
   assert.equal(d.rolagem.minigame, undefined);
   assert.equal((await post("/api/minigame", { codigo, acertos: 3 }, o)).st, 409);
   assert.equal((await post("/api/rolar", { codigo, valor: 10 }, o)).st, 200);

@@ -4,6 +4,12 @@
  *
  *   - Prestidigitação → "fechadura": acertar os pinos no tempo certo.
  *   - Investigação    → "runas": repetir a sequência de símbolos.
+ *   - Percepção       → "detalhe": achar o símbolo diferente na grade, rodada a rodada.
+ *   - Arcanismo       → "selos": os selos mostram a ordem por um instante e apagam; tocar na mesma ordem.
+ *   - Atletismo       → "escalada": tocar rápido para encher a força antes de o tempo acabar, agarra a agarra.
+ *   - Furtividade     → "sombras": avançar só quando o guarda olha para o outro lado.
+ *
+ * Apps antigos não conhecem os tipos novos: não mostram o desafio e rolam o dado como sempre.
  *
  * O minigame é opcional: quem não joga (ou usa um app antigo) rola o dado como sempre, sem bônus.
  * Desligar: MINIGAMES=0 no .env.
@@ -13,6 +19,10 @@
 const TIPOS = {
   fechadura: { pericia: "prestidigitacao", alvo: 3, nome: "a fechadura" },
   runas: { pericia: "investigacao", alvo: 5, nome: "o enigma das runas" },
+  detalhe: { pericia: "percepcao", alvo: 4, nome: "o detalhe escondido" },
+  selos: { pericia: "arcanismo", alvo: 6, nome: "os selos arcanos" },
+  escalada: { pericia: "atletismo", alvo: 3, nome: "a escalada" },
+  sombras: { pericia: "furtividade", alvo: 5, nome: "a ronda do guarda" },
 };
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const ligado = () => process.env.MINIGAMES !== "0";
