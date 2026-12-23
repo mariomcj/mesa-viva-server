@@ -192,6 +192,33 @@ test("entrou crédito: volta ao normal na hora (modelo da mesa e imagens); acabo
   assert.equal(registro.imagens.length, 0);
 });
 
+test("diário: avisa uma vez ao entrar no modo grátis e uma ao voltar, em cada mesa, e o Mestre não lê", async () => {
+  await configurar({ gratisPorDia: 30 });
+  esquecer(lia);
+  await post("/api/admin/creditos/adicionar", { conta: lia.id, quantidade: 5 }, { admin: adm });
+  const a = await mesa(lia, rui), b = await mesa(lia);
+  await comecar(a, lia); await comecar(b, lia);
+  const avisos = (c) => db.prepare("SELECT texto FROM log WHERE codigo = ? AND dados LIKE '%avisoCreditos%' ORDER BY id").all(c).map((l) => l.texto);
+  assert.deepEqual(avisos(a), []);
+  db.prepare("UPDATE creditos_saldos SET saldo = 0.01 WHERE conta = ?").run(lia.id);
+  assert.equal((await agir(a, rui)).st, 200);                  // gasta o último crédito
+  assert.equal(avisos(a).length, 1);
+  assert.match(avisos(a)[0], /créditos do líder acabaram.*até 30 por dia/);
+  assert.equal((await agir(a, lia)).st, 200);
+  assert.ok(!registro.ultimoPrompt.includes("modo grátis"), "a narração não fala de créditos");
+  assert.equal(avisos(a).length, 1, "uma vez só");
+  assert.deepEqual(avisos(b), [], "a outra mesa só avisa quando jogar");
+  assert.equal((await agir(b, lia)).st, 200);
+  assert.equal(avisos(b).length, 1);
+  const en = (await get(`/api/mesa/${a}/log`, { token: rui.token, en: true })).d;
+  assert.match(JSON.stringify(en), /The leader is out of credits\. The adventure goes on in free mode: narration only, up to 30 a day/);
+
+  await post("/api/admin/creditos/adicionar", { conta: lia.id, quantidade: 5 }, { admin: adm });
+  await post("/api/admin/creditos/adicionar", { conta: lia.id, quantidade: 5 }, { admin: adm });
+  for (const c of [a, b]) { assert.equal(avisos(c).length, 2); assert.match(avisos(c)[1], /créditos voltaram/); }
+  assert.match(JSON.stringify((await get(`/api/mesa/${a}/log`, { token: rui.token, en: true })).d), /Credits are back/);
+});
+
 test("painel: custo real do modo grátis e quem comprou depois", async () => {
   esquecer(lia);
   zerar(lia);

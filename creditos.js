@@ -190,7 +190,7 @@ function contextoMw(req, res, next) { als.run({ req }, next); }
 let api = null;   // preenchido por instalar()
 
 function instalar(d) {
-  const { app, db, authMw, adminMw, erro, codigoValido, ehMembro, M } = d;
+  const { app, db, authMw, adminMw, erro, codigoValido, ehMembro, M, registrar } = d;
   // `d.googlePlay` (testes) ou a conta de serviço do .env; null = conferência desligada
   const GP = d.googlePlay !== undefined ? d.googlePlay : criarGooglePlay();
 
@@ -201,6 +201,7 @@ function instalar(d) {
     CREATE INDEX IF NOT EXISTS idx_creditos_extrato ON creditos_extrato (conta, id);
     CREATE TABLE IF NOT EXISTS creditos_pedidos (id TEXT PRIMARY KEY, conta TEXT NOT NULL, pacote TEXT NOT NULL, nome TEXT NOT NULL, creditos REAL NOT NULL, preco REAL NOT NULL, estado TEXT NOT NULL, criadoEm INTEGER NOT NULL, resolvidoEm INTEGER, obs TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS idx_creditos_pedidos ON creditos_pedidos (conta, criadoEm);
+    CREATE TABLE IF NOT EXISTS creditos_mesa_gratis (codigo TEXT PRIMARY KEY, t INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS creditos_google (token TEXT PRIMARY KEY, conta TEXT NOT NULL, produto TEXT NOT NULL, pacote TEXT NOT NULL, creditos REAL NOT NULL, preco REAL NOT NULL,
       pedido TEXT, consumida INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_creditos_google ON creditos_google (conta, t);
@@ -273,6 +274,27 @@ function instalar(d) {
     return { cobrancaAtiva: cfg.cobrancaAtiva, saldo, podeJogar: !cfg.cobrancaAtiva || saldo > 0 || !!gratis?.restantes, ...(gratis ? { gratis } : {}),
       cortesiaRestante: arred(Math.max(0, cfg.cortesiaCombate - (s.cortesiaUsada || 0)), 3) };
   }
+  // ── Mensagens no diário: a mesa entrou no modo grátis e os créditos voltaram (uma vez em cada mudança) ──
+  // `dados.avisoCreditos` deixa a linha fora do que o Mestre lê: a narração não fala de créditos.
+  const noDiario = (codigo, texto) => { if (registrar) registrar(codigo, { tipo: "sys", texto, dados: { avisoCreditos: true } }); };
+  function avisarGratis(codigo) {
+    try {
+      const fase = db.prepare("SELECT fase FROM mesas WHERE codigo = ?").get(codigo)?.fase;
+      // aventura nova, com o diário limpo: a mensagem vale de novo quando o jogo começar
+      if (fase !== "jogo") { db.prepare("DELETE FROM creditos_mesa_gratis WHERE codigo = ?").run(codigo); return; }
+      if (!db.prepare("INSERT OR IGNORE INTO creditos_mesa_gratis (codigo, t) VALUES (?, ?)").run(codigo, agora()).changes) return;
+      noDiario(codigo, `Os créditos do líder acabaram. A aventura continua no modo grátis: só narração, até ${config().gratisPorDia} por dia.`);
+    } catch (e) { console.error("[creditos] aviso:", e.message); }
+  }
+  function avisarVolta(conta) {
+    try {
+      for (const { codigo } of db.prepare("SELECT g.codigo FROM creditos_mesa_gratis g JOIN mesas m ON m.codigo = g.codigo WHERE m.dono = ?").all(conta)) {
+        db.prepare("DELETE FROM creditos_mesa_gratis WHERE codigo = ?").run(codigo);
+        noDiario(codigo, "Os créditos voltaram: a mesa saiu do modo grátis, com ilustrações e mapas de novo.");
+      }
+    } catch (e) { console.error("[creditos] aviso:", e.message); }
+  }
+
   /** Põe ou tira créditos (quantidade negativa tira) e anota no extrato. */
   function creditar(conta, quantidade, tipo, descricao, ref) {
     const q = arred(Number(quantidade) || 0, 3);
@@ -282,6 +304,7 @@ function instalar(d) {
       db.prepare("UPDATE creditos_saldos SET saldo = ?, cortesiaUsada = CASE WHEN ? > 0 THEN 0 ELSE cortesiaUsada END, atualizadoEm = ? WHERE conta = ?").run(novo, q, agora(), conta);
       db.prepare("INSERT INTO creditos_extrato (conta, t, tipo, quantidade, saldo, descricao, ref) VALUES (?, ?, ?, ?, ?, ?, ?)").run(conta, agora(), tipo, arred(novo - s.saldo, 3), novo, curto(descricao, 200), ref || null);
     })();
+    if (q > 0 && temSaldo(garantir(conta))) avisarVolta(conta);
     return situacao(conta);
   }
 
@@ -363,6 +386,7 @@ function instalar(d) {
     }
     const n = (v) => Math.max(0, Math.round(Number(v)) || 0);
     inserirUso.run(agora(), req?.uid || null, conta, codigo, tipo, curto(modelo, 80) || null, n(uso?.prompt_tokens), n(uso?.completion_tokens), custo, estimado ? 1 : 0, creditos, cobrado);
+    if (cobrado && modoGratis(codigo)) avisarGratis(codigo);      // acabou agora, ou é outra mesa do mesmo líder
   }
 
   // ── Pedidos de compra ──

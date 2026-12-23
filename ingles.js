@@ -306,6 +306,8 @@ const FRASES = [
   ["{a} avança até {b}.", "{a} advances to {b}."],
   ["{a} avança na direção de {b}.", "{a} moves toward {b}."],
   ["{a} espera, sem alvo ao alcance.", "{a} waits, with no target in reach."],
+  ["Os créditos do líder acabaram. A aventura continua no modo grátis: só narração, até {n} por dia.", "The leader is out of credits. The adventure goes on in free mode: narration only, up to {n} a day."],
+  ["Os créditos voltaram: a mesa saiu do modo grátis, com ilustrações e mapas de novo.", "Credits are back: the table left free mode, with illustrations and maps again."],
   ["{a} não jogou em {n} min: a IA joga a vez.", "{a} didn't play in {n} min: the AI takes the turn."],
   ["{a} avança para {b}, ao lado de {y}.", "{a} moves to {b}, next to {y}."],
   ["{a} avança para {b}.", "{a} moves to {b}."],

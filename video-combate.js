@@ -870,7 +870,7 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
   function plano(codigo, combate, dados) {
     const quadros = db.prepare("SELECT pos, pv, logAte FROM video_quadros WHERE codigo = ? AND combate = ? ORDER BY n").all(codigo, combate)
       .map((q) => ({ pos: json(q.pos), pv: json(q.pv), logAte: q.logAte }));
-    const logs = db.prepare("SELECT id, tipo, texto, res, ok FROM log WHERE codigo = ? AND id > ? AND id <= ? ORDER BY id").all(codigo, dados.logDe, dados.logAte)
+    const logs = db.prepare("SELECT id, tipo, texto, res, ok FROM log WHERE codigo = ? AND id > ? AND id <= ? AND (dados IS NULL OR dados NOT LIKE '%\"avisoCreditos\"%') ORDER BY id").all(codigo, dados.logDe, dados.logAte)
       .map((l) => ({ ...l, ok: l.ok == null ? null : !!l.ok }));
     return planejar(dados, quadros, logs, d.traduzir);
   }

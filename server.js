@@ -330,7 +330,8 @@ function carregar(codigo, uid) {
   m.membros = Object.fromEntries(db.prepare("SELECT uid, nome FROM membros WHERE codigo = ?").all(codigo).map((r) => [r.uid, r.nome]));
   const fichas = {};
   for (const f of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) fichas[f.uid] = R.normalizarFicha(json(f.dados), f.uid);
-  const recentes = db.prepare("SELECT * FROM log WHERE codigo = ? ORDER BY id DESC LIMIT 14").all(codigo).reverse();
+  // os avisos de créditos são para os jogadores: o Mestre não os lê
+  const recentes = db.prepare("SELECT * FROM log WHERE codigo = ? AND (dados IS NULL OR dados NOT LIKE '%\"avisoCreditos\"%') ORDER BY id DESC LIMIT 14").all(codigo).reverse();
   return { codigo, uid, mesa: m, fichas, recentes };
 }
 
@@ -2765,7 +2766,7 @@ PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json,
   votacao: (codigo) => VT.ler(codigo), relogios: (mesa) => VET.relogiosDaMesa(mesa), premios: (mesa) => (PR ? PR.paraTv(mesa.codigo) : null), arco: (mesa) => M.arcoPublico(mesa), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; },
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
-CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M });
+CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M, registrar });
 // ── Vídeo do combate: ao fim da luta, o dono decide se gera (gasta créditos); fica em Ajustes → Vídeos ──
 VC = require("./video-combate").instalar({ app, db, authMw, mesaDoMembro, erro, json, agora, broadcast, registrar, M, T,
   CR: { config: () => CRA.config(), bloqueio: (...a) => CRA.bloqueio(...a), estimativa: CR.estimativa }, contextoMw: CR.contextoMw,
