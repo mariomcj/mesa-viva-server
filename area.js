@@ -14,6 +14,11 @@
  * O alvo escolhido é resolvido pela rolagem de ataque, como sempre. Se ela acertar, cada um dos outros faz uma
  * salvaguarda de Destreza (d20 + Destreza do inimigo contra a CD da magia, 8 + o bônus de magia): quem passa leva
  * metade do dano. Sem mapa, a magia pega só o alvo.
+ *
+ * Combate tático (0.2.22): a MAGIA de área mira uma casa (com ou sem inimigo nela), e todos dentro fazem a salvaguarda,
+ * inclusive o mais perto do centro: não há rolagem de ataque que erre a área inteira. O d20 de quem conjura vira a
+ * força da magia (d20 + bônus de magia, nunca menos que a CD); cada inimigo tenta igualar com d20 + Destreza.
+ * As técnicas de área (Golpe giratório, Chute Giratório) seguem como antes: ataque no alvo e salvaguarda dos outros.
  */
 
 const FORMAS = ["explosao", "aura", "cone", "linha"];
@@ -52,4 +57,45 @@ function textoDaArea(area) {
   return { explosao: `explosão de ${casas}`, aura: `aura de ${casas}`, cone: `cone de ${casas}`, linha: `linha de ${casas}` }[area?.forma] || "";
 }
 
-module.exports = { FORMAS, naArea, atingidos, cdDaArea, textoDaArea };
+/**
+ * Planeja uma MAGIA de área: confere o ponto escolhido e diz quem ela pega. `centro` ({x, y}): a casa escolhida
+ * (explosão: o centro; cone e linha: a direção); sem ela, vale a casa de `alvoPos` (o inimigo tocado, app antigo).
+ * Aura não precisa de ponto. `alcance`: "distancia" (até `alcanceMax` casas, com linha de visão) ou "corpo".
+ * `fns`: { dentro(x, y), distancia(a, b), visao(a, b), alcanceMax }. `inimigos`: [{ id, pos }] de pé.
+ * Devolve { erro } ou { ponto, ids } (`ids`: do mais perto do centro para o mais longe; nunca vazio).
+ */
+function planejarArea(area, alcance, de, centro, alvoPos, inimigos, fns) {
+  if (!area || !FORMAS.includes(area.forma) || !de) return { erro: "Esta magia não tem área." };
+  let ponto = area.forma === "aura" ? de : (centro && Number.isInteger(centro.x) && Number.isInteger(centro.y) ? { x: centro.x, y: centro.y } : alvoPos);
+  if (!ponto) return { erro: "Escolha no mapa onde a magia cai." };
+  if (!fns.dentro(ponto.x, ponto.y)) return { erro: "Essa casa fica fora do mapa." };
+  if (area.forma !== "aura") {
+    if (ponto.x === de.x && ponto.y === de.y) return { erro: area.forma === "explosao" ? "Escolha outra casa: a explosão não cai em você." : "Escolha uma casa à sua volta para dar a direção." };
+    if (area.forma === "explosao") {
+      const max = alcance === "distancia" ? fns.alcanceMax : 1;
+      if (fns.distancia(de, ponto) > max) return { erro: `Longe demais: a magia alcança até ${max} ${max === 1 ? "casa" : "casas"}.` };
+      if (!fns.visao(de, ponto)) return { erro: "Sem linha de visão até essa casa." };
+    }
+  }
+  const centroDaArea = area.forma === "explosao" ? ponto : de;
+  const ids = atingidos(area, de, ponto, null, inimigos, fns)
+    .map((id) => inimigos.find((i) => i.id === id))
+    .sort((a, b) => fns.distancia(centroDaArea, a.pos) - fns.distancia(centroDaArea, b.pos))
+    .map((i) => i.id);
+  if (!ids.length) return { erro: "A área não pega nenhum inimigo: escolha outro ponto." };
+  return { ponto, ids };
+}
+
+/** Casas que a área cobre (para o app e a TV desenharem): [{x, y}], sem as que um obstáculo esconde. */
+function casasDaArea(area, de, ponto, fns, colunas, linhas) {
+  if (!area || !de || !ponto) return [];
+  const centro = area.forma === "explosao" ? ponto : de, saida = [];
+  for (let y = 0; y < linhas; y++) for (let x = 0; x < colunas; x++) {
+    const k = { x, y };
+    if (area.forma !== "aura" && area.forma !== "explosao" && x === de.x && y === de.y) continue;
+    if (naArea(area, de, ponto, k, fns.distancia) && fns.visao(centro, k)) saida.push(k);
+  }
+  return saida;
+}
+
+module.exports = { FORMAS, naArea, atingidos, cdDaArea, textoDaArea, planejarArea, casasDaArea };

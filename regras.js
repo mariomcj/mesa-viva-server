@@ -705,7 +705,8 @@ function iniciativa(ficha) {
 const ELEMENTOS = ["fogo", "gelo", "raio", "veneno", "luz", "sombra"];
 // leva 25: as condições das magias e técnicas de efeito (regras em melhorias.js e efeitos.js)
 const STATUS = ["envenenado", "em_chamas", "atordoado", "protegido", "regenerando",
-  "abencoado", "orientado", "escudo", "adormecido", "veloz", "lento", "preso", "oculto", "infundido", "marcado", "focado", "iludido", "blindado"];
+  "abencoado", "orientado", "escudo", "adormecido", "veloz", "lento", "preso", "oculto", "infundido", "marcado", "focado", "iludido", "blindado",
+  "esquivando"];   // combate tático: a ação Esquivar (CA +4 até a próxima vez)
 const MAX_TURNOS_STATUS = 5;
 /** Condições que guardam um elemento: infundido (o dano extra) e blindado (a resistência; "todos" = a todos). */
 const STATUS_COM_ELEMENTO = ["infundido", "blindado"];
@@ -912,12 +913,54 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   // sucesso com custo (veterano.js): num teste, ficar até rol.faixaCusto abaixo da CD ainda é sucesso, com um preço
   const custo = !sucesso && rol.tipo !== "ataque" && natural !== 1 && Number(rol.faixaCusto) > 0 && total >= (rol.cd || 13) - Number(rol.faixaCusto);
   if (custo) sucesso = true;
-  let dano, descricao, ajuste = null, rolado = null;
+  let dano, descricao, ajuste = null, rolado = null, principalDaArea = null;
   const naArea = [];   // magia de área: os outros inimigos atingidos (area.js)
   // bônus de equipamento já está em rol.bonus; aqui só explica a conta
   const fontes = Array.isArray(rol.fontes) ? rol.fontes.filter((x) => x && x.nome && Number(x.valor)) : [];
   const conta = `${natural}${sinal(rol.bonus)}${fontes.length ? ` (${fontes.map((x) => `${sinal(x.valor)} de ${x.nome}`).join(", ")})` : ""}`;
-  if (rol.tipo === "ataque") {
+  if (rol.tipo === "ataque" && rol.area?.todos) {
+    // MAGIA de área (combate tático, area.js): sem rolagem de ataque; o d20 vira a força da magia e todos salvam
+    sucesso = true;
+    const critico = natural === 20 || natural >= (Number(rol.critMin) || 20);
+    const forca = Math.max(total, Number(rol.cd) || 13);
+    const r = rolar(rol.dano || "1d4", critico);
+    rolado = { r, critico };
+    const alvo = combate?.inimigos?.find((i) => i.id === rol.alvo && i.pv > 0) || null;
+    const salvar = (i) => (opcoes.salvaguarda ? opcoes.salvaguarda(i) : d(20)) + (Number(i.des) || 0);
+    let principal = null;
+    if (alvo) {
+      let base = r.total;
+      if (opcoes.ajustarDano) {
+        ajuste = opcoes.ajustarDano(rol, alvo, base, critico) || null;
+        if (ajuste && Number.isFinite(ajuste.dano)) base = Math.max(0, Math.round(ajuste.dano));
+      }
+      const salvaguarda = salvar(alvo);
+      const metade = natural === 1 || salvaguarda >= forca;
+      dano = metade ? Math.floor(base / 2) : base;
+      alvo.pv = Math.max(0, alvo.pv - dano);
+      if (!metade && ajuste?.depois) ajuste.depois();
+      else if (metade && opcoes.naArea) { const l = opcoes.naArea(rol, alvo, { metade, dano }); if (l) (ajuste ||= { avisos: [] }).avisos = [...(ajuste.avisos || []), ...[].concat(l)]; }
+      principal = { id: alvo.id, nome: alvo.nome, dano, metade, salvaguarda, caiu: alvo.pv <= 0 };
+    } else dano = 0;
+    for (const id of Array.isArray(rol.area.alvos) ? rol.area.alvos : []) {
+      const outro = combate?.inimigos?.find((i) => i.id === id && i.pv > 0);
+      if (!outro || outro === alvo) continue;
+      let base = r.total;
+      if (opcoes.ajustarDano) {
+        const a = opcoes.ajustarDano(rol, outro, base, critico);
+        if (a && Number.isFinite(a.dano)) base = Math.max(0, Math.round(a.dano));
+      }
+      const salvaguarda = salvar(outro);
+      const metade = natural === 1 || salvaguarda >= forca;
+      const danoOutro = metade ? Math.floor(base / 2) : base;
+      outro.pv = Math.max(0, outro.pv - danoOutro);
+      naArea.push({ id, nome: outro.nome, dano: danoOutro, metade, salvaguarda, caiu: outro.pv <= 0 });
+      if (opcoes.naArea) { const l = opcoes.naArea(rol, outro, { metade, dano: danoOutro }); if (l) (ajuste ||= { avisos: [] }).avisos = [...(ajuste.avisos || []), ...[].concat(l)]; }
+    }
+    const todos = [principal, ...naArea].filter(Boolean);
+    descricao = `${rol.rotulo}: ${conta} = ${total} — magia de área, força ${forca}${critico ? " (CRÍTICO! dano em dobro)" : ""}${natural === 1 ? " (1 natural: todos se esquivam em parte)" : ""}. Cada inimigo na área fez a salvaguarda de Destreza contra ${forca}: ${todos.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
+    principalDaArea = principal;
+  } else if (rol.tipo === "ataque") {
     if (sucesso) {
       // crítico no 20; talentos e subclasse podem baixar para 19 (rol.critMin), desde que o golpe acerte
       const critico = natural === 20 || natural >= (Number(rol.critMin) || 20);
@@ -956,7 +999,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   } else {
     descricao = `${rol.rotulo}: ${conta} = ${total} vs CD ${rol.cd} — ${custo ? "sucesso com custo" : sucesso ? "sucesso" : "falha"}.`;
   }
-  const resultado = { natural, total, sucesso, dano, descricao, ...(custo ? { custo: true } : {}) };
+  const resultado = { natural, total, sucesso, dano, descricao, ...(custo ? { custo: true } : {}), ...(principalDaArea ? { principal: principalDaArea } : {}) };
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
     ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
@@ -965,6 +1008,8 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   if (opcoes.selo) { const selo = opcoes.selo(rol, resultado, ajuste?.selo || ""); if (selo) resultado.selo = selo; }
   if (ajuste?.avisos?.length) resultado.avisos = ajuste.avisos;
   if (naArea.length) { resultado.area = naArea; resultado.dados.area = naArea.map(({ id, nome, dano, metade }) => ({ id, nome, dano, metade })); }
+  // combate tático: a forma da área, para o app e a TV desenharem onde a magia caiu
+  if (rol.tipo === "ataque" && rol.area?.todos && rol.area.casas) resultado.dados.zona = { forma: rol.area.forma, casas: rol.area.casas.slice(0, 200) };
   return resultado;
 }
 

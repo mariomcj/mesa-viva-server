@@ -325,7 +325,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   assert.equal((await post("/api/rolar", { codigo, valor: 12 }, mario)).st, 200);
   log = await diario(codigo, mario);
   const linha = linhaDaRolagem(log, "Mário");
-  assert.equal(linha.texto, "Mário · Granada Incendiária vs Goblin 1: 12+5 = 17 vs CA 13 (dado real)");
+  assert.equal(linha.texto, "Mário · Granada Incendiária vs Goblin 1: 12+5 = 17 vs CD 13 (dado real)");   // magia de área: CD (combate tático)
   assert.deepEqual([linha.natural, linha.total], [12, 17]);
 
   // sem mana: 409 com o nome do tema e o rótulo da barra no tema
@@ -434,7 +434,7 @@ test("mesa clássica: textos de sempre (nomes de D&D)", async () => {
   const r = await acao(codigo, mario, "magia", "Bola de Fogo", "ini_0");
   assert.equal(r.d.rolagem.rotulo, "Bola de Fogo vs Goblin 1");
   await post("/api/rolar", { codigo, valor: 9 }, mario);
-  assert.equal(linhaDaRolagem(await diario(codigo, mario), "Mário").texto, "Mário · Bola de Fogo vs Goblin 1: 9+5 = 14 vs CA 13 (dado real)");
+  assert.equal(linhaDaRolagem(await diario(codigo, mario), "Mário").texto, "Mário · Bola de Fogo vs Goblin 1: 9+5 = 14 vs CD 13 (dado real)");   // magia de área: CD (combate tático)
   assert.ok(!registro.ultimoPrompt.includes("NOMES DO TEMA"));
 });
 

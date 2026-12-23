@@ -183,6 +183,8 @@
   .projetil.fino { width: calc(var(--u) * .8); height: calc(var(--u) * .8); }
   @keyframes sobe { 0% { opacity: 0; margin-top: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.15); } 100% { opacity: 0; margin-top: calc(var(--u) * -6); transform: translate(-50%,-50%) scale(1); } }
   .projetil { position: absolute; width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); border-radius: 50%; transform: translate(-50%,-50%); background: var(--ambar); box-shadow: 0 0 14px 6px currentColor; color: var(--ambar); }
+  .zona { position: absolute; background: rgba(255,140,40,.38); box-shadow: inset 0 0 0 2px rgba(255,200,110,.8); animation: zona 1.6s ease-out forwards; }
+  @keyframes zona { 0% { opacity: 0; } 18% { opacity: 1; } 70% { opacity: .85; } 100% { opacity: 0; } }
   .impacto { position: absolute; width: 0; height: 0; border-radius: 50%; transform: translate(-50%,-50%); border: 3px solid #fff; animation: impacto .5s ease-out forwards; }
   @keyframes impacto { to { width: calc(var(--u) * 9); height: calc(var(--u) * 9); opacity: 0; border-width: 1px; } }
 
@@ -512,7 +514,7 @@
 
   var NOME_STATUS = { envenenado: ['Envenenado', 'Poisoned'], em_chamas: ['Em chamas', 'Burning'], atordoado: ['Atordoado', 'Stunned'], protegido: ['Protegido', 'Shielded'], regenerando: ['Regenerando', 'Regenerating'],
     abencoado: ['Abençoado', 'Blessed'], orientado: ['Orientado', 'Guided'], escudo: ['Escudo arcano', 'Arcane shield'], adormecido: ['Adormecido', 'Asleep'], veloz: ['Veloz', 'Hasted'], lento: ['Lento', 'Slowed'],
-    preso: ['Preso', 'Restrained'], oculto: ['Oculto', 'Hidden'], infundido: ['Arma infundida', 'Infused weapon'], marcado: ['Marcado', 'Marked'], focado: ['Focado', 'Focused'], iludido: ['Iludido', 'Deluded'], blindado: ['Blindado', 'Warded'] };
+    preso: ['Preso', 'Restrained'], oculto: ['Oculto', 'Hidden'], infundido: ['Arma infundida', 'Infused weapon'], marcado: ['Marcado', 'Marked'], focado: ['Focado', 'Focused'], iludido: ['Iludido', 'Deluded'], blindado: ['Blindado', 'Warded'], esquivando: ['Esquivando', 'Dodging'] };
   var NOME_ELEMENTO = { fogo: ['Fogo', 'Fire'], gelo: ['Gelo', 'Ice'], raio: ['Raio', 'Lightning'], veneno: ['Veneno', 'Poison'], luz: ['Luz', 'Light'], sombra: ['Sombra', 'Shadow'] };
   var NOME_PERIODO = { manha: ['Manhã', 'Morning'], tarde: ['Tarde', 'Afternoon'], noite: ['Noite', 'Night'], madrugada: ['Madrugada', 'Late night'] };
   var doPar = function (par) { return par ? par[idioma === 'en' ? 1 : 0] : ''; };
@@ -1657,6 +1659,7 @@
           som(d.d20 === 20 ? 'critico' : d.d20 === 1 ? 'falhaCritica' : d.contra === 'CA' ? '' : passou(d) ? 'sucesso' : 'falha');
           conta20.classList.add('on'); selo20.classList.add('on');
           anuncio.textContent = tituloRolagem(l, true) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
+          if (d.zona) zonaNoMapa(d.zona);                          // magia de área: as casas atingidas piscam no mapa
           if (comCena() && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
           if (SOM && d.golpe && typeof d.golpe === 'object') som(SOM.somDoImpacto(passou(d), d.golpe.elemento || '', AM ? AM.formaDe(d.golpe) : ''));
           if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
@@ -1736,6 +1739,17 @@
       var fim = function () { pr.remove(); acerto(ev, b); };
       if (pr.animate) pr.animate([{ left: a.x + 'px', top: a.y + 'px' }, { left: b.x + 'px', top: b.y + 'px' }], { duration: 380, easing: 'ease-in' }).onfinish = fim; else setTimeout(fim, 100);
     }
+  }
+  /** Combate tático: as casas que a magia de área pegou piscam no mapa (dados.zona, do servidor). */
+  function zonaNoMapa(z) {
+    var m = mostrado && mostrado.combate && mostrado.combate.mapa;
+    if (!z || !z.casas || !z.casas.length || !m || $('#arena').hidden) return;
+    z.casas.forEach(function (k) {
+      var q = el('div', 'zona');
+      q.style.left = (k.x / m.colunas * 100) + '%'; q.style.top = (k.y / m.linhas * 100) + '%';
+      q.style.width = (100 / m.colunas) + '%'; q.style.height = (100 / m.linhas) + '%';
+      $('#fx').appendChild(q); setTimeout(function () { q.remove(); }, 1700);
+    });
   }
   function acerto(ev, b) {
     if (ev.acertou) {

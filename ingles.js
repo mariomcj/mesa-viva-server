@@ -101,7 +101,7 @@ const OUTROS = {
   // leva 25: condições das magias e técnicas de efeito, linhagens, joias da forja
   abençoado: "blessed", orientado: "guided", "com escudo arcano": "shielded", adormecido: "asleep", veloz: "hasted", lento: "slowed",
   preso: "restrained", oculto: "hidden", "com a arma infundida": "with an infused weapon", marcado: "marked", focado: "focused",
-  iludido: "deceived", blindado: "armored",
+  iludido: "deceived", blindado: "armored", esquivando: "dodging",
   Rubi: "Ruby", Safira: "Sapphire", Topázio: "Topaz", Esmeralda: "Emerald", Diamante: "Diamond", Ônix: "Onyx",
   Agressivo: "Aggressive", "Sopro dracônico": "Draconic breath", "Truque de ilusão": "Illusion trick",
   // reputação
@@ -319,6 +319,30 @@ const FRASES = [
   ["{a} se esquiva em parte da área: {n} de dano, e cai.", "{a} partly dodges the area: {n} damage, and falls."],
   ["{a} também é atingido pela área: {n} de dano.", "{a} is also caught in the area: {n} damage."],
   ["{a} se esquiva em parte da área: {n} de dano.", "{a} partly dodges the area: {n} damage."],
+  // ── Combate tático (0.2.22): área numa casa, ações táticas, flanco e ajuda ──
+  ["{t} pega {y}: cada um faz a salvaguarda de Destreza.", "{t} catches {y}: each one makes a Dexterity saving throw."],
+  ["Conjura {t} na casa {b}.", "Casts {t} on square {b}."],
+  ["Conjura {t} em volta de si.", "Casts {t} around themselves."],
+  ["Esquiva.", "Dodges."], ["Dispara.", "Dashes."], ["Desengaja.", "Disengages."], ["Ajuda um aliado.", "Helps an ally."],
+  ["{a} entra em guarda e se esquiva: CA +{n} até a próxima vez.", "{a} takes a defensive stance and dodges: AC +{n} until their next turn."],
+  ["{a} dispara: o deslocamento dobra neste turno ({n} casas para andar).", "{a} dashes: movement doubles this turn ({n} squares to move)."],
+  ["{a} dispara: o deslocamento dobra neste turno ({n} casa para andar).", "{a} dashes: movement doubles this turn ({n} square to move)."],
+  ["{a} se desengaja: pode se afastar sem levar ataque de oportunidade neste turno.", "{a} disengages: they can move away without provoking opportunity attacks this turn."],
+  ["{a} distrai {b}: o próximo ataque de um aliado contra ele ganha +{n}.", "{a} distracts {b}: an ally's next attack against it gets +{n}."],
+  ["{a} flanqueia o alvo com {b}: +{n} no ataque.", "{a} flanks the target with {b}: +{n} to hit."],
+  ["Com a ajuda de {a}, {b} ganha +{n} no ataque.", "With {a}'s help, {b} gets +{n} to hit."],
+  ["Ação tática desconhecida.", "Unknown tactical action."],
+  ["Esta magia não tem área.", "This spell has no area."],
+  ["Escolha no mapa onde a magia cai.", "Choose on the map where the spell lands."],
+  ["Escolha outra casa: a explosão não cai em você.", "Choose another square: the blast can't land on you."],
+  ["Escolha uma casa à sua volta para dar a direção.", "Choose a square around you to set the direction."],
+  ["Longe demais: a magia alcança até {n} casas.", "Too far: the spell reaches up to {n} squares."],
+  ["Longe demais: a magia alcança até {n} casa.", "Too far: the spell reaches up to {n} square."],
+  ["Sem linha de visão até essa casa.", "No line of sight to that square."],
+  ["A área não pega nenhum inimigo: escolha outro ponto.", "The area doesn't catch any enemy: choose another spot."],
+  ["Esta ação só vale num combate com mapa.", "This action only works in a combat with a map."],
+  ["Escolha o inimigo contra quem você ajuda.", "Choose the enemy you're helping against."],
+  ["Para ajudar, fique ao lado de {a}.", "To help, stand next to {a}."],
   ["{a} se reposiciona em {b}.", "{a} repositions to {b}."],
   ["O vídeo do combate \"{t}\" está pronto: baixe em Ajustes → Vídeos.", "The battle video \"{t}\" is ready: download it in Settings → Videos."],
   ["{a} não encontra caminho até {b} e espera em {c}.", "{a} finds no path to {b} and waits at {c}."],
@@ -700,6 +724,7 @@ const TRECHOS = [
   [/→ crítico, acertou, /g, "→ critical, hit, "], [/→ acertou, /g, "→ hit, "], [/(\d+) de dano/g, "$1 damage"],
   [/ — (.+) cai$/, " — $1 falls"], [/→ errou$/, "→ missed"], [/ — CRÍTICO! /g, " — CRITICAL! "], [/ — errou\.$/, " — missed."],
   [/ — sucesso\.$/, " — success."], [/ — falha\.$/, " — failure."],
+  [/\+(\d+) de flanco/g, "+$1 flanking"], [/\+(\d+) de ajuda de ([^,)]+)/g, "+$1 help from $2"],   // combate tático
 ];
 const PEDACO_PT = /(^|[\s(])(de|do|da|não|você|errou|acertou|sucesso|falha|cobertura|protegido|talentos|cai|dano|aprendeu)(?=$|[\s,.:)])/i;
 

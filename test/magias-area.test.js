@@ -149,7 +149,7 @@ const virarMago = (codigo, j) => editarFicha(codigo, j, (f) => {
   f.classe = "Mago"; f.nivel = 5; f.atributos.int = 16; f.mana = 20; f.manaMax = 20; f.magias = [BOLA];
 });
 
-test("Bola de Fogo no mapa: avisa quem mais a área pega, rola e fere o alvo e os vizinhos; quem está longe ou atrás do muro escapa", async () => {
+test("Bola de Fogo no mapa (tocando o inimigo, como no app antigo): a área se centra nele, todos salvam; quem está longe ou atrás do muro escapa", async () => {
   const codigo = await mesaEmJogo([mario]);
   virarMago(codigo, mario);
   const c = combateFixo({ pjs: [mario], inimigos: [gob(0, { pv: 99, pvMax: 99 }), gob(1, { pv: 99, pvMax: 99 }), gob(2, { pv: 99, pvMax: 99 }), gob(3, { pv: 99, pvMax: 99 })],
@@ -159,11 +159,13 @@ test("Bola de Fogo no mapa: avisa quem mais a área pega, rola e fere o alvo e o
   const antes = textos(codigo).length;
   const r = await post("/api/acao-combate", { codigo, tipo: "magia", nome: "Bola de Fogo", alvo: "ini_0" }, mario);
   assert.equal(r.st, 200, JSON.stringify(r.d));
-  assert.deepEqual(r.d.rolagem.area, { forma: "explosao", tamanho: 2, cd: r.d.rolagem.bonus + 8, alvos: ["ini_1"] });
+  const { forma, tamanho, cd, alvos, todos, ponto } = r.d.rolagem.area;
+  assert.deepEqual({ forma, tamanho, cd, alvos, todos, ponto }, { forma: "explosao", tamanho: 2, cd: r.d.rolagem.bonus + 8, alvos: ["ini_1"], todos: true, ponto: { x: 4, y: 4 } });
   const rr = await post("/api/rolar", { codigo, valor: 20 }, mario);
   assert.equal(rr.st, 200, JSON.stringify(rr.d));
   const novos = textos(codigo).slice(antes);
-  assert.ok(novos.includes("Bola de Fogo pega também Goblin 2, se acertar."), novos.join(" | "));
+  assert.ok(novos.includes("Conjura Bola de Fogo em Goblin 1."), novos.join(" | "));
+  assert.ok(novos.includes("Bola de Fogo pega Goblin 1 e Goblin 2: cada um faz a salvaguarda de Destreza."), novos.join(" | "));
   assert.ok(novos.some((t) => /^Goblin 2 (também é atingido pela área|se esquiva em parte da área): \d+ de dano\.$/.test(t)), novos.join(" | "));
   const pv = Object.fromEntries(lerCombate(codigo).inimigos.map((i) => [i.id, i.pv]));
   assert.ok(pv.ini_0 < 99 && pv.ini_1 < 99, JSON.stringify(pv));

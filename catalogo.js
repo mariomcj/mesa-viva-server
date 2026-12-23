@@ -214,7 +214,16 @@ const armasDaClasse = (classe) => ARMAS.filter((a) => proficienteEmArma(classe, 
 const magiasDaClasse = (classe, circuloMax) => MAGIAS.filter((m) => m.classes.includes(classe) && m.circulo <= circuloMax);
 const tecnicasDaClasse = (classe, nivel) => TECNICAS.filter((t) => t.classe === classe && t.nivelMinimo <= nivel);
 
+/**
+ * Combate tático: a área de cada magia e técnica, pelo nome mecânico ({ forma, tamanho, alcance, magia }).
+ * O app desenha a prévia; nas magias, a área mira uma casa e todos salvam; nas técnicas, o alvo leva o ataque.
+ */
+const AREAS = Object.freeze(Object.fromEntries([
+  ...MAGIAS.filter((m) => m.area).map((m) => [m.nome, { forma: m.area.forma, tamanho: m.area.tamanho, alcance: m.alcance === "distancia" ? "distancia" : "corpo", magia: true }]),
+  ...TECNICAS.filter((t) => t.area).map((t) => [t.nome, { forma: t.area.forma, tamanho: t.area.tamanho, alcance: t.alcance === "distancia" ? "distancia" : "corpo", magia: false }]),
+]));
+
 module.exports = {
-  MAGIAS, TECNICAS, ARMAS, PROFICIENCIA_ARMAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse,
+  AREAS, MAGIAS, TECNICAS, ARMAS, PROFICIENCIA_ARMAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse,
   armaDoCatalogo, armaDoAtaque, proficienteEmArma, armasDaClasse,
 };

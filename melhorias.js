@@ -182,19 +182,20 @@ function danoComElemento(dano, elemento, alvo, mundo) {
 const NOME_STATUS = { envenenado: "envenenado", em_chamas: "em chamas", atordoado: "atordoado", protegido: "protegido", regenerando: "regenerando",
   // leva 25
   abencoado: "abençoado", orientado: "orientado", escudo: "com escudo arcano", adormecido: "adormecido", veloz: "veloz", lento: "lento",
-  preso: "preso", oculto: "oculto", infundido: "com a arma infundida", marcado: "marcado", focado: "focado", iludido: "iludido", blindado: "blindado" };
+  preso: "preso", oculto: "oculto", infundido: "com a arma infundida", marcado: "marcado", focado: "focado", iludido: "iludido", blindado: "blindado",
+  esquivando: "esquivando" };
 const DANO_POR_TURNO = { envenenado: 2, em_chamas: 3 };
 const ELEMENTO_DO_STATUS = { envenenado: "veneno", em_chamas: "fogo" };
 const CURA_POR_TURNO = { regenerando: 2 };
 const BONUS_PROTEGIDO = 2;
 /** CA de quem está com a condição (vale para personagens e inimigos): escudo +5, blindado +3, protegido +2, lento e preso −2. */
-const CA_DO_STATUS = { protegido: 2, escudo: 5, blindado: 3, lento: -2, preso: -2 };
+const CA_DO_STATUS = { protegido: 2, escudo: 5, blindado: 3, lento: -2, preso: -2, esquivando: 4 };
 /** Acerto de QUEM ATACA alguém com a condição: oculto −4 (difícil de ver), marcado e adormecido +2. */
 const ACERTO_CONTRA_STATUS = { oculto: -4, marcado: 2, adormecido: 2 };
 /** Condições que fazem perder a vez. */
 const PERDE_A_VEZ = ["atordoado", "adormecido"];
 /** Condições boas (a Contramágica desfaz as do inimigo). */
-const STATUS_BONS = ["protegido", "regenerando", "abencoado", "orientado", "escudo", "veloz", "oculto", "infundido", "focado", "blindado"];
+const STATUS_BONS = ["protegido", "regenerando", "abencoado", "orientado", "escudo", "veloz", "oculto", "infundido", "focado", "blindado", "esquivando"];
 /** Condições ruins (a Restauração Menor tira as do aliado). */
 const STATUS_RUINS = ["envenenado", "em_chamas", "atordoado", "adormecido", "lento", "preso", "iludido", "marcado"];
 const turnos = (n) => `${n} ${n === 1 ? "turno" : "turnos"}`;
