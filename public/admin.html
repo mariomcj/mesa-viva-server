@@ -1083,9 +1083,15 @@ function montarChaves(host, d) {
   host.innerHTML = '<div class="interruptores">' +
     chave(cfg.cobrancaAtiva, 'Cobrança',
       cfg.cobrancaAtiva
-        ? 'Cada chamada ao Mestre desconta do líder da mesa. Sem créditos, o Mestre para (menos no meio de uma luta, que termina por conta da casa). Os convidados não pagam.'
+        ? 'Cada chamada ao Mestre desconta do líder da mesa. Sem créditos, ' + (cfg.modoGratis ? 'a mesa passa para o modo grátis' : 'o Mestre para (menos no meio de uma luta, que termina por conta da casa)') + '. Os convidados não pagam.'
         : 'O uso de cada mesa é medido, mas nenhum crédito é descontado e nenhuma mesa para. O app mostra "Em teste".',
       'alternar-cobranca', cfg.cobrancaAtiva ? 'Desligar a cobrança' : 'Ligar a cobrança') +
+    chave(cfg.modoGratis, 'Modo grátis',
+      (cfg.modoGratis
+        ? 'Quando os créditos do líder acabam, o Mestre continua só com a narração: modelo Rápido, sem imagens nem vídeos novos, até ' + fInt(cfg.gratisPorDia) + ' narrações por dia para cada líder.'
+        : 'Quando os créditos do líder acabam, o Mestre para. Ligado, a mesa continua só com a narração, com limite por dia.') +
+      (cfg.cobrancaAtiva ? '' : ' <strong>Só vale com a cobrança ligada.</strong>') + textoGratis(d.gratis),
+      'alternar-gratis', cfg.modoGratis ? 'Desligar o modo grátis' : 'Ligar o modo grátis') +
     chave(cfg.vendasGooglePlay, 'Vendas pela Google Play',
       !gp.configurado
         ? 'O servidor ainda não tem a conta de serviço da Google Play (<code>GOOGLE_PLAY_SERVICE_ACCOUNT</code> no <code>.env</code>), por isso não dá para ligar. Os pacotes também precisam existir no Play Console, com o mesmo ID de produto da configuração abaixo.'
@@ -1095,6 +1101,14 @@ function montarChaves(host, d) {
       'alternar-google', cfg.vendasGooglePlay ? 'Desligar as vendas' : 'Ligar as vendas', !gp.configurado && !cfg.vendasGooglePlay) +
     '</div>' +
     (cfg.vendasGooglePlay ? '' : '<p class="suave" style="margin-top:.7rem">Para o app da Play Store, venda só pela Google Play: a Play Store não permite vender créditos por Pix ou outro pagamento dentro do app. O pedido manual (com as instruções de pagamento) é para testes ou para quem instalou fora da loja.</p>');
+}
+
+/** O que o modo grátis custou no período e quantos líderes compraram depois de usar. */
+function textoGratis(g) {
+  if (!g || !num(g.narracoes)) return '';
+  return '</p><p>No período: ' + fInt(g.narracoes) + ' narrações grátis em ' + fInt(g.contas) + ' conta(s), ' + fUSD(g.custo) + ' de IA' +
+    (g.custoHora == null ? '' : ' (' + fUSD(g.custoHora) + ' por hora de mesa)') + '. O limite do dia foi atingido ' + fInt(g.limiteAtingido) + ' vez(es), e ' +
+    fInt(g.compraram) + ' conta(s) compraram créditos depois.' + (num(g.parteEstimada) > 0 ? ' ' + fPct(num(g.parteEstimada) * 100) + ' do custo é estimado.' : '');
 }
 
 function montarGoogle(host, compras) {
@@ -1194,6 +1208,8 @@ function montarConfigCreditos(host, cfg) {
       '<div><label for="kini">Créditos de boas-vindas (conta nova)</label><input id="kini" name="creditosIniciais" type="number" step="0.5" min="0" max="100" value="' + esc(cfg.creditosIniciais) + '" inputmode="decimal"></div>' +
       '<div><label for="kusd">Custo de IA que vale 1 crédito (US$)</label><input id="kusd" name="creditoUsd" type="number" step="0.001" min="0.001" max="10" value="' + esc(cfg.creditoUsd) + '" inputmode="decimal"></div>' +
       '<div><label for="kcort">Cortesia no fim de um combate (créditos)</label><input id="kcort" name="cortesiaCombate" type="number" step="0.05" min="0" max="5" value="' + esc(cfg.cortesiaCombate) + '" inputmode="decimal"></div>' +
+      '<div><label for="kgdia">Modo grátis: narrações por dia, por líder</label><input id="kgdia" name="gratisPorDia" type="number" step="1" min="1" max="500" value="' + esc(cfg.gratisPorDia) + '" inputmode="numeric"></div>' +
+      '<div><label for="kgluta">Modo grátis: narrações a mais para terminar uma luta</label><input id="kgluta" name="gratisCombate" type="number" step="1" min="0" max="100" value="' + esc(cfg.gratisCombate) + '" inputmode="numeric"></div>' +
       '<div class="inteira"><label for="kinstr">Como pagar no pedido manual (sem texto, o app não deixa pedir; com as vendas pela Google Play ligadas, o pedido manual some do app)</label>' +
         '<textarea id="kinstr" name="instrucoes" maxlength="800" placeholder="Pix: sua-chave@exemplo.com (seu nome). Coloque o código do pedido na descrição. Os créditos entram assim que o pagamento for conferido.">' + esc(cfg.instrucoes || '') + '</textarea></div>' +
     '</div>' +
@@ -1219,7 +1235,8 @@ function lerConfigCreditos(f) {
     pacotes.push({ id: e['pid' + i].value, nome, creditos, preco: num(e['ppreco' + i].value), produto, destaque: !!destaque && destaque.value === i });
   });
   if (!pacotes.length) throw new Error('Deixe pelo menos um pacote.');
-  return { creditosIniciais: num(e.creditosIniciais.value), creditoUsd: num(e.creditoUsd.value), cortesiaCombate: num(e.cortesiaCombate.value), instrucoes: e.instrucoes.value, pacotes };
+  return { creditosIniciais: num(e.creditosIniciais.value), creditoUsd: num(e.creditoUsd.value), cortesiaCombate: num(e.cortesiaCombate.value),
+    gratisPorDia: num(e.gratisPorDia.value), gratisCombate: num(e.gratisCombate.value), instrucoes: e.instrucoes.value, pacotes };
 }
 async function abrirExtrato(conta) {
   const reg = abrirModal('Extrato', htmlCarregando(), { largo: true });
@@ -1433,11 +1450,21 @@ const ACOES = {
     const cfg = (APP._cred && APP._cred.config) || {};
     const ligar = !cfg.cobrancaAtiva;
     const ok = ligar
-      ? await confirmar('Ligar a cobrança?', 'A partir de agora, cada chamada ao Mestre desconta créditos do líder da mesa, e mesas sem créditos param (menos no meio de uma luta). Contas novas recebem ' + fCred(cfg.creditosIniciais) + ' créditos de boas-vindas.' + (cfg.vendasGooglePlay || cfg.instrucoes ? '' : ' Atenção: ainda não há como comprar créditos (vendas pela Google Play desligadas e sem instruções de pagamento).'), 'Ligar cobrança')
+      ? await confirmar('Ligar a cobrança?', 'A partir de agora, cada chamada ao Mestre desconta créditos do líder da mesa, e mesas sem créditos ' + (cfg.modoGratis ? 'passam para o modo grátis' : 'param (menos no meio de uma luta)') + '. Contas novas recebem ' + fCred(cfg.creditosIniciais) + ' créditos de boas-vindas.' + (cfg.vendasGooglePlay || cfg.instrucoes ? '' : ' Atenção: ainda não há como comprar créditos (vendas pela Google Play desligadas e sem instruções de pagamento).'), 'Ligar cobrança')
       : await confirmar('Desligar a cobrança?', 'O uso continua medido, mas nenhum crédito é descontado e nenhuma mesa para. Os saldos ficam guardados.', 'Desligar cobrança');
     if (!ok) return;
     try { await APP.salvarConfigCreditos({ cobrancaAtiva: ligar }); avisar(ligar ? 'Cobrança ligada.' : 'Cobrança desligada.'); renderAba(true); }
     catch (e) { avisar('Não foi possível mudar a cobrança: ' + e.message, true); }
+  },
+  async 'alternar-gratis'() {
+    const cfg = (APP._cred && APP._cred.config) || {};
+    const ligar = !cfg.modoGratis;
+    const ok = ligar
+      ? await confirmar('Ligar o modo grátis?', 'Mesas cujo líder ficou sem créditos continuam só com a narração, até ' + fInt(cfg.gratisPorDia) + ' por dia. O custo dessa IA fica por sua conta.' + (cfg.cobrancaAtiva ? '' : ' Só começa a valer quando a cobrança for ligada.'), 'Ligar modo grátis')
+      : await confirmar('Desligar o modo grátis?', 'Mesas cujo líder está sem créditos param (menos no meio de uma luta).', 'Desligar modo grátis');
+    if (!ok) return;
+    try { await APP.salvarConfigCreditos({ modoGratis: ligar }); avisar(ligar ? 'Modo grátis ligado.' : 'Modo grátis desligado.'); renderAba(true); }
+    catch (e) { avisar('Não foi possível mudar o modo grátis: ' + e.message, true); }
   },
   async 'alternar-google'() {
     const cfg = (APP._cred && APP._cred.config) || {};

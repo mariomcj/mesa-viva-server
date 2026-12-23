@@ -14,6 +14,10 @@
  *   porque a Play Store não permite vender créditos por fora dela. O admin também pode dar créditos sem pedido.
  * - Sem créditos, o Mestre para, menos no meio de uma luta: o combate termina por conta da casa,
  *   até `cortesiaCombate` créditos (renovada a cada crédito que entra).
+ * - Modo grátis (liga no painel; só vale com a cobrança ligada): sem créditos, o Mestre continua só com a narração,
+ *   no modelo Rápido e sem gerar imagem nem vídeo, até `gratisPorDia` narrações por líder e por dia (vira à
+ *   meia-noite de Brasília). Uma luta que passa do limite tem mais `gratisCombate` narrações para acabar. Entrou
+ *   crédito, tudo volta ao normal na hora.
  *
  * As tabelas têm nomes novos (creditos_*, uso_ia_mesa): bancos de uma versão antiga podem ter
  * "contas_creditos", "compras" e "uso_ia" com outro formato, que ficam como estão.
@@ -29,12 +33,16 @@ const LACUNA_SESSAO_MS = 15 * 60_000;   // mais de 15 min sem chamar a IA: a ses
 const MINIMO_SESSAO_MS = 3 * 60_000;    // uma sessão conta pelo menos 3 min (a primeira chamada também é jogo)
 const GUARDAR_USO_DIAS = 180;
 const PEDIDO_VALE_DIAS = 7;
+const FUSO_MS = 3 * 3_600_000;          // o dia do modo grátis vira à meia-noite de Brasília (UTC-3, sem horário de verão)
+const COBRADO_GRATIS = 3;               // uso_ia_mesa.cobrado: 0 cobrança desligada, 1 créditos, 2 cortesia de combate, 3 modo grátis
 const MAX_PEDIDOS_ABERTOS = 3;
 const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const num = (v, padrao) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? padrao : Number(v));
 const limitar = (v, min, max, padrao) => Math.min(max, Math.max(min, num(v, padrao)));
 const arred = (v, casas = 3) => { const f = 10 ** casas; return Math.round((Number(v) || 0) * f) / f; };
+/** Começo do dia (meia-noite de Brasília) em que `t` cai. */
+const inicioDoDia = (t) => Math.floor((t - FUSO_MS) / DIA_MS) * DIA_MS + FUSO_MS;
 const curto = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
 
 /** Valores de partida. O .env só vale até alguém salvar a configuração no painel. */
@@ -45,6 +53,9 @@ function padrao() {
     creditosIniciais: limitar(process.env.CREDITOS_INICIAIS, 0, 100, 3),
     creditoUsd: limitar(process.env.CREDITO_USD, 0.001, 10, 0.15),
     cortesiaCombate: limitar(process.env.CREDITO_CORTESIA_COMBATE, 0, 5, 0.25),
+    modoGratis: false,
+    gratisPorDia: 30,
+    gratisCombate: 15,
     instrucoes: "",
     pacotes: [
       { id: "taverna", nome: "Taverna", creditos: 5, preco: 12.9, destaque: false, produto: "creditos_taverna_5" },
@@ -63,6 +74,9 @@ function normalizarConfig(entrada, base = padrao()) {
   if (e.creditosIniciais !== undefined) c.creditosIniciais = arred(limitar(e.creditosIniciais, 0, 100, base.creditosIniciais), 2);
   if (e.creditoUsd !== undefined) c.creditoUsd = arred(limitar(e.creditoUsd, 0.001, 10, base.creditoUsd), 4);
   if (e.cortesiaCombate !== undefined) c.cortesiaCombate = arred(limitar(e.cortesiaCombate, 0, 5, base.cortesiaCombate), 3);
+  if (typeof e.modoGratis === "boolean") c.modoGratis = e.modoGratis;
+  if (e.gratisPorDia !== undefined) c.gratisPorDia = Math.round(limitar(e.gratisPorDia, 1, 500, base.gratisPorDia));
+  if (e.gratisCombate !== undefined) c.gratisCombate = Math.round(limitar(e.gratisCombate, 0, 100, base.gratisCombate));
   if (typeof e.instrucoes === "string") c.instrucoes = curto(e.instrucoes.replace(/\r\n?/g, "\n"), 800);
   if (Array.isArray(e.pacotes)) {
     const vistos = new Set();
@@ -159,6 +173,11 @@ const MSG = {
   lider: ["Seus créditos acabaram. Adicione mais em Ajustes → Créditos para o Mestre continuar.", "You are out of credits. Add more in Settings → Credits so the Game Master can continue."],
   grupo: ["Os créditos do líder desta mesa acabaram. Assim que o líder adicionar mais, o Mestre continua.", "The table leader is out of credits. As soon as the leader adds more, the Game Master continues."],
   cortesia: ["Os créditos acabaram: este combate termina por conta da casa.", "Credits ran out: this fight is on the house."],
+  gratis: ["Modo grátis: o Mestre narra, sem ilustrações novas. Restam {n} narrações hoje. Com créditos, volta tudo.", "Free mode: the Game Master narrates, with no new illustrations. {n} narrations left today. Credits bring everything back."],
+  gratisLuta: ["As narrações grátis de hoje acabaram, mas esta luta ainda pode terminar.", "Today's free narrations are over, but this fight can still finish."],
+  gratisFimLider: ["As narrações grátis de hoje acabaram. Elas voltam à meia-noite (horário de Brasília). Para continuar agora, adicione créditos em Ajustes → Créditos.", "Today's free narrations are over. They come back at midnight (Brasília time). To keep playing now, add credits in Settings → Credits."],
+  gratisFimGrupo: ["As narrações grátis de hoje desta mesa acabaram. Elas voltam à meia-noite (horário de Brasília), ou assim que o líder adicionar créditos.", "This table's free narrations are over for today. They come back at midnight (Brasília time), or as soon as the leader adds credits."],
+  soNarracao: ["No modo grátis o Mestre só narra. Imagens e vídeos novos precisam de créditos.", "In free mode the Game Master only narrates. New images and videos need credits."],
   pouco: ["Resta menos de 1 hora de mesa nos seus créditos.", "Less than 1 hour of play left in your credits."],
 };
 const msg = (chave, idioma) => MSG[chave][idioma === "en" ? 1 : 0];
@@ -225,11 +244,33 @@ function instalar(d) {
     })();
     return db.prepare("SELECT * FROM creditos_saldos WHERE conta = ?").get(conta);
   }
+  // ── Modo grátis ──
+  const temSaldo = (s) => s.saldo > 0.0005;
+  const contarGratis = db.prepare(`SELECT COUNT(*) AS n FROM uso_ia_mesa WHERE conta = ? AND t >= ? AND cobrado = ${COBRADO_GRATIS} AND tipo = 'texto'`);
+  const gratisLigado = (cfg = config()) => !!(cfg.cobrancaAtiva && cfg.modoGratis);
+  /** Uso do modo grátis hoje, ou null quando a conta não está nele (tem créditos, ou o modo está desligado). */
+  function gratisDa(conta) {
+    const cfg = config();
+    if (!gratisLigado(cfg) || temSaldo(garantir(conta))) return null;
+    const dia = inicioDoDia(agora());
+    const usadas = contarGratis.get(conta, dia).n;
+    return { porDia: cfg.gratisPorDia, usadas, restantes: Math.max(0, cfg.gratisPorDia - usadas), voltaEm: dia + DIA_MS };
+  }
+  /** Ainda pode narrar de graça? Uma luta em andamento tem uma folga para chegar ao fim. */
+  const gratisPode = (g, codigo) => g.restantes > 0 || (g.usadas < g.porDia + config().gratisCombate && emCombate(codigo));
+  /** A mesa está no modo grátis (líder sem créditos)? */
+  function modoGratis(codigo) {
+    if (!codigo || !gratisLigado()) return false;
+    const conta = liderDaMesa(codigo);
+    return ehConta(conta) && !temSaldo(garantir(conta));
+  }
+
   function situacao(conta) {
     const cfg = config();
     const s = garantir(conta);
     const saldo = arred(Math.max(0, s.saldo), 3);
-    return { cobrancaAtiva: cfg.cobrancaAtiva, saldo, podeJogar: !cfg.cobrancaAtiva || saldo > 0,
+    const gratis = gratisDa(conta);
+    return { cobrancaAtiva: cfg.cobrancaAtiva, saldo, podeJogar: !cfg.cobrancaAtiva || saldo > 0 || !!gratis?.restantes, ...(gratis ? { gratis } : {}),
       cortesiaRestante: arred(Math.max(0, cfg.cortesiaCombate - (s.cortesiaUsada || 0)), 3) };
   }
   /** Põe ou tira créditos (quantidade negativa tira) e anota no extrato. */
@@ -245,13 +286,18 @@ function instalar(d) {
   }
 
   /** Mensagem de bloqueio para uma chamada à IA nesta mesa, ou null quando pode. */
-  function bloqueio(codigo, uid, idioma) {
+  function bloqueio(codigo, uid, idioma, tipo = "texto") {
     const cfg = config();
     if (!cfg.cobrancaAtiva || !codigo) return null;
     const conta = liderDaMesa(codigo);
     if (!ehConta(conta)) return null;           // mesas do painel e de contas que não existem mais não pagam
     const s = garantir(conta);
-    if (s.saldo > 0.0005) return null;
+    if (temSaldo(s)) return null;
+    const gratis = gratisDa(conta);
+    if (gratis) {
+      if (tipo !== "texto") return msg("soNarracao", idioma);
+      return gratisPode(gratis, codigo) ? null : msg(conta === uid ? "gratisFimLider" : "gratisFimGrupo", idioma);
+    }
     if (emCombate(codigo) && (s.cortesiaUsada || 0) < cfg.cortesiaCombate) return null;
     return msg(conta === uid ? "lider" : "grupo", idioma);
   }
@@ -266,8 +312,8 @@ function instalar(d) {
   const idiomaDo = (req) => (String(req?.get?.("x-idioma") || "").toLowerCase().startsWith("en") ? "en" : "pt");
 
   /** Para as rotas que chamam a IA (antes de travar a mesa): mensagem de bloqueio ou null. */
-  function bloqueioDoPedido(req) {
-    const m = bloqueio(mesaDoPedido(req), req.uid, idiomaDo(req));
+  function bloqueioDoPedido(req, tipo) {
+    const m = bloqueio(mesaDoPedido(req), req.uid, idiomaDo(req), tipo);
     const store = als.getStore();
     if (!m && store) store.liberado = true;
     return m;
@@ -276,9 +322,12 @@ function instalar(d) {
    * Para o mestre.js, logo antes de cada chamada à IA. Um pedido que já passou segue até o fim
    * (a narração não para no meio porque a primeira chamada levou o último crédito).
    */
-  function bloqueioDoContexto() {
+  function bloqueioDoContexto(tipo = "texto") {
     const store = als.getStore();
-    if (!store || store.liberado) return null;
+    if (!store) return null;
+    // no modo grátis, imagem e vídeo não passam nem no fim de um pedido já liberado
+    if (tipo !== "texto" && modoGratis(mesaDoPedido(store.req))) return msg("soNarracao", idiomaDo(store.req));
+    if (store.liberado) return null;
     const m = bloqueio(mesaDoPedido(store.req), store.req?.uid, idiomaDo(store.req));
     if (!m) store.liberado = true;
     return m;
@@ -304,6 +353,8 @@ function instalar(d) {
         if (s.saldo > 0) {
           db.prepare("UPDATE creditos_saldos SET saldo = MAX(0, saldo - ?), atualizadoEm = ? WHERE conta = ?").run(creditos, agora(), conta);
           cobrado = 1;
+        } else if (cfg.modoGratis) {
+          cobrado = COBRADO_GRATIS;
         } else {
           db.prepare("UPDATE creditos_saldos SET cortesiaUsada = cortesiaUsada + ?, atualizadoEm = ? WHERE conta = ?").run(creditos, agora(), conta);
           cobrado = 2;   // por conta da casa (fim de combate)
@@ -346,6 +397,19 @@ function instalar(d) {
     return { dias, medindoDesde: desde, ...medirSessoes(linhas), foraDeMesa: { chamadas: foraDeMesa.chamadas, custo: arred(foraDeMesa.custo, 4) } };
   }
 
+  /** Modo grátis no período, para o painel: custo real da narração e se quem usa compra depois. */
+  function consumoGratis(dias) {
+    const desde = agora() - dias * DIA_MS;
+    const linhas = db.prepare(`SELECT t, codigo, tipo, modelo, custo, estimado FROM uso_ia_mesa WHERE t >= ? AND cobrado = ${COBRADO_GRATIS} AND codigo IS NOT NULL ORDER BY codigo, t`).all(desde);
+    const m = medirSessoes(linhas);
+    const porConta = db.prepare(`SELECT conta, MIN(t) AS primeira FROM uso_ia_mesa WHERE t >= ? AND cobrado = ${COBRADO_GRATIS} GROUP BY conta`).all(desde);
+    const comprou = db.prepare("SELECT 1 FROM creditos_extrato WHERE conta = ? AND tipo = 'compra' AND t >= ? LIMIT 1");
+    const cheios = db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM uso_ia_mesa WHERE t >= ? AND cobrado = ${COBRADO_GRATIS} AND tipo = 'texto'
+      GROUP BY conta, CAST((t - ${FUSO_MS}) / ${DIA_MS} AS INTEGER) HAVING COUNT(*) >= ?)`).get(desde, config().gratisPorDia).n;
+    return { contas: porConta.length, narracoes: m.chamadas, horas: m.horas, custo: m.custo, custoHora: m.custoHora, parteEstimada: m.parteEstimada,
+      custoNarracao: m.chamadas ? arred(m.custo / m.chamadas, 5) : null, limiteAtingido: cheios, compraram: porConta.filter((c) => comprou.get(c.conta, c.primeira)).length };
+  }
+
   function limpar() {
     try {
       db.prepare("DELETE FROM uso_ia_mesa WHERE t < ?").run(agora() - GUARDAR_USO_DIAS * DIA_MS);
@@ -364,7 +428,8 @@ function instalar(d) {
 
   // ── Ganchos no Mestre ──
   if (M?.acrescentarMedidor) M.acrescentarMedidor((m) => { try { aoMedir(m); } catch (e) { console.error("[creditos] medição:", e.message); } });
-  if (M?.definirPorteiro) M.definirPorteiro(() => { try { return bloqueioDoContexto(); } catch (e) { console.error("[creditos] porteiro:", e.message); return null; } });
+  if (M?.definirPorteiro) M.definirPorteiro((tipo) => { try { return bloqueioDoContexto(tipo); } catch (e) { console.error("[creditos] porteiro:", e.message); return null; } });
+  if (M?.definirModoEconomico) M.definirModoEconomico(() => modoGratis(mesaDoPedido(als.getStore()?.req)));
 
   // ── Rotas do app ──
   const paraApp = (conta) => {
@@ -465,7 +530,7 @@ function instalar(d) {
         .map((g) => ({ pedido: g.pedido, pacote: g.pacote, creditos: g.creditos, preco: g.preco, consumida: !!g.consumida, t: g.t, conta: g.conta, usuario: g.usuario || null, email: g.email || null }));
       const dados = db.prepare("SELECT COALESCE(SUM(quantidade), 0) AS q FROM creditos_extrato WHERE tipo IN ('admin', 'boas-vindas') AND quantidade > 0 AND t >= ?").get(desde).q;
       res.json({
-        config: config(), consumo: consumo(dias), pedidos, contas, google,
+        config: config(), consumo: consumo(dias), gratis: consumoGratis(dias), pedidos, contas, google,
         googlePlay: { configurado: !!GP, pacote: GP ? GP.pacote : null },
         totais: { contas: tot.contas, emCirculacao: arred(tot.saldo, 2), aguardando: pedidos.filter((p) => p.estado === "aguardando").length,
           vendas: { pedidos: vendas.n, valor: arred(vendas.valor, 2), creditos: arred(vendas.creditos, 2) }, dados: arred(dados, 2) },
@@ -512,17 +577,23 @@ function instalar(d) {
     const s = situacao(conta);
     const lider = conta === uid;
     let aviso = null;
+    if (s.gratis) {
+      const pode = gratisPode(s.gratis, codigo);
+      aviso = s.gratis.restantes > 0 ? msg("gratis", idioma).replace("{n}", s.gratis.restantes) : msg(pode ? "gratisLuta" : lider ? "gratisFimLider" : "gratisFimGrupo", idioma);
+      mesa.creditos = { lider, podeJogar: pode, aviso, gratis: s.gratis, ...(lider ? { saldo: s.saldo } : {}) };
+      return;
+    }
     if (s.saldo <= 0) aviso = emCombate(codigo) && s.cortesiaRestante > 0 ? msg("cortesia", idioma) : msg(lider ? "lider" : "grupo", idioma);
     else if (lider && s.saldo < 1) aviso = msg("pouco", idioma);
     mesa.creditos = { lider, podeJogar: s.saldo > 0 || (emCombate(codigo) && s.cortesiaRestante > 0), aviso, ...(lider ? { saldo: s.saldo } : {}) };
   }
 
-  api = { config, salvarConfig, situacao, creditar, bloqueio, bloqueioDoPedido, bloqueioDoContexto, aoMedir, consumo, mesaPublica, extratoDa };
+  api = { config, salvarConfig, situacao, creditar, bloqueio, bloqueioDoPedido, bloqueioDoContexto, modoGratis, aoMedir, consumo, consumoGratis, mesaPublica, extratoDa };
   return api;
 }
 
 module.exports = {
-  instalar, contextoMw, normalizarConfig, padrao, estimativa, medirSessoes, sugerirPrecos, contaOfuscada, idProdutoValido,
+  instalar, contextoMw, normalizarConfig, padrao, estimativa, medirSessoes, sugerirPrecos, contaOfuscada, idProdutoValido, inicioDoDia,
   /** Usado pelo limiteIA do server.js: null antes de instalar() (nada bloqueia). */
-  bloqueioDoPedido: (req) => (api ? api.bloqueioDoPedido(req) : null),
+  bloqueioDoPedido: (req, tipo) => (api ? api.bloqueioDoPedido(req, tipo) : null),
 };

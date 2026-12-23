@@ -760,7 +760,7 @@ function instalar(d) {
     if (!d.chaveIA()) return erro(res, 503, "API key não configurada.");
     if (req.body?.tipo === "animado" && !animadoLigado()) return erro(res, 503, "O vídeo animado não está disponível neste servidor.");
     const tipo = req.body?.tipo === "animado" ? "animado" : "simples";
-    const sem = CR.bloqueio ? CR.bloqueio(codigo, req.uid, d.idiomaDe(req)) : null;
+    const sem = CR.bloqueio ? CR.bloqueio(codigo, req.uid, d.idiomaDe(req), "video") : null;
     if (sem) return erro(res, 402, sem);
     db.prepare("UPDATE videos_combate SET estado = 'gerando', tipo = ?, falha = NULL, atualizadoEm = ? WHERE id = ?").run(tipo, agora(), v.id);
     broadcast(codigo, "atualizar", {});

@@ -560,6 +560,10 @@ function acrescentarMedidor(f) { if (typeof f === "function") medidoresExtras.pu
 function definirPorteiro(f) { porteiro = typeof f === "function" ? f : null; }
 /** Mensagem de bloqueio (sem créditos) ou null. */
 function bloqueio(tipo) { if (!porteiro) return null; try { return porteiro(tipo) || null; } catch { return null; } }
+// Modo grátis da mesa (creditos.js): quando a função diz que sim, até o que pediria o Caprichado usa o modelo Rápido
+let economico = null;
+function definirModoEconomico(f) { economico = typeof f === "function" ? f : null; }
+function modoEconomico() { if (!economico) return false; try { return !!economico(); } catch { return false; } }
 function medir(tipo, modelo, uso) {
   for (const f of [medidor, ...medidoresExtras]) { if (f) { try { f({ tipo, modelo, uso }); } catch {} } }
 }
@@ -634,6 +638,7 @@ function lerJson(texto) {
 const TEMPO_LIMITE_IA_MS = 90_000;
 
 async function perguntar(apiKey, prompt, qualidade = "rapido", maxTokens = 3000, temperatura) {
+  if (qualidade === "caprichado" && modoEconomico()) qualidade = "rapido";
   const model = qualidade === "caprichado"
     ? (process.env.MODELO_CAPRICHADO || "anthropic/claude-sonnet-5.5")
     : (process.env.MODELO_RAPIDO || "deepseek/deepseek-v4-flash");
@@ -891,6 +896,6 @@ async function gerarClipe(apiKey, { prompt, imagem, duracao = 6, resolucao = "72
 const { mod, sinal, ATRIBUTOS, PERICIAS } = require("./regras");
 
 module.exports = { IDIOMAS, idiomaValido, blocoIdioma, definirExtraDoContexto, acrescentarAoContexto, definirMedidor, acrescentarMedidor, definirPorteiro,
-  REGRAS, FORMATO, CRICACAO, contexto, elementosDaCena, perguntar, gerarImagem, gerarClipe, MODELO_VIDEO, ErroMestre, resumoFicha, blocoNomes, lerJson,
+  definirModoEconomico, REGRAS, FORMATO, CRICACAO, contexto, elementosDaCena, perguntar, gerarImagem, gerarClipe, MODELO_VIDEO, ErroMestre, resumoFicha, blocoNomes, lerJson,
   promptCriacao, promptImagem, promptImagemMapa, promptArco, normalizarArco, arcoPedraFunda, arcoMinimo, arcoEfetivo, arcoPublico, numAto,
 };

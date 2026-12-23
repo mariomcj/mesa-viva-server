@@ -136,6 +136,7 @@ function criarIcones(d) {
       const url = iconeDe(chave);
       if (url) { i.icone = url.startsWith("/") && d.base ? `${d.base()}${url}` : url; mudou = true; continue; }
       if (d.ligado === false || !d.gerarImagem) continue;
+      if (d.podeGerar && !d.podeGerar(codigo)) continue;         // mesa no modo grátis: só os ícones que já existem
       if (Date.now() - (falhas.get(chave) || 0) < 10 * 60_000) continue;
       gerarInimigo(chave, tema, i).then((pronto) => { if (pronto && d.aoFicarPronto) d.aoFicarPronto(codigo); }).catch(() => {});
     }

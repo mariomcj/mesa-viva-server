@@ -68,6 +68,7 @@ const ICONES = IC.criarIcones({
   gerarImagem: OPENROUTER_KEY ? (prompt) => M.gerarImagem(OPENROUTER_KEY, prompt, SERVER_BASE_URL, 1, "icone", { aspect_ratio: "1:1" }) : null,
   base: () => SERVER_BASE_URL,
   limiteDia: Number(process.env.ICONES_POR_DIA ?? 40),
+  podeGerar: (codigo) => !CRA?.modoGratis(codigo),
   ligado: process.env.ICONES_INIMIGOS !== "0",
   aoFicarPronto: (codigo) => {
     const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
@@ -285,7 +286,7 @@ function mesaDoMembro(req, res) {
 const _usoIA = new Map(); // uid -> [instantes]
 function limiteIA(req, res, next) {
   // Créditos: com a cobrança ligada, uma mesa cujo líder ficou sem créditos para aqui (402), antes de travar a mesa
-  const semCreditos = CR.bloqueioDoPedido(req);
+  const semCreditos = CR.bloqueioDoPedido(req, req.path === "/api/gerar-imagem" ? "imagem" : "texto");
   if (semCreditos) return res.status(402).json({ error: semCreditos, semCreditos: true });
   const t = agora();
   const lista = (_usoIA.get(req.uid) || []).filter((x) => t - x < LIMITE_IA.janelaMs);
@@ -2534,6 +2535,7 @@ function conferirAtaqueNoMapa(c, ficha, ataque, rol, nomeExibido = ataque.nome) 
 /** Imagem do mapa visto de cima (em segundo plano, como o fundo da cena). Só grava se ainda for o mesmo combate. */
 function gerarImagemMapa(codigo, tema, c) {
   if (!c?.mapa || !c.id || !OPENROUTER_KEY || process.env.IMAGENS_DE_MAPA === "0") return;
+  if (CRA?.modoGratis(codigo)) return;                       // modo grátis: fica o tabuleiro desenhado
   const id = c.id;
   M.gerarImagem(OPENROUTER_KEY, M.promptImagemMapa(tema, c.mapa), SERVER_BASE_URL, 1, "mapa", { aspect_ratio: MP.proporcaoDaImagem(c.mapa) })
     .then((url) => {
@@ -2555,6 +2557,10 @@ function gerarFundo(codigo, tema, cena) {
   // Fundo que já existe (biblioteca de prontos ou um já gerado para a mesma cena ou tipo de lugar): não gasta imagem
   const pronto = MH?.fundoPronto(tema, cena);
   if (pronto) { salvarMesa(codigo, { fundo: pronto }); broadcast(codigo, "atualizar", {}); return; }
+  if (CRA?.modoGratis(codigo)) {                             // modo grátis: sem fundo pronto, a cena fica sem imagem (não a da cena anterior)
+    if (db.prepare("SELECT fundo FROM mesas WHERE codigo = ?").get(codigo)?.fundo) { salvarMesa(codigo, { fundo: "" }); broadcast(codigo, "atualizar", {}); }
+    return;
+  }
   if (!OPENROUTER_KEY || process.env.IMAGENS_DE_FUNDO === "0") return;
   M.gerarImagem(OPENROUTER_KEY, M.promptImagem(tema, cena), SERVER_BASE_URL)
     .then((url) => { if (url) { MH?.guardarFundo(tema, cena, url); salvarMesa(codigo, { fundo: url }); broadcast(codigo, "atualizar", {}); } })
@@ -2777,6 +2783,7 @@ PR = require("./premios").instalar({ app, db, json, agora, registrar, broadcast,
  */
 function narrarMesaParada(codigo, uid) {
   if (!OPENROUTER_KEY) return Promise.resolve(false);
+  if (CRA?.modoGratis(codigo)) return Promise.resolve(false);   // não gasta as narrações grátis do dia sem ninguém agir
   const req = { uid, body: { codigo }, params: {}, path: "", get: () => "" };
   const executar = async () => {
     const ctx = carregar(codigo, uid);
