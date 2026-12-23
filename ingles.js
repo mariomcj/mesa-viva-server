@@ -328,6 +328,7 @@ const FRASES = [
   ["O fogo amigo derruba {a}: {n} de dano.", "Friendly fire knocks down {a}: {n} damage."],
   ["O fogo amigo derruba {a}: {n} de dano (salvaguarda: metade).", "Friendly fire knocks down {a}: {n} damage (save: half)."],
   ["Só o dono da mesa muda o fogo amigo.", "Only the table owner can change friendly fire."],
+  ["Só o dono da mesa pode excluí-la.", "Only the table owner can delete it."],
   ["Conjura {t} em volta de si.", "Casts {t} around themselves."],
   ["Esquiva.", "Dodges."], ["Dispara.", "Dashes."], ["Desengaja.", "Disengages."], ["Ajuda um aliado.", "Helps an ally."],
   ["{a} entra em guarda e se esquiva: CA +{n} até a próxima vez.", "{a} takes a defensive stance and dodges: AC +{n} until their next turn."],

@@ -49,6 +49,8 @@ function listaDeItens() {
   add("generico chave", "uma chave antiga de ferro");
   add("generico pergaminho", "um pergaminho enrolado com selo de cera");
   add("generico joia", "uma joia brilhante");
+  // itens comuns achados por palavra do nome (joias da forja, tocha, corda…); os genéricos acima já estão na lista
+  for (const it of IC.ITENS_COMUNS) if (it.descricao) add(it.slug.replace(/-/g, " "), it.descricao);
   return itens;
 }
 

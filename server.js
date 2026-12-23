@@ -160,6 +160,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusente INTEGER DEFAULT 1"); } cat
 try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusenteMin INTEGER DEFAULT 30"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN dadosReais INTEGER DEFAULT 1"); } catch (e) {}   // leva 25: o dono permite rolar dados reais
 try { db.exec("ALTER TABLE mesas ADD COLUMN fogoAmigo INTEGER DEFAULT 1"); } catch (e) {}    // combate tático: a magia de área pega aliados
+try { db.exec("ALTER TABLE mesas ADD COLUMN excluidaEm INTEGER"); } catch (e) {}              // o dono excluiu a mesa (os dados ficam guardados)
 try { db.exec("ALTER TABLE mesas ADD COLUMN epilogo TEXT"); } catch (e) {}                       // epílogo depois do fim, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN trocas TEXT"); } catch (e) {}                        // propostas de troca de arma entre jogadores, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN aventura TEXT DEFAULT ''"); } catch (e) {}             // id da aventura escolhida ("" = o Mestre sorteia)
@@ -272,6 +273,11 @@ function authMw(req, res, next) {
   next();
 }
 
+/** A mesa existe e não foi excluída pelo dono. */
+function mesaAtiva(codigo) {
+  const m = db.prepare("SELECT excluidaEm FROM mesas WHERE codigo = ?").get(codigo);
+  return !!m && !m.excluidaEm;
+}
 function ehMembro(codigo, uid) {
   return !!db.prepare("SELECT 1 FROM membros WHERE codigo = ? AND uid = ?").get(codigo, uid);
 }
@@ -279,7 +285,7 @@ function ehMembro(codigo, uid) {
 function mesaDoMembro(req, res) {
   const codigo = codigoValido(req.params?.codigo || req.body?.codigo);
   if (!codigo) { erro(res, 400, "Código inválido."); return null; }
-  if (!db.prepare("SELECT 1 FROM mesas WHERE codigo = ?").get(codigo)) { erro(res, 404, "Mesa não encontrada."); return null; }
+  if (!mesaAtiva(codigo)) { erro(res, 404, "Mesa não encontrada."); return null; }
   if (!ehMembro(codigo, req.uid)) { erro(res, 403, "Você não é membro desta mesa."); return null; }
   return codigo;
 }
@@ -534,7 +540,7 @@ app.get("/api/user/mesas", authMw, (req, res) => {
   const linhas = db.prepare(`
     SELECT me.codigo, me.fase, me.criadaEm, CASE WHEN me.dono = ? THEN 'dono' ELSE 'membro' END as papel, me.tema, me.arco
     FROM membros m JOIN mesas me ON m.codigo = me.codigo
-    WHERE m.uid = ? ORDER BY me.criadaEm DESC
+    WHERE m.uid = ? AND me.excluidaEm IS NULL ORDER BY me.criadaEm DESC
   `).all(req.uid, req.uid);
   const mesas = linhas.map(({ arco, tema, ...m }) => {
     const t = T.temaPorId(tema);
@@ -577,7 +583,7 @@ function entrarMesa(codigoBruto, req, res) {
   const codigo = codigoValido(codigoBruto);
   if (!codigo) return erro(res, 400, "Código inválido.");
   const nome = texto(req.body?.nome, 30) || "Jogador";
-  if (!db.prepare("SELECT 1 FROM mesas WHERE codigo = ?").get(codigo)) return erro(res, 404, "Mesa não encontrada.");
+  if (!mesaAtiva(codigo)) return erro(res, 404, "Mesa não encontrada.");
   if (!ehMembro(codigo, req.uid)) {
     const total = db.prepare("SELECT COUNT(*) as c FROM membros WHERE codigo = ?").get(codigo).c;
     if (total >= MAX_JOGADORES) return erro(res, 409, `Mesa cheia (${MAX_JOGADORES} jogadores).`);
@@ -599,6 +605,27 @@ app.post("/api/mesa/:codigo/sair", authMw, (req, res) => {
   if (!codigo) return erro(res, 400, "Código inválido.");
   db.prepare("DELETE FROM membros WHERE codigo = ? AND uid = ?").run(codigo, req.uid);
   broadcast(codigo, "saiu", { uid: req.uid });
+  res.json({ ok: true });
+});
+
+/**
+ * Excluir a mesa (só o dono): some da lista de todos, ninguém mais entra e a IA para de agir nela.
+ * Exclusão suave: a linha da mesa, as fichas e o diário ficam no banco (dá para recuperar à mão);
+ * saem os membros, as telas de projeção pareadas e o que estava em andamento (combate, rolagem, trava).
+ */
+app.post("/api/mesa/:codigo/excluir", authMw, (req, res) => {
+  const codigo = codigoValido(req.params.codigo);
+  if (!codigo) return erro(res, 400, "Código inválido.");
+  const mesa = db.prepare("SELECT dono, excluidaEm FROM mesas WHERE codigo = ?").get(codigo);
+  if (!mesa || mesa.excluidaEm) return erro(res, 404, "Mesa não encontrada.");
+  if (mesa.dono !== req.uid) return erro(res, 403, "Só o dono da mesa pode excluí-la.");
+  db.transaction(() => {
+    db.prepare("UPDATE mesas SET excluidaEm = ?, fase = 'excluida', combate = NULL, rolagem = NULL, processando = NULL WHERE codigo = ?").run(agora(), codigo);
+    db.prepare("DELETE FROM membros WHERE codigo = ?").run(codigo);
+    try { db.prepare("DELETE FROM projecoes WHERE codigo = ?").run(codigo); } catch (e) {}   // tabela da projeção (pode não existir nos testes)
+  })();
+  broadcast(codigo, "excluida", {});
+  console.log(`[mesa] ${codigo} excluída pelo dono`);
   res.json({ ok: true });
 });
 

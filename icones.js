@@ -37,6 +37,55 @@ function promptDoInimigo(tema, i) {
     + "sem texto, sem letras, sem moldura, sem bordas, imagem quadrada.";
 }
 
+/**
+ * Itens comuns sem catálogo (o Mestre os cria pelo nome: "Tocha", "Corda de cânhamo", "Rubi lascado"…): o app acha o
+ * ícone por uma palavra do nome, em português ou inglês, antes de cair no genérico do tipo. A mesma lista está no app
+ * (app/lib/servicos/icones.dart, ICONES_POR_PALAVRA): ao mudar aqui, mude lá.
+ * `slug` é o arquivo; os que começam com "generico-" ou "bolsa-de-ouro" já existem e só ganham palavras.
+ */
+const ITENS_COMUNS = [
+  { slug: "joia-rubi", descricao: "um rubi vermelho lapidado, joia de forja", palavras: ["rubi", "ruby"] },
+  { slug: "joia-safira", descricao: "uma safira azul lapidada, joia de forja", palavras: ["safira", "sapphire"] },
+  { slug: "joia-topazio", descricao: "um topázio amarelo lapidado, joia de forja", palavras: ["topazio", "topaz"] },
+  { slug: "joia-esmeralda", descricao: "uma esmeralda verde lapidada, joia de forja", palavras: ["esmeralda", "emerald"] },
+  { slug: "joia-diamante", descricao: "um diamante branco brilhante, joia de forja", palavras: ["diamante", "diamond"] },
+  { slug: "joia-onix", descricao: "um ônix negro polido, joia de forja", palavras: ["onix", "onyx"] },
+  { slug: "tocha", descricao: "uma tocha de madeira acesa", palavras: ["tocha", "tochas", "archote", "torch", "torches"] },
+  { slug: "corda", descricao: "um rolo de corda de cânhamo", palavras: ["corda", "cordas", "rope"] },
+  { slug: "mochila", descricao: "uma mochila de couro de aventureiro", palavras: ["mochila", "backpack", "pack"] },
+  { slug: "racao", descricao: "rações de viagem: pão, queijo e carne seca embrulhados", palavras: ["racao", "racoes", "provisoes", "comida", "rations", "provisions", "food"] },
+  { slug: "cantil", descricao: "um cantil de couro com tampa", palavras: ["cantil", "odre", "waterskin", "canteen"] },
+  { slug: "grimorio", descricao: "um grimório de capa de couro com runas", palavras: ["grimorio", "spellbook", "grimoire"] },
+  { slug: "simbolo-sagrado", descricao: "um símbolo sagrado de prata num cordão", palavras: ["simbolo sagrado", "holy symbol"] },
+  { slug: "ferramentas-de-ladrao", descricao: "um estojo de gazuas e ferramentas de ladrão", palavras: ["ferramentas de ladrao", "gazua", "gazuas", "thieves tools", "lockpick", "lockpicks"] },
+  { slug: "kit-de-cura", descricao: "uma bolsa de curandeiro com ervas e bandagens", palavras: ["kit de cura", "kit de curandeiro", "kit medico", "kit de herbalismo", "healer s kit", "herbalism kit"] },
+  { slug: "erva", descricao: "um ramo de ervas medicinais", palavras: ["erva", "ervas", "raiz", "herb", "herbs"] },
+  { slug: "saco-de-dormir", descricao: "um saco de dormir enrolado e amarrado", palavras: ["saco de dormir", "cobertor", "bedroll", "blanket"] },
+  { slug: "lanterna", descricao: "uma lanterna de ferro com vidro", palavras: ["lanterna", "lamparina", "lantern", "lamp"] },
+  { slug: "pederneira", descricao: "uma pederneira e um pedaço de aço para fazer fogo", palavras: ["pederneira", "isqueiro", "tinderbox", "flint"] },
+  { slug: "vela", descricao: "uma vela de cera acesa", palavras: ["vela", "velas", "candle", "candles"] },
+  { slug: "mapa", descricao: "um mapa antigo de pergaminho dobrado", palavras: ["mapa", "map"] },
+  { slug: "livro", descricao: "um livro antigo de capa gasta", palavras: ["livro", "tomo", "diario", "book", "tome", "journal"] },
+  { slug: "carta", descricao: "uma carta dobrada com lacre", palavras: ["carta", "bilhete", "letter", "note"] },
+  { slug: "oleo", descricao: "um frasco de óleo de lamparina", palavras: ["oleo", "oil"] },
+  { slug: "picareta", descricao: "uma picareta de mineiro", palavras: ["picareta", "pa", "pickaxe", "shovel"] },
+  { slug: "espelho", descricao: "um pequeno espelho de mão de prata", palavras: ["espelho", "mirror"] },
+  { slug: "orbe", descricao: "um orbe de cristal com brilho por dentro", palavras: ["orbe", "cristal", "orb", "crystal"] },
+  { slug: "instrumento", descricao: "um alaúde de madeira", palavras: ["alaude", "flauta", "lira", "instrumento", "lute", "flute", "lyre", "instrument"] },
+  { slug: "generico-chave", palavras: ["chave", "key"] },
+  { slug: "generico-pergaminho", palavras: ["pergaminho", "scroll"] },
+  { slug: "generico-joia", palavras: ["joia", "gema", "anel", "colar", "gem", "jewel", "ring", "necklace"] },
+  { slug: "generico-municao", palavras: ["flecha", "flechas", "virote", "virotes", "arrow", "arrows", "bolt", "bolts"] },
+  { slug: "bolsa-de-ouro", palavras: ["moeda", "moedas", "coin", "coins"] },
+];
+
+/** O ícone de um item comum pelo nome (o primeiro da lista com uma palavra do nome), ou null. */
+function iconeComum(nome) {
+  const s = `-${slug(nome)}-`;
+  for (const it of ITENS_COMUNS) if (it.palavras.some((p) => s.includes(`-${slug(p)}-`))) return it.slug;
+  return null;
+}
+
 function promptDoItem(nome, descricao = "") {
   return `Ícone de item para um jogo de RPG de fantasia: ${nome}${descricao ? ` (${descricao})` : ""}. `
     + "Um único objeto, realista, pintura digital detalhada, centralizado e inteiro, em leve ângulo de três quartos, "
@@ -146,4 +195,4 @@ function criarIcones(d) {
   return { iconeDe, guardar, geradosHoje, gerarArquivo, gerarInimigo, completar, pendentes };
 }
 
-module.exports = { slug, tipoDoInimigo, chaveDoInimigo, promptDoInimigo, promptDoItem, criarIcones, LADO };
+module.exports = { slug, tipoDoInimigo, chaveDoInimigo, promptDoInimigo, promptDoItem, criarIcones, LADO, ITENS_COMUNS, iconeComum };

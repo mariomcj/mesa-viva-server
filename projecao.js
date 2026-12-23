@@ -167,7 +167,7 @@ function instalar(d) {
       return res.json({ pareada: false, agora: t });
     }
     const mesa = db.prepare("SELECT * FROM mesas WHERE codigo = ?").get(p.codigo);
-    if (!mesa) { db.prepare("DELETE FROM projecoes WHERE id = ?").run(id); return erro(res, 404, "Projeção não encontrada."); }
+    if (!mesa || mesa.excluidaEm) { db.prepare("DELETE FROM projecoes WHERE id = ?").run(id); return erro(res, 404, "Projeção não encontrada."); }
     db.prepare("UPDATE projecoes SET vistaEm = ? WHERE id = ?").run(t, id);
     res.json(estado(mesa, t));
   });

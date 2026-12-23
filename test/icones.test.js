@@ -127,3 +127,20 @@ test("limite por dia e mesa sem créditos: não gera além do limite e não guar
   assert.equal(sem.pedidos(), 1);
   assert.equal(c.inimigos[0].icone, undefined);
 });
+
+test("itens comuns: joias da forja e itens de aventura achados por palavra do nome (a mesma lista do app)", () => {
+  const IC = require("../icones");
+  assert.equal(IC.iconeComum("Rubi lascado"), "joia-rubi");
+  assert.equal(IC.iconeComum("Flawless onyx"), "joia-onix");
+  assert.equal(IC.iconeComum("Corda de cânhamo (15 m)"), "corda");
+  assert.equal(IC.iconeComum("Thieves' tools"), "ferramentas-de-ladrao");
+  assert.equal(IC.iconeComum("Palavra mágica"), null);
+  // todo slug é único; os que não começam com generico-/bolsa- têm descrição para o gerador
+  const slugs = IC.ITENS_COMUNS.map((i) => i.slug);
+  assert.equal(new Set(slugs).size, slugs.length);
+  for (const i of IC.ITENS_COMUNS) if (!/^(generico-|bolsa-de-ouro)/.test(i.slug)) assert.ok(i.descricao, i.slug);
+  // a lista do app é cópia desta
+  const arq = path.join(__dirname, "../../mesa-viva/app/lib/servicos/icones.dart");   // só quando o app está ao lado (no servidor, não)
+  const dart = fs.existsSync(arq) ? fs.readFileSync(arq, "utf8") : null;
+  if (dart) for (const i of IC.ITENS_COMUNS) assert.ok(dart.includes(`('${i.slug}', [${i.palavras.map((p) => `'${p}'`).join(", ")}])`), i.slug);
+});
