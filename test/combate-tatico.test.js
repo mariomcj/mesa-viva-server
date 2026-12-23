@@ -326,3 +326,56 @@ test("disparada e desengajar só com mapa; ação desconhecida é recusada", asy
   assert.deepEqual((await acaoTatica(codigo, mario, "voar")).st, 400);
   assert.equal((await acaoTatica(codigo, mario, "esquivar")).st, 200, "esquivar vale sem mapa");
 });
+
+// ── Fogo amigo ──
+
+test("fogo amigo: a explosão pega o aliado dentro dela, avisa antes e tira PV dele; quem conjura nunca é pego", async () => {
+  const codigo = await mesaEmJogo([mario, lucia]);
+  virarMago(codigo, mario);
+  injetar(codigo, combateFixo({ pjs: [mario, lucia], inimigos: [gob(0, forte), gob(1, forte)], posicoes: { [mario.id]: [4, 13], [lucia.id]: [4, 6], ini_0: [4, 4], ini_1: [5, 5] } }));
+  assert.equal((await estado(codigo, mario)).fogoAmigo, true, "ligado por padrão");
+  const pvAntes = lerFicha(codigo, lucia).pv, antes = textos(codigo).length;
+  const r = await post("/api/acao-combate", { codigo, tipo: "magia", nome: "Bola de Fogo", centro: { x: 4, y: 5 } }, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.deepEqual(r.d.rolagem.area.aliados, [{ id: lucia.id, nome: "Lúcia" }]);
+  assert.ok(textos(codigo).includes("Fogo amigo: Bola de Fogo pega também Lúcia, do grupo."));
+  assert.equal((await post("/api/rolar", { codigo, valor: 10 }, mario)).st, 200);
+  const novos = textos(codigo).slice(antes);
+  const linha = novos.find((t) => /fogo amigo/i.test(t) && /de dano/.test(t));
+  assert.ok(linha, novos.join(" | "));
+  assert.ok(EN.traduzir(linha), `sem inglês: ${linha}`);
+  assert.ok(lerFicha(codigo, lucia).pv < pvAntes, "Lúcia perde PV");
+  assert.ok(lerFicha(codigo, mario).pv > 0);
+});
+
+test("fogo amigo: desligado pelo dono, ou com o app antigo (tocando no inimigo), o aliado não é pego", async () => {
+  const codigo = await mesaEmJogo([mario, lucia]);
+  virarMago(codigo, mario);
+  const montar = () => injetar(codigo, combateFixo({ pjs: [mario, lucia], inimigos: [gob(0, forte)], posicoes: { [mario.id]: [4, 13], [lucia.id]: [4, 5], ini_0: [4, 4] } }));
+  // app antigo: sem a casa escolhida, sem fogo amigo
+  montar();
+  let r = await post("/api/acao-combate", { codigo, tipo: "magia", nome: "Bola de Fogo", alvo: "ini_0" }, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal(r.d.rolagem.area.aliados, undefined);
+  // só o dono muda; desligado, a casa escolhida também poupa o grupo
+  assert.deepEqual((await config(codigo, lucia, { fogoAmigo: false })).st, 403);
+  assert.equal((await config(codigo, mario, { fogoAmigo: false })).st, 200);
+  assert.equal((await estado(codigo, mario)).fogoAmigo, false);
+  montar();
+  r = await post("/api/acao-combate", { codigo, tipo: "magia", nome: "Bola de Fogo", centro: { x: 4, y: 4 } }, mario);
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal(r.d.rolagem.area.aliados, undefined);
+});
+
+test("resolverRolagem: o aliado salva com a Destreza dele e leva metade se passar", () => {
+  const lu = { uid: "lu", nome: "Lúcia", pv: 20, atributos: { des: 14 } };
+  const rol = { tipo: "ataque", rotulo: "Bola de Fogo vs Bruto", bonus: 5, cd: 13, dano: "10", alvo: "a",
+    area: { forma: "explosao", tamanho: 2, cd: 13, alvos: [], todos: true, aliados: [{ id: "lu", nome: "Lúcia" }] } };
+  const combate = { inimigos: [{ id: "a", nome: "Bruto", pv: 50, pvMax: 50, des: 0 }] };
+  let r = R.resolverRolagem(rol, 10, combate, "Ana", { salvaguarda: () => 10, aliadoDaArea: (id) => (id === "lu" ? lu : null) });
+  assert.deepEqual(r.aliados, [{ id: "lu", nome: "Lúcia", dano: 10, metade: false, caiu: false }]);   // 10 + 2 = 12 < força 15
+  assert.equal(lu.pv, 10);
+  assert.match(r.descricao, /Fogo amigo, aliados na área: Lúcia, 10 de dano\./);
+  r = R.resolverRolagem(rol, 10, { inimigos: [{ id: "a", nome: "Bruto", pv: 50, pvMax: 50 }] }, "Ana", { salvaguarda: () => 13, aliadoDaArea: () => lu });
+  assert.deepEqual([r.aliados[0].dano, r.aliados[0].metade, lu.pv], [5, true, 5]);              // 13 + 2 = 15: metade
+});

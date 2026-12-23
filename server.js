@@ -159,6 +159,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN bestiario TEXT"); } catch (e) {}    
 try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusente INTEGER DEFAULT 1"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusenteMin INTEGER DEFAULT 30"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN dadosReais INTEGER DEFAULT 1"); } catch (e) {}   // leva 25: o dono permite rolar dados reais
+try { db.exec("ALTER TABLE mesas ADD COLUMN fogoAmigo INTEGER DEFAULT 1"); } catch (e) {}    // combate tático: a magia de área pega aliados
 try { db.exec("ALTER TABLE mesas ADD COLUMN epilogo TEXT"); } catch (e) {}                       // epílogo depois do fim, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN trocas TEXT"); } catch (e) {}                        // propostas de troca de arma entre jogadores, JSON
 try { db.exec("ALTER TABLE mesas ADD COLUMN aventura TEXT DEFAULT ''"); } catch (e) {}             // id da aventura escolhida ("" = o Mestre sorteia)
@@ -337,7 +338,7 @@ function carregar(codigo, uid) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -697,6 +698,14 @@ app.post("/api/configurar-mesa", authMw, (req, res) => {
     if (d.dadosReais !== (linha.dadosReais !== 0)) {
       if (linha.dono !== req.uid) return erro(res, 403, "Só o dono da mesa muda os dados reais.");
       campos.dadosReais = d.dadosReais ? 1 : 0;
+    }
+  }
+  // Fogo amigo (combate tático): só o dono liga e desliga. Mandar o valor que já está não é troca.
+  if (typeof d.fogoAmigo === "boolean") {
+    const linha = db.prepare("SELECT dono, fogoAmigo FROM mesas WHERE codigo = ?").get(codigo);
+    if (d.fogoAmigo !== (linha.fogoAmigo !== 0)) {
+      if (linha.dono !== req.uid) return erro(res, 403, "Só o dono da mesa muda o fogo amigo.");
+      campos.fogoAmigo = d.fogoAmigo ? 1 : 0;
     }
   }
   // Tema e duração só antes de começar. Mandar o mesmo valor de novo não é troca (o app pode reenviar tudo).
@@ -1167,7 +1176,8 @@ async function resolverRolagemPendente(ctx, f, valor) {
     // elementos (melhorias) + talentos e subclasse (dano extra, caçador de gigantes, sede de sangue) + joias e condições (leva 25)
     const gravar = (ficha) => salvarFicha(codigo, ficha);
     VET.antesDaRolagem(rol);                                       // sucesso com custo: a faixa vai na rolagem (só testes)
-    const r2 = R.resolverRolagem(rol, natural, combate, f.nome, EF.opcoesDeRolagem(ctx, f, PG.opcoesDeRolagem(f, MH.opcoesDeRolagem(ctx), gravar), gravar));
+    const r2 = R.resolverRolagem(rol, natural, combate, f.nome, { ...EF.opcoesDeRolagem(ctx, f, PG.opcoesDeRolagem(f, MH.opcoesDeRolagem(ctx), gravar), gravar),
+      aliadoDaArea: (uid) => ctx.fichas[uid] || null });            // fogo amigo (combate tático)
     registrar(codigo, {
       tipo: "roll", texto: `${f.nome} · ${rol.rotulo}: ${r2.natural}${R.sinal(rol.bonus)} = ${r2.total} vs ${rol.tipo === "ataque" && !rol.area?.todos ? "CA" : "CD"} ${rol.cd}${valor !== null ? " (dado real)" : ""}`,
       res: r2.selo || (rol.area?.todos ? `${r2.dano ?? 0} de dano` : r2.dano !== undefined ? `acertou, ${r2.dano} de dano` : r2.sucesso ? "sucesso" : "falha"),
@@ -1181,6 +1191,11 @@ async function resolverRolagemPendente(ctx, f, valor) {
     try { CQ?.aoRolar(codigo, f, rol, r2); } catch (e) { console.error("[conquistas]", e.message); }   // 20 natural, área com 3+
     PR?.aoRolar(codigo, f, rol, r2, combate);                       // 20 e 1 naturais e acertos, para os prêmios da batalha
     if (r2.principal?.metade) registrar(codigo, { tipo: "sys", texto: `${r2.principal.nome} se esquiva em parte da área: ${r2.principal.dano} de dano${r2.principal.caiu ? ", e cai." : "."}` });
+    for (const a of r2.aliados || []) {                            // fogo amigo: o PV do aliado já mudou na ficha
+      salvarFicha(codigo, ctx.fichas[a.id]);
+      registrar(codigo, { tipo: "sys", texto: a.caiu ? `O fogo amigo derruba ${a.nome}: ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}.`
+        : a.metade ? `${a.nome} se protege em parte do fogo amigo: ${a.dano} de dano.` : `O fogo amigo atinge ${a.nome}: ${a.dano} de dano.` });
+    }
     for (const a of r2.area || []) {
       const fim = a.caiu ? ", e cai." : ".";
       registrar(codigo, { tipo: "sys", texto: a.metade ? `${a.nome} se esquiva em parte da área: ${a.dano} de dano${fim}` : `${a.nome} também é atingido pela área: ${a.dano} de dano${fim}` });
@@ -1609,7 +1624,8 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
     if (arma) {
-      const p = prepararAtaque(c, f, arma, alvoPedido, true, tema, centro);
+      // fogo amigo só com a casa escolhida no app novo, que mostrou o aviso antes de lançar
+      const p = prepararAtaque(c, f, arma, alvoPedido, true, tema, centro, centro && ctx.mesa.fogoAmigo !== 0 ? ctx.fichas : null);
       if (p.erro) return erro(res, 409, p.erro);
       turno.acaoUsada = true;
       if (magia && magia.circulo > 0) turno.magiaNivelada = true;
@@ -1620,6 +1636,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
         : magia ? `Conjura ${noTema(tema, magia.nome)} em ${alvo.nome}.` : `Ataca ${alvo.nome} com ${noTema(tema, arma.nome)}.` });
       if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
       if (p.avisoArea) registrar(codigo, { tipo: "sys", texto: p.avisoArea });
+      if (p.avisoAliados) registrar(codigo, { tipo: "sys", texto: p.avisoAliados });
       if (magia) f.mana -= magia.custo;
       montarAtaque(ctx, f, p.rolagem, !!magia);
       salvarMesa(codigo, { combate: c, rolagem: p.rolagem });
@@ -1933,6 +1950,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   if (mesa.processando && agora() - mesa.processando.desde >= TRAVA_MS) mesa.processando = null;
   mesa.cdVisivel = mesa.cdVisivel !== 0;
   mesa.dadosReais = mesa.dadosReais !== 0;                                 // leva 25: o app esconde "Vou rolar um dado real"
+  mesa.fogoAmigo = mesa.fogoAmigo !== 0;                                   // combate tático: a magia de área pega aliados
   mesa.acoesRaciais = EF.ACOES_RACIAIS;                                      // leva 25: botões de raça (o uso no combate fica em combate.racial)
   mesa.areas = C.AREAS;                                                      // combate tático: a forma da área de cada magia e técnica (o app desenha a prévia)
   mesa.taticas = { acoes: TT.ACOES, flanco: TT.BONUS_FLANCO, ajuda: TT.BONUS_AJUDA, esquiva: TT.CA_ESQUIVA };
@@ -2348,11 +2366,12 @@ function armaDaMagia(f, m) {
  * Devolve { erro } ou { rolagem, aviso, avisoArea }. Pode mover o personagem em `c` (corpo a corpo que avança sozinho).
  * Magia ou técnica de área (catálogo, area.js) com mapa: a rolagem leva quem mais a área pega e a CD da salvaguarda.
  */
-function prepararAtaque(c, f, arma, alvoPedido, estrito, tema, centro = null) {
+/** `fichas` (combate tático): com o fogo amigo ligado, a magia de área pega também os aliados dentro dela. */
+function prepararAtaque(c, f, arma, alvoPedido, estrito, tema, centro = null, fichas = null) {
   const vivos = (c?.inimigos || []).filter((i) => i.pv > 0);
   // combate tático: MAGIA de área com mapa mira uma casa (ou o inimigo tocado) e todos dentro salvam (area.js)
   const areaMagia = arma.magia && c?.mapa ? C.magiaDoCatalogo(arma.nome)?.area || null : null;
-  if (areaMagia) return prepararMagiaDeArea(c, f, arma, areaMagia, vivos, alvoPedido, estrito, tema, centro);
+  if (areaMagia) return prepararMagiaDeArea(c, f, arma, areaMagia, vivos, alvoPedido, estrito, tema, centro, fichas);
   let alvo = alvoPedido ? vivos.find((i) => i.id === alvoPedido || R.chave(i.nome) === R.chave(alvoPedido)) : null;
   if (!alvo && alvoPedido && estrito) return { erro: "Esse alvo não está de pé no combate." };
   alvo ||= vivos[0];
@@ -2385,7 +2404,7 @@ function prepararAtaque(c, f, arma, alvoPedido, estrito, tema, centro = null) {
  * o d20 vira a força da magia e cada inimigo na área salva (regras.js). O primeiro atingido (o mais perto do centro)
  * fica em `rolagem.alvo`, para os ganchos de sempre (elemento, condição, prêmios). Devolve { erro } ou { rolagem, aviso, avisoArea }.
  */
-function prepararMagiaDeArea(c, f, arma, area, vivos, alvoPedido, estrito, tema, centro) {
+function prepararMagiaDeArea(c, f, arma, area, vivos, alvoPedido, estrito, tema, centro, fichas = null) {
   MP.completarPosicoes(c);
   const de = c.posicoes?.[f.uid];
   if (!de) return { erro: "Seu personagem não está no mapa." };
@@ -2404,8 +2423,18 @@ function prepararMagiaDeArea(c, f, arma, area, vivos, alvoPedido, estrito, tema,
     bonus: arma.bonus, cd, motivo: arma.nome, dano: arma.dano, alvo: plano.ids[0], alcance: MP.alcanceDoAtaque(arma), magia: true,
     area: { forma: area.forma, tamanho: area.tamanho, cd, alvos: plano.ids.slice(1), todos: true, ponto: plano.ponto, de: { x: de.x, y: de.y },
       casas: AR.casasDaArea(area, de, plano.ponto, fns, c.mapa.colunas, c.mapa.linhas) } };
-  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
-  return { rolagem, aviso: null, avisoArea: `${exibido} pega ${lista}: cada um faz a salvaguarda de Destreza.` };
+  const juntar = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l.at(-1)}` : l[0]);
+  // fogo amigo: aliados de pé dentro da área (a aura sai de quem conjura e poupa o grupo; quem conjura nunca é pego)
+  let avisoAliados = null;
+  if (fichas && area.forma !== "aura") {
+    const casas = new Set(rolagem.area.casas.map((k) => `${k.x},${k.y}`));
+    const aliados = Object.values(fichas).filter((x) => x && x.uid !== f.uid && x.pv > 0 && c.posicoes?.[x.uid] && casas.has(`${c.posicoes[x.uid].x},${c.posicoes[x.uid].y}`));
+    if (aliados.length) {
+      rolagem.area.aliados = aliados.map((x) => ({ id: x.uid, nome: x.nome }));
+      avisoAliados = `Fogo amigo: ${exibido} pega também ${juntar(aliados.map((x) => x.nome))}, do grupo.`;
+    }
+  }
+  return { rolagem, aviso: null, avisoArea: `${exibido} pega ${juntar(nomes)}: cada um faz a salvaguarda de Destreza.`, avisoAliados };
 }
 
 /**

@@ -915,6 +915,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   if (custo) sucesso = true;
   let dano, descricao, ajuste = null, rolado = null, principalDaArea = null;
   const naArea = [];   // magia de área: os outros inimigos atingidos (area.js)
+  const aliadosNaArea = [];   // fogo amigo (combate tático)
   // bônus de equipamento já está em rol.bonus; aqui só explica a conta
   const fontes = Array.isArray(rol.fontes) ? rol.fontes.filter((x) => x && x.nome && Number(x.valor)) : [];
   const conta = `${natural}${sinal(rol.bonus)}${fontes.length ? ` (${fontes.map((x) => `${sinal(x.valor)} de ${x.nome}`).join(", ")})` : ""}`;
@@ -957,8 +958,18 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
       naArea.push({ id, nome: outro.nome, dano: danoOutro, metade, salvaguarda, caiu: outro.pv <= 0 });
       if (opcoes.naArea) { const l = opcoes.naArea(rol, outro, { metade, dano: danoOutro }); if (l) (ajuste ||= { avisos: [] }).avisos = [...(ajuste.avisos || []), ...[].concat(l)]; }
     }
+    // fogo amigo (combate tático): os aliados na área salvam do mesmo jeito (d20 + Destreza), sem os bônus de elemento
+    for (const a of Array.isArray(rol.area.aliados) ? rol.area.aliados : []) {
+      const p = opcoes.aliadoDaArea ? opcoes.aliadoDaArea(a.id) : null;
+      if (!p || !(p.pv > 0)) continue;
+      const salvaguarda = (opcoes.salvaguarda ? opcoes.salvaguarda(p) : d(20)) + mod(p.atributos?.des);
+      const metade = natural === 1 || salvaguarda >= forca;
+      const danoAliado = metade ? Math.floor(r.total / 2) : r.total;
+      p.pv = Math.max(0, p.pv - danoAliado);
+      aliadosNaArea.push({ id: a.id, nome: p.nome, dano: danoAliado, metade, caiu: p.pv <= 0 });
+    }
     const todos = [principal, ...naArea].filter(Boolean);
-    descricao = `${rol.rotulo}: ${conta} = ${total} — magia de área, força ${forca}${critico ? " (CRÍTICO! dano em dobro)" : ""}${natural === 1 ? " (1 natural: todos se esquivam em parte)" : ""}. Cada inimigo na área fez a salvaguarda de Destreza contra ${forca}: ${todos.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
+    descricao = `${rol.rotulo}: ${conta} = ${total} — magia de área, força ${forca}${critico ? " (CRÍTICO! dano em dobro)" : ""}${natural === 1 ? " (1 natural: todos se esquivam em parte)" : ""}. Cada inimigo na área fez a salvaguarda de Destreza contra ${forca}: ${todos.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.${aliadosNaArea.length ? ` Fogo amigo, aliados na área: ${aliadosNaArea.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.` : ""}${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
     principalDaArea = principal;
   } else if (rol.tipo === "ataque") {
     if (sucesso) {
@@ -999,7 +1010,8 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   } else {
     descricao = `${rol.rotulo}: ${conta} = ${total} vs CD ${rol.cd} — ${custo ? "sucesso com custo" : sucesso ? "sucesso" : "falha"}.`;
   }
-  const resultado = { natural, total, sucesso, dano, descricao, ...(custo ? { custo: true } : {}), ...(principalDaArea ? { principal: principalDaArea } : {}) };
+  const resultado = { natural, total, sucesso, dano, descricao, ...(custo ? { custo: true } : {}), ...(principalDaArea ? { principal: principalDaArea } : {}),
+    ...(aliadosNaArea.length ? { aliados: aliadosNaArea } : {}) };
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
     ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
@@ -1107,6 +1119,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       alvo = alvos[Math.floor(Math.random() * alvos.length)];
     }
     const protecao = opcoes.bonusCA ? Number(opcoes.bonusCA(alvo)) || 0 : 0;
+    // o texto da proteção sai agora, com a CA que vale neste golpe (o acerto pode deixar o alvo preso, e isso é para o próximo)
+    const textoProtecao = protecao ? (opcoes.textoCA && opcoes.textoCA(alvo)) || `protegido +${protecao}` : "";
     const fixo = opcoes.bonusFixoCA ? Number(opcoes.bonusFixoCA(alvo)) || 0 : 0;
     const ca = alvo.ca + bonusCA + protecao + fixo;
     // leva 25: condições do inimigo e do alvo no acerto (iludido −2, abençoado +1d4, alvo oculto −4...)
@@ -1129,7 +1143,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const dados = { d20: nat, bonus: (inimigo.ataque || 0) + extraAtq, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
       golpe: AN.golpeDoInimigo(inimigo), inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
-    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${protecao ? ` (${(opcoes.textoCA && opcoes.textoCA(alvo)) || `protegido +${protecao}`})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
+    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${textoProtecao ? ` (${textoProtecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
     anotar(extras);
     avancar();
