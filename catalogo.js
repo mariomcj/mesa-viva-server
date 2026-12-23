@@ -14,7 +14,8 @@
  *   versatil (dado com as duas mãos), arremesso, pesada. Proficiência por classe em PROFICIENCIA_ARMAS.
  *
  * Equilíbrio (nível 1–20): dano médio por círculo perto do D&D 5e para um alvo (1º ~10, 2º ~14, 3º ~28,
- * 4º ~31, 5º ~36); técnicas crescem com o nível mínimo, sem passar o dano de uma magia do círculo equivalente.
+ * 4º ~31, 5º ~36); a área de 3º círculo fica em 6d6 (~21, abaixo da Tempestade de Gelo do 4º), porque pega vários
+ * inimigos e a força rolada costuma vencer a salvaguarda; técnicas crescem com o nível mínimo, sem passar o dano de uma magia do círculo equivalente.
  */
 "use strict";
 
@@ -31,8 +32,8 @@ const MAGIAS = [
   { nome: "Raio Ardente", classes: ["Mago"], circulo: 2, tipo: "dano", efeito: "4d6", alcance: "distancia", descricao: "Três feixes de fogo disparados de uma vez." },
   { nome: "Passo Nebuloso", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", resumo: "teleporta até 6 casas (ação bônus)", teleporte: { casas: 6, visao: true, bonus: true }, descricao: "Some numa névoa prateada e reaparece até 6 casas adiante, num lugar que enxerga. Ação bônus." },
   { nome: "Visão das Sombras", classes: ["Mago"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "pessoal", util: { alvo: "si", status: "focado", turnos: 3 }, resumo: "+2 para acertar e ignora cobertura por 3 turnos", descricao: "Enxerga no escuro como se fosse dia." },
-  { nome: "Bola de Fogo", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Uma esfera de fogo que explode no alvo e queima quem está até 2 casas dele." },
-  { nome: "Relâmpago", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", area: { forma: "linha", tamanho: 12 }, descricao: "Um raio que atravessa o ar com um estrondo e fere todos na linha, até 12 casas." },
+  { nome: "Bola de Fogo", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "6d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Uma esfera de fogo que explode no alvo e queima quem está até 2 casas dele." },
+  { nome: "Relâmpago", classes: ["Mago"], circulo: 3, tipo: "dano", efeito: "6d6", alcance: "distancia", area: { forma: "linha", tamanho: 12 }, descricao: "Um raio que atravessa o ar com um estrondo e fere todos na linha, até 12 casas." },
   { nome: "Contramágica", classes: ["Mago"], circulo: 3, tipo: "utilidade", efeito: "", alcance: "distancia", util: { especial: "contramagica", alvo: "inimigo", salva: "sab" }, resumo: "o alvo faz salvaguarda de Sabedoria: se falhar, perde a vez e as condições boas", descricao: "Desfaz uma magia que está sendo lançada." },
   { nome: "Tempestade de Gelo", classes: ["Mago"], circulo: 4, tipo: "dano", efeito: "2d8+4d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Granizo pesado despenca sobre o alvo e sobre quem está até 2 casas dele." },
   { nome: "Porta Dimensional", classes: ["Mago"], circulo: 4, tipo: "utilidade", efeito: "", alcance: "pessoal", resumo: "teleporta para qualquer casa livre do mapa", teleporte: { casas: 99, visao: false, bonus: false }, descricao: "Abre uma passagem para um lugar que se vê ou conhece: qualquer casa livre do mapa." },

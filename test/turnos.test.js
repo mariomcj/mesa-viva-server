@@ -218,12 +218,12 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   let f = await fichaApi(codigo, mario);
   assert.deepEqual([f.manaMax, f.mana], [7, 5]);                                     // max(2, 2 + 2×1 + 3)
   assert.deepEqual(f.magias.map((m) => [m.nome, m.circulo, m.custo, m.tipo, m.efeito, m.alcance]),
-    [["Bola de Fogo", 3, 4, "dano", "8d6", "distancia"], ["Raio de Gelo", 0, 0, "dano", "1d8", "distancia"], ["Escudo Arcano", 1, 2, "utilidade", "", "pessoal"]]);
+    [["Bola de Fogo", 3, 4, "dano", "6d6", "distancia"], ["Raio de Gelo", 0, 0, "dano", "1d8", "distancia"], ["Escudo Arcano", 1, 2, "utilidade", "", "pessoal"]]);
   injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0, { pv: 99, pvMax: 99 })], posicoes: { [mario.id]: [4, 12], ini_0: [4, 2] } }));
 
   let r = await acao(codigo, mario, "magia", "bola de fogo", "ini_0");
   assert.equal(r.st, 200, JSON.stringify(r.d));
-  assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.bonus, r.d.rolagem.dano], ["Bola de Fogo vs Goblin 1", 5, "8d6"]);   // prof 2 + INT 3; dano sem atributo
+  assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.bonus, r.d.rolagem.dano], ["Bola de Fogo vs Goblin 1", 5, "6d6"]);   // prof 2 + INT 3; dano sem atributo
   assert.equal(lerFicha(codigo, mario).mana, 1);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "acao" && e.texto === "Conjura Bola de Fogo em Goblin 1."));
   await post("/api/rolar", { codigo, valor: 2 }, mario);
@@ -248,7 +248,7 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   assert.equal(r.d.rolagem.rotulo, "Bola de Fogo vs Goblin 1");
   assert.equal(lerFicha(codigo, mario).mana, 3);
   // o contexto do Mestre mostra a mana e o custo de cada magia
-  assert.match(registro.ultimoPrompt, /Magias: Bola de Fogo \(3º círculo, custo 4, dano 8d6, à distância\); Raio de Gelo \(truque, sem custo, dano 1d8, à distância\)/);
+  assert.match(registro.ultimoPrompt, /Magias: Bola de Fogo \(3º círculo, custo 4, dano 6d6, à distância\); Raio de Gelo \(truque, sem custo, dano 1d8, à distância\)/);
   assert.match(registro.ultimoPrompt, /Mana 7\/7\./);
   // utilidade fora de combate: gasta a mana e o Mestre narra; magia de dano fora de combate não
   injetar(codigo, null);
@@ -583,7 +583,7 @@ test("fichas e mesas antigas são convertidas na leitura, sem mexer no banco; as
     { nome: "Poção de cura", qtd: 2, tipo: "pocao", efeito: "cura 2d4+2", descricao: R.POCAO_DE_CURA.descricao }]);
   assert.deepEqual(f.equipamento, ["Cajado", "Grimório", "Poção de cura (×2)"]);
   assert.deepEqual(f.magias, [
-    { nome: "Bola de Fogo", circulo: 3, tipo: "dano", efeito: "8d6", alcance: "distancia", custo: 4, descricao: "Fogo de forja." },
+    { nome: "Bola de Fogo", circulo: 3, tipo: "dano", efeito: "6d6", alcance: "distancia", custo: 4, descricao: "Fogo de forja." },
     { nome: "Voo do Corvo", circulo: 1, tipo: "utilidade", efeito: "", alcance: "pessoal", custo: 2, descricao: "Asas negras." }]);
   assert.deepEqual([f.mana, f.manaMax, f.pv, f.xp, f.pendencias, f.anotacoes], [7, 7, 3, 40, null, "Notas antigas"]);
   assert.deepEqual(f.ataques, [{ nome: "Arco curto", bonus: 2, dano: "1d6", alcance: "distancia" }]);

@@ -317,7 +317,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   // nome mecânico na rota; rótulo com o nome do tema; "motivo" continua mecânico
   let r = await acao(codigo, mario, "magia", "Bola de Fogo", "ini_0");
   assert.equal(r.st, 200, JSON.stringify(r.d));
-  assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.motivo, r.d.rolagem.dano], ["Granada Incendiária vs Goblin 1", "Bola de Fogo", "8d6"]);
+  assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.motivo, r.d.rolagem.dano], ["Granada Incendiária vs Goblin 1", "Bola de Fogo", "6d6"]);
   assert.equal((await estado(codigo, mario)).rolagem.rotulo, "Granada Incendiária vs Goblin 1");
   let log = await diario(codigo, mario);
   assert.ok(log.some((e) => e.tipo === "acao" && e.texto === "Conjura Granada Incendiária em Goblin 1."));
