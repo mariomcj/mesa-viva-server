@@ -1113,7 +1113,7 @@ app.post("/api/agir", authMw, limiteIA, async (req, res) => {
   const [idAcao] = registrar(codigo, { tipo: "acao", autor: req.uid, nome: f.nome, texto: acao });
   try { RT.antesDaAcao(codigo, acao, ctx.mesa); } catch (e) { console.error("[ritmo]", e.message); }
   try {
-    const extra = combate ? `É a ação de ${f.nome} neste turno do combate (uma ação por turno). Se for um ataque, peça um teste do tipo "ataque" usando o nome exato de um ataque da ficha de ${f.nome} e o id do inimigo; se nenhum ataque da ficha servir, narre que não dá.${combate.mapa ? " O código confere o mapa: corpo a corpo só contra quem está ao lado (se der, o personagem avança sozinho até o alvo); à distância precisa de linha de visão. Narre a tentativa sem decidir se acerta." : ""}` : "";
+    const extra = combate ? `É a ação de ${f.nome} neste turno do combate (uma ação por turno). Se for um ataque, peça um teste do tipo "ataque" usando o nome exato de um ataque da ficha de ${f.nome} e o id do inimigo; se nenhum ataque da ficha servir, narre que não dá.${combate.mapa ? " O código confere o mapa: corpo a corpo só contra quem está ao lado (se der, o personagem avança sozinho até o alvo); à distância precisa de linha de visão. Narre a tentativa sem decidir se acerta." : ""} Se a ação puder ferir um inimigo sem ser um ataque da ficha (derrubar o lustre, empurrar no fosso, explodir o barril), mande em "efeitos" {"alvo":"id do inimigo","dano":"2d6"} (de 1d6 a 3d6) e narre a tentativa e o impacto SEM dizer se ele morre ou cai: o código rola o dano e avisa quem caiu.` : "";
     const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: ${f.nome} (id ${req.uid}) declara a ação: "${acao.replace(/"/g, "'")}"\n${extra}`, ctx.mesa.qualidade || "rapido", 3000, 0.7);
     const { rolagem, combateNovo, ataqueCancelado } = await aplicar(ctx, r, true, req.uid);
     if (combateNovo) await avancarCombate(ctx, null);          // inimigos que ganharam a iniciativa agem já
@@ -1184,9 +1184,10 @@ async function resolverRolagemPendente(ctx, f, valor) {
     salvarMesa(codigo, combate ? { rolagem: null, combate } : { rolagem: null });
     ctx.mesa.combate = combate;
     const fim = combate && R.combateAcabou(combate, ctx.fichas);
+    const estadoAlvos = R.estadoDosAlvos(rol, combate, r2);         // quem ficou de pé e quem caiu: o Mestre não inventa mortes
     if (OPENROUTER_KEY) {
       try {
-        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${veterano.texto ? `\n${veterano.texto}` : ""}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
+        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${estadoAlvos ? `\n${estadoAlvos}` : ""}${veterano.texto ? `\n${veterano.texto}` : ""}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
         const r = await M.perguntar(OPENROUTER_KEY, prompt, ctx.mesa.qualidade || "rapido", 3000, 0.5);
         await aplicar(ctx, { ...r, combate: null, efeitos: [] }, false, f.uid);
       } catch (e) {
@@ -2034,9 +2035,10 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     }
     const ini = combate?.inimigos?.find((i) => i.id === alvoId || R.chave(i.nome) === R.chave(alvoId));
     if (ini && ef.dano) {
-      const rd = R.rolar(String(ef.dano)), v = rd.total;
+      // dano do ambiente num inimigo (lustre, barril): no máximo o de 3d6, para a história não derrubar um chefe de uma vez
+      const rd = R.rolar(String(ef.dano)), v = Math.min(DANO_AMBIENTE_MAX, rd.total);
       ini.pv = Math.max(0, ini.pv - v);
-      registrar(codigo, { tipo: "roll", texto: `${ini.nome} sofre ${v} de dano`, ok: true, dados: { dano: R.resumoDano(rd, v) } });
+      registrar(codigo, { tipo: "roll", texto: `${ini.nome} sofre ${v} de dano${ini.pv <= 0 ? " e cai" : ""}`, ok: true, dados: { dano: R.resumoDano(rd, v) } });
       campos.combate = combate;
     }
   }
@@ -2386,6 +2388,8 @@ function alvoDeCura(ctx, f, alvoPedido, alcance) {
   if (dist > 1) return { erro: `Fora de alcance: chegue ao lado de ${alvo.nome} (está a ${MP.casas(dist)}).` };
   return { alvo };
 }
+
+const DANO_AMBIENTE_MAX = 18;   // efeitos da narração em inimigos (3d6)
 
 /** O Mestre narra em uma frase algo que o código já resolveu (cura, magia de utilidade, item rápido). */
 async function narrarCurto(ctx, uidJogador, evento) {

@@ -969,6 +969,28 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
 }
 
 /**
+ * Como ficou cada inimigo depois de um ataque (o alvo e os outros da área), para o Mestre não narrar
+ * a morte de quem ainda está de pé. Lê a vida já descontada em `combate`. "" quando não é ataque ou não há alvo.
+ */
+function estadoDosAlvos(rol, combate, resultado) {
+  if (rol?.tipo !== "ataque" || !combate?.inimigos) return "";
+  const alvo = combate.inimigos.find((i) => i.id === rol.alvo || i.nome === rol.alvo);
+  const linha = (i, atingido) => {
+    if (i.pv <= 0) return `${i.nome} cai: 0 PV, fora da luta.`;
+    return `${i.nome} ${atingido ? "fica com" : "não foi atingido e segue com"} ${i.pv} de ${i.pvMax ?? i.pv} PV: ${atingido ? "ferido, mas ainda de pé e lutando" : "de pé e lutando"}.`;
+  };
+  const linhas = [];
+  if (alvo) linhas.push(linha(alvo, !!resultado?.sucesso));
+  for (const a of resultado?.area || []) {
+    const outro = combate.inimigos.find((i) => i.id === a.id);
+    if (outro && outro !== alvo) linhas.push(linha(outro, true));
+  }
+  if (!linhas.length) return "";
+  const dePe = linhas.some((l) => !/ cai: 0 PV/.test(l));
+  return `COMO FICARAM OS INIMIGOS (decidido pelo código): ${linhas.join(" ")}${dePe ? " Quem ainda tem PV NÃO morre, não cai e não foge nesta narração: mostre só o ferimento (cambaleia, sangra, recua um passo)." : ""}`;
+}
+
+/**
  * Passa a vez depois que `quemAgiu` terminou (null = ninguém agiu ainda, ex.: combate acabou de começar)
  * e resolve os turnos dos inimigos até chegar a um jogador de pé. Altera `c` e a vida em `fichas`.
  * `opcoes.tatica(inimigo, alvosVivos)` (combate com mapa): move o inimigo e devolve { alvo|null, linhas, bonusCA };
@@ -1075,7 +1097,7 @@ module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
   mod, sinal, d, rolar, resumoDano, bonusPericia, normalizarFicha, inicio: iniciativa,
   criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou,
-  montarRolagem, resolverRolagem, passarVez, chave, acharAtaque,
+  montarRolagem, resolverRolagem, estadoDosAlvos, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
   ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS, MAX_INIMIGOS,
