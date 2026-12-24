@@ -2231,11 +2231,68 @@ function itemGanhoValido(g) {
   return { nome, qtd, tipo, efeito, descricao: texto(g.descricao, 200) };
 }
 
+/**
+ * Cura com item pedida na história ("passo as ataduras no Thorin caído"): o código gasta o item de quem usa e rola
+ * a cura do próprio item. Vale o "usa" do Mestre e também o jeito antigo, em que ele passava a poção para o
+ * inventário de um aliado caído (quem está caído não bebe nada: virava só uma troca de inventário).
+ * Devolve as entradas de "itens" já resolvidas aqui.
+ */
+function curasComItem(ctx, lista, entradas) {
+  const feitos = new Set();
+  const obj = (x) => x && typeof x === "object" && !Array.isArray(x);
+  const curativo = (it) => !!it && /^(cura|mana) /.test(String(it.efeito || ""));
+  for (const mud of lista) {
+    if (!obj(mud) || !obj(mud.usa)) continue;
+    feitos.add(mud);                                              // "usa" nunca vira ganhar ou perder
+    const quem = fichaPorAlvo(ctx, mud.alvo);
+    const it = quem ? R.itemDaFicha(quem, texto(mud.usa.nome, 40)) : null;
+    const alvo = mud.usa.em ? fichaPorAlvo(ctx, mud.usa.em) : quem;
+    if (curativo(it) && alvo) usarCurativo(ctx, quem, it, alvo, entradas);
+  }
+  for (const g of lista) {                                        // o jeito antigo: A perde a poção e o caído B "ganha"
+    if (!obj(g) || feitos.has(g) || !obj(g.ganha)) continue;
+    const alvo = fichaPorAlvo(ctx, g.alvo);
+    if (!alvo || alvo.pv > 0) continue;
+    const p = lista.find((x) => obj(x) && !feitos.has(x) && obj(x.perde) && R.chave(x.perde.nome) === R.chave(g.ganha.nome)
+      && fichaPorAlvo(ctx, x.alvo) && fichaPorAlvo(ctx, x.alvo) !== alvo);
+    const quem = p ? fichaPorAlvo(ctx, p.alvo) : null;
+    const it = quem ? R.itemDaFicha(quem, p.perde.nome) : null;
+    if (!curativo(it) || quem.pv <= 0) continue;
+    feitos.add(g); feitos.add(p);
+    usarCurativo(ctx, quem, it, alvo, entradas);
+  }
+  return feitos;
+}
+/** `f` usa o item de cura (ou de mana) `it` em `alvo`, como o "Usar" do app; no combate com mapa, só ao lado. */
+function usarCurativo(ctx, f, it, alvo, entradas) {
+  if (f.pv <= 0) return;                                          // quem está caído não usa nada
+  if (alvo.uid !== f.uid) {
+    const a = alvoDeCura(ctx, f, alvo.uid, "corpo");
+    if (a.erro) { entradas.push({ tipo: "sys", ok: false, texto: a.erro }); return; }
+  }
+  gastarItem(f, it, 1);
+  const em = alvo.uid !== f.uid ? ` em ${alvo.nome}` : "";
+  if (/^cura /.test(it.efeito)) {
+    const rc = R.rolar(it.efeito.slice(5)), v = rc.total;
+    alvo.pv = Math.min(alvo.pvMax, Math.max(0, alvo.pv) + v);
+    entradas.push({ tipo: "roll", ok: true, texto: `${f.nome} usa ${it.nome}${em}: ${alvo.nome} recupera ${v} PV`,
+      dados: { cura: true, dano: R.resumoDano(rc, v), efeito: { tipo: "cura", de: f.nome, para: alvo.nome, item: true } } });
+  } else {
+    const v = Math.max(0, Math.min(alvo.manaMax - alvo.mana, Number(it.efeito.slice(5)) || 0));
+    alvo.mana += v;
+    entradas.push({ tipo: "roll", ok: true, texto: `${f.nome} usa ${it.nome}${em}: ${alvo.nome} recupera ${v} de ${T.atributoMagiaDoTema(ctx.mesa.tema).toLowerCase()}` });
+  }
+  salvarFicha(ctx.codigo, f);
+  if (alvo !== f) salvarFicha(ctx.codigo, alvo);
+}
+
 /** "itens" da resposta do Mestre: ganhar e perder itens na história (saque, compra, troca, item gasto ou quebrado). */
 function aplicarItens(ctx, lista) {
   const entradas = [];
-  for (const mud of Array.isArray(lista) ? lista.slice(0, 8) : []) {
-    if (!mud || typeof mud !== "object") continue;
+  const todos = Array.isArray(lista) ? lista.slice(0, 8) : [];
+  const resolvidos = curasComItem(ctx, todos, entradas);         // cura com item em alguém (inclusive aliado caído)
+  for (const mud of todos) {
+    if (!mud || typeof mud !== "object" || resolvidos.has(mud)) continue;
     const f = fichaPorAlvo(ctx, mud.alvo);
     if (!f) continue;
     if (mud.ganha) {
