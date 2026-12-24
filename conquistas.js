@@ -42,6 +42,32 @@ const LISTA = [
     desc: "Conclua uma aventura inteira.", descEn: "Finish a whole adventure." },
 ];
 const POR_ID = new Map(LISTA.map((c) => [c.id, c]));
+/**
+ * Leva 27: o cartão de compartilhar a conquista (app 0.2.24) mostra o grau (1, 2 ou 3 estrelas) e o feito no passado.
+ * Vai em `dados.conquista` na linha do diário; app antigo ignora (só lê `dados` em rolagens, efeitos e prêmios).
+ */
+const CARTAO = {
+  primeiro_passo: ["comum", "Começou a primeira aventura.", "Set out on a first adventure."],
+  primeiro_sangue: ["comum", "Venceu o primeiro combate.", "Won a first combat."],
+  veterano: ["lendaria", "Venceu 10 combates.", "Won 10 combats."],
+  critico: ["comum", "Tirou um 20 no dado num ataque.", "Rolled a 20 on an attack."],
+  explosao: ["rara", "Acertou 3 inimigos com um único golpe de área.", "Hit 3 enemies with a single area attack."],
+  cacador: ["rara", "Derrotou um chefe.", "Defeated a boss."],
+  alerta: ["comum", "Acertou um ataque de oportunidade.", "Landed an opportunity attack."],
+  forjador: ["comum", "Encaixou uma joia numa arma, na forja.", "Set a gem into a weapon at the forge."],
+  generoso: ["comum", "Deu uma arma ou peça a alguém do grupo.", "Gave a weapon or gear to a party member."],
+  rico: ["rara", "Juntou 1.000 de ouro.", "Gathered 1,000 gold."],
+  acampamento: ["comum", "Descansou com o grupo até o amanhecer.", "Rested with the party until dawn."],
+  nivel_5: ["rara", "Chegou ao nível 5.", "Reached level 5."],
+  nivel_10: ["lendaria", "Chegou ao nível 10.", "Reached level 10."],
+  nivel_20: ["lendaria", "Chegou ao nível 20.", "Reached level 20."],
+  fim_jornada: ["rara", "Concluiu uma aventura inteira.", "Finished a whole adventure."],
+};
+/** O que o cartão da conquista precisa (id, ícone, nomes, grau e o feito em pt/en). */
+function dadosDoCartao(c) {
+  const [grau, feito, feitoEn] = CARTAO[c.id] || ["comum", "", ""];
+  return { id: c.id, icone: c.icone, nome: c.nome, nomeEn: c.nomeEn, grau, feito, feitoEn };
+}
 const VITORIAS_VETERANO = 10;
 const OURO_RICO = 1000;
 const PV_CHEFE = 40;
@@ -74,7 +100,7 @@ function instalar(d) {
     if (!r.changes) return false;
     const quem = nome || (codigo && d.nomeNaMesa ? d.nomeNaMesa(codigo, uid) : "") || "";
     if (codigo && quem) {
-      registrar(codigo, { tipo: "sys", ok: true, texto: `Conquista de ${quem}: ${c.nome}.` });   // sem dados: só as rolagens têm
+      registrar(codigo, { tipo: "sys", ok: true, texto: `Conquista de ${quem}: ${c.nome}.`, dados: { conquista: dadosDoCartao(c) } });
       broadcast(codigo, "conquista", { uid, id });
     }
     return true;
@@ -139,4 +165,4 @@ function instalar(d) {
     aoConcluir: (codigo) => paraTodos(codigo, "fim_jornada"), aoDescansarEmGrupo: (codigo) => paraTodos(codigo, "acampamento") };
 }
 
-module.exports = { instalar, LISTA, POR_ID, ehChefe, VITORIAS_VETERANO, OURO_RICO };
+module.exports = { instalar, LISTA, POR_ID, CARTAO, dadosDoCartao, ehChefe, VITORIAS_VETERANO, OURO_RICO };

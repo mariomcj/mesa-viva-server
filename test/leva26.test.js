@@ -198,6 +198,10 @@ test("conquistas: começar a aventura, ouro e nível; a lista sai no idioma do a
   assert.equal(l.lista.find((c) => c.id === "veterano").progresso, 0);
   const codigo = await mesaEmJogo([dave]);
   assert.ok((await textos(codigo, dave)).includes("Conquista de Dave: Primeiro passo."));
+  // leva 27: a linha leva o grau e o feito para o cartão de compartilhar
+  const linha = (await get(`/api/mesa/${codigo}/log`, { token: dave.token })).d.find((e) => e.texto === "Conquista de Dave: Primeiro passo.");
+  assert.deepEqual(linha.dados?.conquista, { id: "primeiro_passo", icone: "flag", nome: "Primeiro passo", nomeEn: "First step", grau: "comum",
+    feito: "Começou a primeira aventura.", feitoEn: "Set out on a first adventure." });
   mudarFicha(codigo, dave.id, { ouro: 1500, nivel: 5, pv: 1 });
   assert.equal((await post("/api/descanso-curto", { codigo }, { token: dave.token })).st, 200);      // salva a ficha
   l = (await get("/api/conquistas", { token: dave.token })).d;
@@ -210,6 +214,15 @@ test("conquistas: começar a aventura, ouro e nível; a lista sai no idioma do a
   const outra = await mesaEmJogo([dave]);
   assert.ok(!(await textos(outra, dave)).some((t) => t.startsWith("Conquista de Dave")));
   assert.equal(EN.traduzir("Conquista de Dave: Bolsa pesada."), "Dave unlocked an achievement: Heavy purse.");
+});
+
+test("conquistas: toda conquista tem grau e feito nos dois idiomas para o cartão (leva 27)", () => {
+  for (const c of CQ.LISTA) {
+    const d = CQ.dadosDoCartao(c);
+    assert.ok(["comum", "rara", "lendaria"].includes(d.grau), c.id);
+    assert.ok(d.feito.endsWith(".") && d.feitoEn.endsWith("."), c.id);
+  }
+  assert.equal(CQ.dadosDoCartao(CQ.POR_ID.get("nivel_20")).grau, "lendaria");
 });
 
 test("conquistas: chefe é quem tem 40 PV ou mais (ou foi marcado pelo Mestre); todas têm nome e descrição nos dois idiomas", () => {

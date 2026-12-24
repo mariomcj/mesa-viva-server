@@ -163,7 +163,8 @@ test("fluxo completo: começar, agir, teste, rolar, diário com sucesso/falha em
   assert.match(roll.texto, /15\+5 = 20/);
   // valores do dado para o app animar
   assert.deepEqual(roll.dados, { d20: 15, bonus: 5, alvo: roll.dados.alvo, contra: "CD", total: 20 });
-  assert.ok(log.filter((e) => e.tipo !== "roll").every((e) => !("dados" in e)));
+  // fora das rolagens, só a conquista leva dados (leva 27: o grau e o feito para o cartão; o app antigo ignora)
+  assert.ok(log.filter((e) => e.tipo !== "roll").every((e) => !("dados" in e) || (Object.keys(e.dados).join() === "conquista" && e.texto.startsWith("Conquista de "))));
 
   await post("/api/configurar-mesa", { codigo, cdVisivel: false }, o);
   assert.equal((await get(`/api/mesa/${codigo}`, o)).d.cdVisivel, false);
