@@ -738,6 +738,9 @@ const FRASES = [
   ["{a} vendeu {n} relíquias (+{m} de ouro).", "{a} sold {n} relics (+{m} gold)."],
   ["{a} vendeu {n} relíquia (+{m} de ouro).", "{a} sold {n} relic (+{m} gold)."],
   ["Você não tem relíquias para vender.", "You have no relics to sell."],
+  ["Foto do dado grande demais.", "The die photo is too large."],
+  ["A foto do dado não é um JPEG válido.", "The die photo is not a valid JPEG."],
+  ["Muitas fotos do dado em pouco tempo.", "Too many die photos in a short time."],
   // leva 27: mercado dos jogadores
   ["{a} pôs à venda {n}× {t} por {m} de ouro.", "{a} put up {n}× {t} for {m} gold."],
   ["{a} pôs à venda {t} por {m} de ouro.", "{a} put up {t} for sale for {m} gold."],

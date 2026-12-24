@@ -235,6 +235,10 @@
   .rMostra { opacity: 0; transition: opacity .2s; } .rMostra.on { opacity: 1; }
   .rConta { margin-top: calc(var(--u) * 1); color: var(--apagado); font-size: calc(var(--u) * 2.1); font-variant-numeric: tabular-nums; }
   .rSelo { font-size: calc(var(--u) * 3.3); font-weight: 800; }
+  /* leva 27: a foto do d20 real, lida pela câmera do celular */
+  .rFoto { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .4); margin-bottom: calc(var(--u) * .8); }
+  .rFoto img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); object-fit: cover; border-radius: calc(var(--u) * 1); border: calc(var(--u) * .3) solid var(--ambar); box-shadow: 0 0 calc(var(--u) * 2) rgba(0,0,0,.6); }
+  .rFoto span { color: var(--apagado); font-size: calc(var(--u) * 1.6); letter-spacing: .08em; text-transform: uppercase; }
   .rSelo.bom { color: var(--bom); } .rSelo.ruim { color: var(--ruim); } .rSelo.critico { color: var(--ambar); }
   .rDano { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.1); margin-top: calc(var(--u) * 1.6); }
   .rDano.muitos .poli { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); } .rDano.muitos .poli span { font-size: calc(var(--u) * 2.2); }
@@ -1570,6 +1574,13 @@
     var anuncio = el('div', '', ''); anuncio.setAttribute('aria-live', 'polite'); anuncio.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'; fundo.appendChild(anuncio);
 
     var d20 = null, conta20 = null, selo20 = null;
+    if (temD20 && typeof d.foto === 'string' && /^(https?:\/\/[^\s"']+)?\/images\/dados\/d20_[a-z0-9_]+\.jpg$/i.test(d.foto)) {
+      var ft = el('div', 'rFoto'), img = el('img');
+      img.src = d.foto; img.alt = tr('Foto do dado', 'Die photo');
+      img.onerror = function () { ft.remove(); };
+      ft.appendChild(img); ft.appendChild(el('span', '', tr('dado real', 'real die')));
+      caixa.appendChild(ft);
+    }
     if (temD20) {
       d20 = { pd: poliedro(20, 'd20 grande'), faces: 20, valor: d.d20 };
       caixa.appendChild(d20.pd.caixa);

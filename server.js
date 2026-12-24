@@ -941,6 +941,7 @@ app.post("/api/gerar-imagem", authMw, limiteIA, async (req, res) => {
 // ── Foto do personagem enviada pelo jogador (alternativa ao retrato gerado pela IA) ──
 // O app recorta (4:5) e reduz a foto antes de mandar; aqui só conferimos que é um JPEG pequeno e guardamos.
 const MAX_FOTO_BYTES = 400 * 1024;
+const FOTOS_DADO = require("./fotos-dado").criar({ base: () => SERVER_BASE_URL });   // leva 27: a foto do d20 real
 const fotosRecentes = new Map();   // uid → envios na última hora
 app.post("/api/foto-personagem", authMw, (req, res) => {
   const b64 = typeof req.body?.imagem === "string" ? req.body.imagem.replace(/^data:image\/jpeg;base64,/, "") : "";
@@ -1184,10 +1185,13 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
   if (!rol || rol.jogador !== req.uid) return erro(res, 400, "Não há rolagem pendente para você.");
   const f = ctx.fichas[req.uid];
   if (!f) return erro(res, 400, "Personagem não encontrado.");
+  // leva 27: a foto do d20 real lido pela câmera (só com o valor; o dano continua sendo sorteado aqui)
+  const foto = valor !== null ? FOTOS_DADO.guardar(req.body?.foto, req.uid) : undefined;
+  if (foto?.erro) return erro(res, 400, foto.erro);
   const msgTrava = travar(codigo, req.uid, ctx.mesa.membros[req.uid] || f.nome);
   if (msgTrava) return erro(res, 409, msgTrava);
   try {
-    const r2 = await resolverRolagemPendente(ctx, f, valor);
+    const r2 = await resolverRolagemPendente(ctx, f, valor, { foto: foto?.url });
     res.json({ natural: r2.natural, total: r2.total, sucesso: r2.sucesso, dano: r2.dano ?? null });
   } catch (e) { console.error("[rolar]", e); erro(res, 502, msgErro(e)); }
   finally { destravar(codigo); }
@@ -1197,7 +1201,7 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
  * Resolve a rolagem pendente de `f` (o d20 do app, `valor`, ou sorteado): diário, Mestre narra e o turno anda.
  * Usada pela rota /api/rolar e pela IA que joga pelo ausente. Quem chama trava e destrava a mesa.
  */
-async function resolverRolagemPendente(ctx, f, valor) {
+async function resolverRolagemPendente(ctx, f, valor, { foto } = {}) {
   const codigo = ctx.codigo, rol = ctx.mesa.rolagem;
   {
     let natural = valor ?? R.d(20);
@@ -1213,7 +1217,7 @@ async function resolverRolagemPendente(ctx, f, valor) {
       tipo: "roll", texto: `${f.nome} · ${rol.rotulo}: ${r2.natural}${R.sinal(rol.bonus)} = ${r2.total} vs ${rol.tipo === "ataque" && !rol.area?.todos ? "CA" : "CD"} ${rol.cd}${valor !== null ? " (dado real)" : ""}`,
       res: r2.selo || (rol.area?.todos ? `${r2.dano ?? 0} de dano` : r2.dano !== undefined ? `acertou, ${r2.dano} de dano` : r2.sucesso ? "sucesso" : "falha"),
       ok: r2.sucesso,
-      dados: r2.dados,
+      dados: foto ? { ...(r2.dados || {}), foto } : r2.dados,       // leva 27: a foto do d20 real (diário e TV)
     });
     for (const aviso of r2.avisos || []) registrar(codigo, { tipo: "sys", texto: aviso });
     // o preço do sucesso por pouco ou a complicação da falha, sorteados aqui; o Mestre só narra

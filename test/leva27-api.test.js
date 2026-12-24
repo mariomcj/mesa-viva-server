@@ -270,6 +270,44 @@ test("loja: vender todas as relíquias de uma vez", async () => {
   assert.equal((await post("/api/loja/vender-reliquias", { codigo }, { token: Ana.token })).st, 409);
 });
 
+test("d20 real pela câmera: a foto vai junto com o valor, fica no diário; sem valor, a foto é ignorada", async () => {
+  const fs = require("fs"), path = require("path");
+  const codigo = await mesaCom(["Ana"]);
+  const { Ana } = gente;
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString("base64");
+  let r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
+  assert.ok(r.d.rolagem, JSON.stringify(r.d));
+  assert.equal((await post("/api/rolar", { codigo, valor: 17, foto: "nao-e-jpeg" }, { token: Ana.token })).st, 400, "foto inválida recusa");
+  r = await post("/api/rolar", { codigo, valor: 17, foto: jpeg }, { token: Ana.token });
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal(r.d.natural, 17);
+  const linha = db.prepare("SELECT texto, dados FROM log WHERE codigo = ? AND tipo = 'roll' ORDER BY id DESC LIMIT 1").get(codigo);
+  const dados = JSON.parse(linha.dados);
+  assert.match(dados.foto, /\/images\/dados\/d20_\d+_[a-z0-9]+\.jpg$/);
+  assert.equal(dados.d20, 17);
+  assert.match(linha.texto, /\(dado real\)/);
+  const arq = path.join(__dirname, "..", "public", "images", "dados", dados.foto.split("/").pop());
+  assert.ok(fs.existsSync(arq));
+  fs.unlinkSync(arq);
+});
+
+test("fotos do dado: apaga as de mais de 7 dias", () => {
+  const fs = require("fs"), path = require("path"), os = require("os");
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "dados-"));
+  let t = 1_000_000_000_000;
+  const FD = require("../fotos-dado").criar({ pasta, agora: () => t });
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString("base64");
+  const velha = FD.guardar(jpeg, "u1").url.split("/").pop();
+  fs.utimesSync(path.join(pasta, velha), (t - 8 * 86400_000) / 1000, (t - 8 * 86400_000) / 1000);
+  t += 2 * 3600_000;
+  const nova = FD.guardar(jpeg, "u1").url.split("/").pop();
+  assert.ok(!fs.existsSync(path.join(pasta, velha)), "a velha saiu");
+  assert.ok(fs.existsSync(path.join(pasta, nova)));
+  assert.equal(FD.guardar(undefined, "u1"), undefined);
+  assert.ok(FD.guardar("x".repeat(300 * 1024), "u1").erro);
+  fs.rmSync(pasta, { recursive: true, force: true });
+});
+
 // ── Mercado dos jogadores ──
 test("mercado: sugere o que a loja paga e mostra o que ela cobra; anunciar reserva o item; comprar troca ouro e item de uma vez", async () => {
   const codigo = await mesaCom(["Ana", "Bia"]);
