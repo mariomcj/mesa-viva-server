@@ -144,7 +144,7 @@ test("saque: armas por raridade, nome com o bônus, e a lendária só em nível 
   }
   assert.ok(daClasse > 3000 * 0.88, `da classe: ${daClasse}`);
   assert.equal(NV.valorDeVenda(R.normalizarItem(FLAMEJANTE)), 180);
-  assert.equal(NV.valorDeVenda({ nome: "Espada longa", qtd: 1, tipo: "equipamento" }), 0, "a arma comum da criação a loja não compra");
+  assert.equal(NV.valorDeVenda({ nome: "Espada longa", qtd: 1, tipo: "equipamento" }), 5, "leva 27: a arma comum da criação vende pelo valor-base");
 });
 
 test("entregarArma e trocarArmasEntre: a única arma em mãos fica; numa troca, a recebida entra no lugar", () => {

@@ -437,7 +437,9 @@ function normalizarItem(it, semente = "") {
   // joia da forja (leva 25): a que o servidor criou ou uma pelo nome ("Rubi lapidado", "Safira")
   const joia = !arma && !peca && !TIPOS_RAPIDOS.includes(tipoFinal) ? FJ.joiaDoCodigo(it.joia)?.codigo || FJ.joiaPeloNome(nome) : "";
   if (joia && !raridade) raridade = FJ.joiaDoCodigo(joia).raridade;
-  return { nome, qtd, tipo: joia ? "outro" : tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}), ...(joia ? { joia } : {}) };
+  // leva 27: item da história (o Mestre deu e marcou, ou o jogo não reconheceu): não vende
+  const origem = it.origem === "historia" && !arma && !peca && !joia && !TIPOS_RAPIDOS.includes(tipoFinal) && tipoFinal !== "municao" ? { origem: "historia" } : {};
+  return { nome, qtd, tipo: joia ? "outro" : tipoFinal, efeito, descricao: safeStr(it.descricao, "", 200), ...(raridade ? { raridade } : {}), ...(arma ? { arma } : {}), ...(peca ? { peca } : {}), ...(joia ? { joia } : {}), ...origem };
 }
 
 /** Dados extras de dano que uma arma especial pode ter. */
@@ -1057,9 +1059,12 @@ function estadoDosAlvos(rol, combate, resultado) {
  * `opcoes.foge(inimigo, c, alvosVivos)` => o inimigo foge em vez de agir, `opcoes.bonusCA(alvo)` => CA extra do alvo,
  * `opcoes.bonusFixoCA(alvo)` => CA de talentos e subclasse, `opcoes.aoAcertar(inimigo, alvo, dano, c)` => linhas extras
  * depois de um golpe que acertou (pode mudar a vida dos dois).
+ * `opcoes.umInimigo` (leva 27): para depois que um inimigo agiu, se a vez seguinte ainda é de outro inimigo de pé;
+ * aí `ocorrido.maisInimigos` fica true e quem chamou continua depois de uma pausa (os inimigos agem um por vez).
  */
 function passarVez(c, fichas, quemAgiu, opcoes = {}) {
   const ocorrido = [];
+  let agiu = false;
   const lista = Object.values(fichas);
   const avancar = () => { c.vez = (Number(c.vez) || 0) + 1; if (c.vez >= c.ordem.length) { c.vez = 0; c.rodada = (c.rodada || 1) + 1; } };
   const anotar = (linhas) => { for (const l of linhas || []) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } }); };
@@ -1089,6 +1094,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     }
     const inimigo = c.inimigos.find((i) => i.id === atual.id);
     if (!inimigo || inimigo.pv <= 0) { avancar(); continue; }
+    if (opcoes.umInimigo && agiu) { ocorrido.maisInimigos = true; break; }   // o próximo inimigo age depois da pausa
+    agiu = true;
     if (opcoes.inicioDoTurno) {
       const t = opcoes.inicioDoTurno(inimigo, "ini", c) || {};
       anotar(t.linhas);

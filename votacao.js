@@ -21,6 +21,8 @@
  * Descansar até amanhã (leva 26): POST /api/mesa/:codigo/descansar abre uma votação do tipo "descanso"
  * ("Descansar até amanhã?" — Sim / Ainda não). Se o "Sim" tiver mais votos que o "Ainda não", o dia vira
  * (d.descanso.aplicar: vida e mana cheias, descanso curto de volta). Empate: o grupo segue sem descansar.
+ * Leva 27: no descanso, encerrar antes de todos votarem só com mais da metade dos jogadores da mesa já votando
+ * (quem abriu e o dono seguem a mesma regra), e quem abriu ou o dono podem cancelar a qualquer momento: fecha sem descansar.
  */
 "use strict";
 
@@ -65,11 +67,17 @@ const temPrazo = (v) => Number.isFinite(v?.ate) && v.ate > 0;
  * O que sai para o app e para a projeção (os votos de cada um ficam visíveis: é uma mesa entre amigos).
  * `faltam`: uids de quem ainda precisa votar. Sem prazo, o "ate" é só para o relógio do app antigo.
  */
-function publica(v, agora, faltam) {
+/** Votos que o descanso precisa para poder ser encerrado antes de todos votarem: mais da metade dos jogadores da mesa. */
+const minimoParaEncerrar = (jogadores) => Math.floor(Math.max(1, Number(jogadores) || 1) / 2) + 1;
+
+function publica(v, agora, faltam, jogadores) {
   if (!v || typeof v !== "object" || !Array.isArray(v.opcoes)) return null;
   const ate = temPrazo(v) ? v.ate : agora + RELOGIO_DO_APP_ANTIGO_MS;
+  const votaram = Object.keys(v.votos || {}).length;
   return { id: v.id, pergunta: v.pergunta, opcoes: v.opcoes, votos: v.votos || {}, por: v.por || "", nomePor: v.nomePor || "", origem: v.origem || "jogador",
     ...(v.tipo ? { tipo: v.tipo } : {}),
+    // leva 27: o app mostra "Encerrar (2 de 4 votaram)" e o botão Cancelar
+    ...(v.tipo === "descanso" && jogadores ? { minimoParaEncerrar: minimoParaEncerrar(jogadores), votaram, jogadores, cancelavel: true } : {}),
     ...(temPrazo(v) ? {} : { semPrazo: true }),
     ...(Array.isArray(faltam) ? { faltam } : {}),
     desde: v.desde, ate, restante: Math.max(0, ate - agora) };
@@ -112,6 +120,8 @@ function instalar(d) {
   function faltamVotar(codigo, v) {
     return eleitores(codigo).todos.filter((u) => (v.votos || {})[u] === undefined && !naoTemComoVotar(u));
   }
+  /** O formato público, com o número de jogadores da mesa (para a regra da metade do descanso). */
+  const pub = (codigo, v, faltam) => publica(v, agora(), faltam, eleitores(codigo).todos.length);
   /** Todos os jogadores online desta mesa estão com um app que sabe votar (e há pelo menos um). */
   function todosSabemVotar(codigo) {
     const e = eleitores(codigo);
@@ -180,7 +190,7 @@ function instalar(d) {
     const p = conferirPedido(req.body, texto);
     if (p.erro) return erro(res, 400, p.erro);
     const v = abrir(codigo, p, { uid: req.uid, nome: texto(ficha.nome, 30), origem: "jogador" });
-    res.json({ ok: true, votacao: publica(v, agora(), faltamVotar(codigo, v)) });
+    res.json({ ok: true, votacao: pub(codigo, v, faltamVotar(codigo, v)) });
   });
 
   // ── Descansar até amanhã: a votação que vira o dia ──
@@ -203,7 +213,7 @@ function instalar(d) {
     if (!faltam.length) { fechar(codigo, v); return res.json({ ok: true, encerrada: true }); }
     salvarMesa(codigo, { votacaoGrupo: v });
     broadcast(codigo, "votacao", { id: v.id });
-    res.json({ ok: true, encerrada: false, votacao: publica(v, agora(), faltam) });
+    res.json({ ok: true, encerrada: false, votacao: pub(codigo, v, faltam) });
   });
 
   app.post("/api/mesa/:codigo/votar", authMw, (req, res) => {
@@ -222,7 +232,7 @@ function instalar(d) {
     if (!pendentes.length) { const r = fechar(codigo, v); return res.json({ ok: true, encerrada: true, vencedora: r.vencedora }); }
     salvarMesa(codigo, { votacaoGrupo: v });
     broadcast(codigo, "votacao", { id: v.id });
-    res.json({ ok: true, encerrada: false, votacao: publica(v, agora(), pendentes) });
+    res.json({ ok: true, encerrada: false, votacao: pub(codigo, v, pendentes) });
   });
 
   app.post("/api/mesa/:codigo/votacao/encerrar", authMw, (req, res) => {
@@ -231,8 +241,35 @@ function instalar(d) {
     if (!v) return erro(res, 409, "Não há votação aberta.");
     const dono = db.prepare("SELECT dono FROM mesas WHERE codigo = ?").get(codigo)?.dono;
     if (v.por !== req.uid && dono !== req.uid) return erro(res, 403, "Só quem abriu a votação ou quem criou a mesa pode encerrar.");
+    if (v.tipo === "descanso") {                       // leva 27: só com mais da metade da mesa votando
+      const minimo = minimoParaEncerrar(eleitores(codigo).todos.length);
+      const votaram = Object.keys(v.votos || {}).length;
+      if (votaram < minimo) {
+        const falta = minimo - votaram;
+        return erro(res, 409, `${falta === 1 ? "Falta 1 voto" : `Faltam ${falta} votos`} para encerrar (mais da metade da mesa precisa votar). Você pode cancelar a votação.`);
+      }
+    }
     const r = fechar(codigo, v);
     res.json({ ok: true, encerrada: true, vencedora: r.total ? r.vencedora : null });
+  });
+
+  // leva 27: cancelar o descanso, a qualquer momento, por quem abriu ou pelo dono da mesa (fecha sem descansar)
+  app.post("/api/mesa/:codigo/votacao/cancelar", authMw, (req, res) => {
+    const codigo = mesaDoMembro(req, res); if (!codigo) return;
+    const v = ler(codigo);
+    if (!v) return erro(res, 409, "Não há votação aberta.");
+    if (v.tipo !== "descanso") return erro(res, 409, "Só a votação do descanso pode ser cancelada.");
+    const dono = db.prepare("SELECT dono FROM mesas WHERE codigo = ?").get(codigo)?.dono;
+    if (v.por !== req.uid && dono !== req.uid) return erro(res, 403, "Só quem abriu a votação ou quem criou a mesa pode cancelar.");
+    clearTimeout(temporizadores.get(codigo));
+    temporizadores.delete(codigo);
+    salvarMesa(codigo, { votacaoGrupo: null });
+    const nome = texto(json(db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, req.uid)?.dados)?.nome, 30)
+      || db.prepare("SELECT nome FROM membros WHERE codigo = ? AND uid = ?").get(codigo, req.uid)?.nome || "";
+    registrar(codigo, { tipo: "sys", texto: `Votação cancelada${nome ? ` por ${nome}` : ""}: "${v.pergunta}". O grupo segue sem descansar.` });
+    broadcast(codigo, "votacao", { id: v.id, fim: true });
+    broadcast(codigo, "atualizar", {});
+    res.json({ ok: true, cancelada: true });
   });
 
   // ── Mestre ──
@@ -264,14 +301,14 @@ function instalar(d) {
       // quem faltava saiu da mesa (ou um app antigo deixou de contar): ninguém mais a esperar, fecha
       const faltam = faltamVotar(codigo, v);
       if (!faltam.length && Object.keys(v.votos || {}).length) { fechar(codigo, v); v = null; }
-      else mesa.votacao = publica(v, agora(), faltam);
+      else mesa.votacao = pub(codigo, v, faltam);
     }
   }
 
   const aoReiniciar = (codigo) => { clearTimeout(temporizadores.get(codigo)); temporizadores.delete(codigo); salvarMesa(codigo, { votacaoGrupo: null }); };
 
-  const lerPublica = (codigo) => { const v = ler(codigo); return v ? publica(v, agora(), faltamVotar(codigo, v)) : null; };
+  const lerPublica = (codigo) => { const v = ler(codigo); return v ? pub(codigo, v, faltamVotar(codigo, v)) : null; };
   return { aoNarrar, mesaPublica, aoReiniciar, anotarApp, todosSabemVotar, ler: lerPublica };
 }
 
-module.exports = { instalar, conferirPedido, apurar, publica, DURACAO_MS, RELOGIO_DO_APP_ANTIGO_MS };
+module.exports = { instalar, conferirPedido, apurar, publica, minimoParaEncerrar, DURACAO_MS, RELOGIO_DO_APP_ANTIGO_MS };

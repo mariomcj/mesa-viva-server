@@ -721,6 +721,37 @@ const FRASES = [
   ["Falta ouro: combinar custa {n}.", "Not enough gold: combining costs {n}."],
   ["{a} funde 3 {t} em {u} (−{n} de ouro).", "{a} fuses 3 {t} into {u} (−{n} gold)."],
   ["{a} funde 3 {t} em {u}.", "{a} fuses 3 {t} into {u}."],
+  // leva 27: inimigos um por vez e a votação do descanso
+  ["Os inimigos estão agindo. Espere a sua vez.", "The enemies are acting. Wait for your turn."],
+  ["Falta 1 voto para encerrar (mais da metade da mesa precisa votar). Você pode cancelar a votação.", "1 more vote needed to close (more than half the table must vote). You can cancel the vote."],
+  ["Faltam {n} votos para encerrar (mais da metade da mesa precisa votar). Você pode cancelar a votação.", "{n} more votes needed to close (more than half the table must vote). You can cancel the vote."],
+  ["Só a votação do descanso pode ser cancelada.", "Only the rest vote can be cancelled."],
+  ["Só quem abriu a votação ou quem criou a mesa pode cancelar.", "Only whoever opened the vote or the table owner can cancel it."],
+  ["Votação cancelada por {a}: \"{b}\". O grupo segue sem descansar.", "Vote cancelled by {a}: \"{b}\". The party keeps going without resting."],
+  ["Votação cancelada: \"{b}\". O grupo segue sem descansar.", "Vote cancelled: \"{b}\". The party keeps going without resting."],
+  // leva 27: itens
+  ["{t} é um item da história: não dá para vender.", "{t} is a story item: it can't be sold."],
+  ["{a} jogou fora {n}× {t}.", "{a} threw away {n}× {t}."],
+  ["{a} jogou fora {t}.", "{a} threw away {t}."],
+  ["{t} está em suas mãos: troque de arma antes.", "{t} is in your hands: switch weapons first."],
+  ["Você está vestindo {t}: tire antes.", "You're wearing {t}: take it off first."],
+  ["{a} vendeu {n} relíquias (+{m} de ouro).", "{a} sold {n} relics (+{m} gold)."],
+  ["{a} vendeu {n} relíquia (+{m} de ouro).", "{a} sold {n} relic (+{m} gold)."],
+  ["Você não tem relíquias para vender.", "You have no relics to sell."],
+  // leva 27: mercado dos jogadores
+  ["{a} pôs à venda {n}× {t} por {m} de ouro.", "{a} put up {n}× {t} for {m} gold."],
+  ["{a} pôs à venda {t} por {m} de ouro.", "{a} put up {t} for sale for {m} gold."],
+  ["{a} tirou {t} do mercado.", "{a} took {t} off the market."],
+  ["{a} comprou {n}× {t} de {c} por {m} de ouro.", "{a} bought {n}× {t} from {c} for {m} gold."],
+  ["{a} comprou {t} de {c} por {m} de ouro.", "{a} bought {t} from {c} for {m} gold."],
+  ["{t} está em uso: troque ou tire antes de anunciar.", "{t} is in use: switch or take it off before listing it."],
+  ["O preço vai de 1 a {n} de ouro.", "The price goes from 1 to {n} gold."],
+  ["Você já tem {n} anúncios: cancele um antes.", "You already have {n} listings: cancel one first."],
+  ["Esse anúncio já saiu do mercado.", "That listing is no longer on the market."],
+  ["Só quem anunciou pode cancelar.", "Only the seller can cancel it."],
+  ["Seu inventário está cheio: libere espaço antes.", "Your inventory is full: free up space first."],
+  ["Esse anúncio é seu: cancele em vez de comprar.", "That listing is yours: cancel it instead of buying."],
+  ["Quem anunciou saiu da mesa: o anúncio saiu do mercado.", "The seller left the table: the listing was removed."],
 ];
 
 /** Trechos que aparecem dentro de outras frases (rolagens e golpes dos inimigos). */

@@ -16,6 +16,7 @@ const { WebSocketServer } = require("ws");
 
 const R = require("./regras");
 const C = require("./catalogo");
+const IU = require("./itens-uteis");      // leva 27: todo item com uso ou venda
 const AR = require("./area");
 const TT = require("./tatica");   // combate tático (0.2.22): flanco, ajuda, esquivar, disparada, desengajar
 const M = require("./mestre");
@@ -322,9 +323,9 @@ function limparDigitando(codigo) {
 }
 
 // Carrega mesa + fichas + log recente (null se a mesa não existe ou se uid não é membro)
-function carregar(codigo, uid) {
+function carregar(codigo, uid, { sistema = false } = {}) {
   const m = db.prepare("SELECT * FROM mesas WHERE codigo = ?").get(codigo);
-  if (!m || !ehMembro(codigo, uid)) return null;
+  if (!m || (!sistema && !ehMembro(codigo, uid))) return null;   // sistema: o servidor age sozinho (os inimigos, leva 27)
   m.combate = json(m.combate);
   m.rolagem = json(m.rolagem);
   m.processando = json(m.processando);
@@ -344,7 +345,7 @@ function carregar(codigo, uid) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -416,6 +417,8 @@ function destravar(codigo) { salvarMesa(codigo, { processando: null }); NV?.fech
 let NV = null;
 /** Conquistas da conta (leva 26); preenchido depois das rotas. */
 let CQ = null;
+/** Mercado dos jogadores (leva 27); preenchido depois das rotas. */
+let MK = null;
 // Melhorias só de servidor (memória, clima, elementos, condições, fundos, uso): ligadas mais abaixo
 let MH = null;
 // Votação do grupo e projeção da mesa (TV): ligadas mais abaixo
@@ -781,6 +784,7 @@ app.post("/api/reiniciar-mesa", authMw, (req, res) => {
   try { VET.aoReiniciar(codigo); } catch (e) { console.error("[veterano]", e.message); }
   PR?.aoReiniciar(codigo);
   VT.aoReiniciar(codigo);
+  MK?.aoReiniciar(codigo);                                          // leva 27: os itens anunciados voltam aos donos
   try { RT.aoReiniciar(codigo); } catch (e) { console.error("[ritmo]", e.message); }
   broadcast(codigo, "reinicio", {});
   res.json({ ok: true });
@@ -1976,6 +1980,9 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   mesa.processando = json(mesa.processando);
   if (mesa.processando && agora() - mesa.processando.desde >= TRAVA_MS) mesa.processando = null;
   mesa.cdVisivel = mesa.cdVisivel !== 0;
+  // leva 27: o mercado vai pela rota própria (GET /api/mesa/:codigo/mercado); aqui só quantos anúncios há
+  mesa.mercadoAnuncios = (() => { try { const l = json(mesa.mercado); return Array.isArray(l) ? l.length : 0; } catch { return 0; } })();
+  delete mesa.mercado;
   mesa.dadosReais = mesa.dadosReais !== 0;                                 // leva 25: o app esconde "Vou rolar um dado real"
   mesa.fogoAmigo = mesa.fogoAmigo !== 0;                                   // combate tático: a magia de área pega aliados
   mesa.acoesRaciais = EF.ACOES_RACIAIS;                                      // leva 25: botões de raça (o uso no combate fica em combate.racial)
@@ -2242,8 +2249,12 @@ function aplicarItens(ctx, lista) {
       if (!g) { console.log(`[itens] recusado: ${JSON.stringify(mud.ganha).slice(0, 200)}`); continue; }
       const existente = R.itemDaFicha(f, g.nome);
       if (existente) existente.qtd = Math.min(R.MAX_QTD, existente.qtd + g.qtd);
-      else if (f.inventario.length < R.MAX_ITENS) f.inventario.push(g);
-      else continue;
+      else if (f.inventario.length < R.MAX_ITENS) {
+        // leva 27: o que o Mestre marcou como da história, ou o jogo não reconhece, não vende (mas dá para usar e jogar fora)
+        const origem = IU.origemAoGanhar(R.normalizarItem(g, f.uid), mud.ganha.historia === true || mud.ganha.historia === "true",
+          { ehArma: (n) => !!C.armaDoAtaque(n), ehReliquia: (n) => Object.values(require("./novidades").RELIQUIAS).some((x) => R.chave(x.nome) === R.chave(n)) });
+        f.inventario.push(origem ? { ...g, origem } : g);
+      } else continue;
       entradas.push({ tipo: "sys", texto: `${f.nome} ganhou ${g.qtd}× ${existente ? existente.nome : g.nome}.` });
     } else if (mud.perde && typeof mud.perde === "object") {
       const qtd = mud.perde.qtd === undefined || mud.perde.qtd === null ? 1 : Number(mud.perde.qtd);
@@ -2354,6 +2365,7 @@ async function conferirVez(ctx, uidJogador, res, status = 409) {
   const vez = R.vezAtual(combate);
   if (!vez) return true;
   if (combate.pausado) { erro(res, status, "Combate pausado. Retome para agir."); return false; }
+  if (vez.tipo !== "pj" && inimigosAgindo(combate)) { erro(res, status, "Os inimigos estão agindo. Espere a sua vez."); return false; }
   const atu = ctx.fichas[vez.id];
   const expirou = !AU.configDaMesa(ctx.mesa).ativo && combate.inicioVez && agora() - combate.inicioVez > TEMPO_VEZ_MS;
   if (vez.tipo !== "pj" || !atu || atu.pv <= 0 || (expirou && vez.id !== uidJogador)) {
@@ -2798,6 +2810,26 @@ function ganharXp(ctx, f, quanto) {
   salvarFicha(ctx.codigo, f);
 }
 
+// ── Inimigos um por vez (leva 27): antes, todos agiam no mesmo instante e as telas recebiam tudo junto ──
+const { pausaDosInimigos } = require("./inimigos-pausa");
+/** A fase dos inimigos ficou no meio por mais que isto (servidor reiniciou?): quem tentar agir destrava o combate. */
+const INIMIGOS_PARADOS_MS = 30_000;
+const inimigosAgindo = (c) => !!c?.inimigosAgindo && agora() - c.inimigosAgindo < INIMIGOS_PARADOS_MS;
+function agendarInimigos(codigo, ms, tentativa = 0) {
+  const t = setTimeout(() => { continuarInimigos(codigo, tentativa).catch((e) => console.error("[inimigos]", e)); }, ms);
+  t.unref?.();
+}
+/** O próximo inimigo age: trava a mesa como uma ação (se alguém está no meio de algo, tenta de novo logo). */
+async function continuarInimigos(codigo, tentativa) {
+  const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
+  if (!c?.inimigosAgindo) return;
+  if (travar(codigo, "_inimigos", "")) { if (tentativa < 60) agendarInimigos(codigo, 500, tentativa + 1); return; }
+  try {
+    const ctx = carregar(codigo, null, { sistema: true });
+    if (ctx) await avancarCombate(ctx, null);
+  } finally { destravar(codigo); }
+}
+
 /** Passa a vez depois de `quemAgiu` (null = ninguém), resolve os turnos dos inimigos e narra. */
 async function avancarCombate(ctx, quemAgiu) {
   const codigo = ctx.codigo;
@@ -2813,23 +2845,33 @@ async function avancarCombate(ctx, quemAgiu) {
     const vezAntes = chaveVez();
     if (combate.mapa) MP.completarPosicoes(combate);
     const turno = VET.comMoral(MH.opcoesDeTurno(ctx));          // condições com duração, fuga e rendição pela moral (veterano.js) e CA de quem está protegido
+    const pausa = pausaDosInimigos(combate);                     // leva 27: um inimigo por vez, com pausa (0 = todos de uma vez)
     const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
-      ...PG.opcoesDeTurno((expr) => R.rolar(expr).total) }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
+      ...PG.opcoesDeTurno((expr) => R.rolar(expr).total), umInimigo: pausa > 0 }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
     for (const l of EF.depoisDoTurno(combate)) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });   // a muralha cai
     PR?.turnoDosInimigos(codigo, combate, ocorrido.map((o) => o.log.texto), ctx.fichas);   // prêmios: o turno dos inimigos não tem dono (só os ataques de oportunidade)
     try { CQ?.aoOcorrer(codigo, ocorrido, ctx.fichas); } catch (e) { console.error("[conquistas]", e.message); }   // acertou um ataque de oportunidade
     if (chaveVez() !== vezAntes || (combate.mapa && !combate.deslocamento)) zerarDeslocamento(combate, ctx.fichas); // a vez mudou: deslocamento novo
     if (chaveVez() !== vezAntes) combate.turno = null;                                                               // e turno novo
     turnoDe(combate);
+    // leva 27: as linhas de cada inimigo se juntam até o fim da fase dos inimigos, e o Mestre narra tudo de uma vez
+    const linhasDaFase = [...(Array.isArray(combate.linhasInimigos) ? combate.linhasInimigos : []), ...ocorrido.map((o) => o.linha)].slice(-60);
+    if (ocorrido.maisInimigos) { combate.inimigosAgindo = agora(); combate.linhasInimigos = linhasDaFase; }
+    else { delete combate.inimigosAgindo; delete combate.linhasInimigos; }
     for (const f of Object.values(ctx.fichas)) if (f.pv !== antes[f.uid] || turno.mudadas.has(f)) salvarFicha(codigo, f);
     salvarMesa(codigo, { combate });
     ctx.mesa.combate = combate;
     // ok = bom para o grupo; movimentos (ok null) são neutros
     for (const o of ocorrido) registrar(codigo, { tipo: o.log.tipo || "roll", texto: o.log.texto, ok: o.log.ok == null ? null : !o.log.ok, ...(o.log.dados ? { dados: o.log.dados } : {}) });
-    if (ocorrido.length && OPENROUTER_KEY) {
+    if (ocorrido.maisInimigos) {                                  // o próximo inimigo age depois da pausa; a narração fica para o fim
+      broadcast(codigo, "atualizar", {});
+      agendarInimigos(codigo, pausa);
+      return;
+    }
+    if (linhasDaFase.length && OPENROUTER_KEY) {
       const prox = R.vezAtual(combate);
       try {
-        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${ocorrido.map((o) => o.linha).join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${prox.nome}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
+        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${linhasDaFase.join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${prox.nome}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
         if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
         aplicarArco(codigo, r, ctx.fichas);
       } catch (e) {
@@ -2845,11 +2887,12 @@ async function avancarCombate(ctx, quemAgiu) {
     MH.aoFimDoCombate(ctx);
     VET.aoFimDoCombate(ctx, combate);                                // quem se rendeu vira prisioneiro
     try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // pergunta ao dono: gerar o vídeo?
-    PR?.aoFimDoCombate(ctx, combate, vivos.length > 0);             // prêmios da batalha: os títulos no diário e o cartão (sem IA)
+    const premiados = PR?.aoFimDoCombate(ctx, combate, vivos.length > 0);   // prêmios da batalha: os títulos no diário e o cartão (sem IA)
     if (vivos.length) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
       for (const f of vivos) ganharXp(ctx, f, 25);
-      NV.aoVencer(ctx, vivos, combate.inimigos);
+      // leva 27: o Herói da Batalha ganha uma 4ª opção de saque (incomum ou melhor)
+      NV.aoVencer(ctx, vivos, combate.inimigos, { heroi: (Array.isArray(premiados) && premiados.find((x) => x.id === "heroi")?.uid) || "" });
       try { CQ?.aoVencer(codigo, vivos, combate.inimigos); } catch (e) { console.error("[conquistas]", e.message); }
     } else {
       // ninguém fica preso numa mesa sem jogadores de pé
@@ -2887,6 +2930,10 @@ require("./painel").instalar({ app, db, adminMw, erro, json, T });
 const idiomaDe = (req) => M.idiomaValido(req.get("x-idioma"));
 PG.instalar({ app, db, authMw, mesaDoMembro, salvarFicha, registrar, broadcast, erro, json, R, idiomaDe });
 PUSH = require("./push").instalar({ app, db, authMw, erro, json, R });
+// Mercado dos jogadores (leva 27): anunciar, cancelar e comprar itens de quem está na mesma mesa
+MK = require("./mercado").instalar({ app, db, authMw, mesaDoMembro, carregar, salvarMesa, salvarFicha, registrar, broadcast, erro, json, texto, agora,
+  ocupada: (mesa) => !!(mesa.processando && agora() - (json(mesa.processando)?.desde || mesa.processando?.desde || 0) < TRAVA_MS),
+  NV: require("./novidades"), R, IU, push: () => PUSH, idiomaDe });
 // Aventura de treino (leva 26): o Mestre ensina fazendo
 M.acrescentarAoContexto(AV.contextoDoTreino);
 VT = require("./votacao").instalar({ app, db, authMw, mesaDoMembro, salvarMesa, registrar, broadcast, erro, json, texto, agora, M, janelaOnlineMs: ONLINE_WINDOW_MS,
@@ -3130,7 +3177,9 @@ if (require.main === module) {
     console.log(`   Painel admin: ${ADMIN_PASS ? "✅ ativo" : "⛔ desativado (defina ADMIN_PASS)"}`);
     console.log(`   DB: ${DB_PATH}\n`);
     setInterval(() => { try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch (e) {} }, 600_000).unref();
+    // leva 27: a fase dos inimigos que ficou no meio quando o servidor parou continua sozinha
+    try { for (const r of db.prepare("SELECT codigo FROM mesas WHERE combate LIKE '%\"inimigosAgindo\"%'").all()) agendarInimigos(r.codigo, 2000); } catch (e) { console.error("[inimigos]", e.message); }
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR, continuarInimigos };

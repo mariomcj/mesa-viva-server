@@ -13,6 +13,7 @@ const FJ = require("./forja");
 const PG = require("./progressao");
 const C = require("./catalogo");
 const EQ = require("./equipamentos");
+const IU = require("./itens-uteis");
 
 // ── Raridade ──
 const RARIDADES = ["comum", "incomum", "raro", "epico", "lendario"];
@@ -123,6 +124,31 @@ function gerarSaque(ficha, rng = Math.random) {
   ];
 }
 
+/**
+ * Leva 27: a 4ª opção do Herói da Batalha. Tipo sorteado (poção ou tônico, joia, arma ou peça) e raridade pelas chances do
+ * nível, nunca abaixo de incomum. A joia que o nível ainda não usa desce de qualidade (joiaDoSaque): se cair em comum, vira outra coisa.
+ */
+function opcaoDoHeroi(ficha, rng = Math.random) {
+  const nivel = ficha?.nivel || 1;
+  let r = sortearRaridade(nivel, rng);
+  if (r === "comum") r = "incomum";
+  const tipos = ["frasco", "joia", "arma", "peca"];
+  let tipo = tipos[Math.min(tipos.length - 1, Math.floor(rng() * tipos.length))];
+  let op = null;
+  if (tipo === "joia") {
+    const j = FJ.joiaDoSaque(nivel, r, rng);
+    if (j && j.raridade !== "comum") op = { tipo: "item", raridade: j.raridade, item: j };
+    else tipo = "arma";
+  }
+  if (!op && tipo === "frasco") {
+    const tonico = R.ehConjurador(ficha?.classe) && rng() < 0.5;
+    op = { tipo: "item", raridade: r, item: itemDe((tonico ? TONICOS : POCOES)[r], r) };
+  }
+  if (!op && tipo === "arma") op = { tipo: "item", raridade: r, item: gerarArma(ficha, r, rng) };
+  if (!op) op = { tipo: "item", raridade: r, item: EQ.gerarPeca(ficha, r, rng) };
+  return { ...op, heroi: true };
+}
+
 /** Ouro que cada personagem de pé ganha numa vitória. */
 function ouroDaVitoria(ficha, inimigos, rng = Math.random) {
   return 6 + 3 * (ficha?.nivel || 1) + 2 * Math.min(8, inimigos || 1) + Math.floor(rng() * 6);
@@ -180,7 +206,10 @@ const nomeNoIdioma = (nome, idioma) => (idioma === "en" && NOMES_EN[nome]) || no
 
 const PRECO_POCAO = { comum: 25, incomum: 60, raro: 140, epico: 300, lendario: 700 };
 const PRECO_TONICO = { comum: 15, incomum: 45, raro: 110, epico: 240, lendario: 550 };
-/** Quanto a loja paga por um item da ficha: relíquias pelo valor cheio, poções e tônicos por 40% do preço. 0 = não compra. */
+/**
+ * Quanto a loja paga por um item da ficha: relíquias pelo valor cheio, poções e tônicos por 40% do preço; o resto pelo
+ * valor-base (leva 27: todo item vende). 0 = não compra: só o item da história.
+ */
 function valorDeVenda(item) {
   if (item?.joia) return FJ.valorDeVenda(item.joia);                                // joia da forja
   if (item?.arma) return (VALOR_DA_ARMA[item.raridade] || VALOR_DA_ARMA.comum)      // arma do saque (com as joias engastadas)
@@ -195,7 +224,8 @@ function valorDeVenda(item) {
     if (igual(TONICOS[r])) return Math.floor(PRECO_TONICO[r] * 0.4);
   }
   const l = LOJA.find((x) => igual(x.item));
-  return l ? Math.max(1, Math.floor(l.preco * 0.4)) : 0;
+  if (l) return Math.max(1, Math.floor(l.preco * 0.4));
+  return IU.valorBase(item);                                                           // leva 27: corda, tocha, munição, tesouro...
 }
 
 /** Põe o item na ficha (soma se já tiver). false se o inventário está cheio. */
@@ -324,8 +354,8 @@ function instalar(d) {
     const m = db.prepare("SELECT bestiario, dia FROM mesas WHERE codigo = ?").get(codigo);
     if (m) salvarMesa(codigo, { bestiario: anotarEncontro(json(m.bestiario), inimigos, Math.max(1, Number(m.dia) || 1)) });
   }
-  /** Vitória: cada personagem de pé ganha ouro e 3 opções de saque para escolher uma. */
-  function aoVencer(ctx, vivos, inimigos) {
+  /** Vitória: cada personagem de pé ganha ouro e 3 opções de saque para escolher uma; o Herói da Batalha, 4 (leva 27). */
+  function aoVencer(ctx, vivos, inimigos, { heroi = "" } = {}) {
     const m = db.prepare("SELECT bestiario, saque FROM mesas WHERE codigo = ?").get(ctx.codigo);
     const saque = saqueDaMesa(m || {});
     const partes = [];
@@ -334,6 +364,7 @@ function instalar(d) {
       f.ouro = Math.min(99999, (f.ouro || 0) + ouro);
       salvarFicha(ctx.codigo, f);
       saque[f.uid] = gerarSaque(f);
+      if (heroi && f.uid === heroi) saque[f.uid].push(opcaoDoHeroi(f));
       partes.push(`${f.nome} +${ouro}`);
     }
     salvarMesa(ctx.codigo, { saque, bestiario: anotarDerrotas(json(m?.bestiario), inimigos) });
@@ -456,7 +487,7 @@ function instalar(d) {
     const it = R.itemDaFicha(f, texto(req.body?.item, 40));
     if (!it) return erro(res, 409, "Você não tem esse item.");
     const valor = valorDeVenda(it);
-    if (!valor) return erro(res, 409, `A loja não compra ${it.nome}.`);
+    if (!valor) return erro(res, 409, IU.daHistoria(it) ? `${it.nome} é um item da história: não dá para vender.` : `A loja não compra ${it.nome}.`);
     if (it.qtd <= 1 && R.armasEquipadas(f).some((e) => R.chave(e.ataque.nome) === R.chave(it.nome))) return erro(res, 409, `${it.nome} está em suas mãos: troque de arma antes de vender.`);
     if (it.qtd <= 1 && Object.values(f.equipados || {}).some((n) => R.chave(n) === R.chave(it.nome))) return erro(res, 409, `Você está vestindo ${it.nome}: tire antes de vender.`);
     const nome = it.nome;
@@ -468,6 +499,48 @@ function instalar(d) {
     registrar(codigo, { tipo: "sys", texto: `${f.nome} vendeu ${nome} (+${valor} de ouro).` });
     broadcast(codigo, "ficha", { uid: f.uid });
     res.json({ ok: true, ouro: f.ouro });
+  });
+
+  // ── Vender todas as relíquias de uma vez (leva 27: a aba Vender da loja) ──
+  app.post("/api/loja/vender-reliquias", authMw, (req, res) => {
+    const p = preparar(req, res); if (!p) return;
+    const { codigo, f } = p;
+    const nomes = new Set(Object.values(RELIQUIAS).map((r) => R.chave(r.nome)));
+    const vendidas = f.inventario.filter((it) => nomes.has(R.chave(it.nome)));
+    if (!vendidas.length) return erro(res, 409, "Você não tem relíquias para vender.");
+    let total = 0, qtd = 0;
+    for (const it of vendidas) { total += valorDeVenda(it) * it.qtd; qtd += it.qtd; }
+    f.inventario = f.inventario.filter((it) => !vendidas.includes(it));
+    f.equipamento = R.equipamentoDerivado(f.inventario);
+    f.ouro = Math.min(99999, (f.ouro || 0) + total);
+    salvarFicha(codigo, f);
+    registrar(codigo, { tipo: "sys", texto: `${f.nome} vendeu ${qtd} ${qtd === 1 ? "relíquia" : "relíquias"} (+${total} de ouro).` });
+    broadcast(codigo, "ficha", { uid: f.uid });
+    res.json({ ok: true, ouro: f.ouro, qtd, total });
+  });
+
+  // ── Jogar fora (leva 27): libera espaço; o item da história também pode (o app avisa antes) ──
+  app.post("/api/item/descartar", authMw, (req, res) => {
+    const codigo = mesaDoMembro(req, res); if (!codigo) return;
+    const ctx = carregar(codigo, req.uid);
+    const f = ctx.fichas[req.uid];
+    if (!f) return erro(res, 400, "Crie seu personagem.");
+    if (ocupada(ctx.mesa)) return erro(res, 409, "Espere o Mestre terminar de narrar.");
+    const it = R.itemDaFicha(f, texto(req.body?.item, 40));
+    if (!it) return erro(res, 409, "Você não tem esse item.");
+    const pedido = Number(req.body?.qtd);
+    const qtd = Number.isInteger(pedido) && pedido >= 1 ? Math.min(pedido, it.qtd) : it.qtd;      // sem qtd: a pilha toda
+    const sobra = it.qtd - qtd;
+    if (sobra <= 0 && R.armasEquipadas(f).some((e) => R.chave(e.ataque.nome) === R.chave(it.nome))) return erro(res, 409, `${it.nome} está em suas mãos: troque de arma antes.`);
+    if (sobra <= 0 && Object.values(f.equipados || {}).some((n) => R.chave(n) === R.chave(it.nome))) return erro(res, 409, `Você está vestindo ${it.nome}: tire antes.`);
+    const nome = it.nome;
+    it.qtd = sobra;
+    if (it.qtd <= 0) f.inventario = f.inventario.filter((x) => x !== it);
+    f.equipamento = R.equipamentoDerivado(f.inventario);
+    salvarFicha(codigo, f);
+    registrar(codigo, { tipo: "sys", texto: `${f.nome} jogou fora ${qtd > 1 ? `${qtd}× ` : ""}${nome}.` });
+    broadcast(codigo, "ficha", { uid: f.uid });
+    res.json({ ok: true, qtd });
   });
 
   // ── Descanso curto (uma vez por dia do jogo) ──
@@ -568,7 +641,7 @@ function instalar(d) {
 
 module.exports = {
   RARIDADES, NOME_RARIDADE, POCOES, TONICOS, RELIQUIAS, LOJA, chancesDeRaridade, sortearRaridade, gerarSaque, ouroDaVitoria,
-  CHANCE_ARMA, BONUS_DA_RARIDADE, VALOR_DA_ARMA, gerarArma, itemDaArma, ARMAS_DA_LOJA, PRECO_ARMA_LOJA, PRECO_PECA_LOJA, lojaDaFicha,
+  CHANCE_ARMA, BONUS_DA_RARIDADE, VALOR_DA_ARMA, gerarArma, itemDaArma, opcaoDoHeroi, ARMAS_DA_LOJA, PRECO_ARMA_LOJA, PRECO_PECA_LOJA, lojaDaFicha,
   precoDaEstalagem, valorDeVenda, guardarItem, descansoCurto, especie, anotarEncontro, anotarDerrotas, bestiarioPublico,
   ehMarco, tipoDoMarco, promptEpilogo, normalizarEpilogo, nomeNoIdioma, instalar,
 };

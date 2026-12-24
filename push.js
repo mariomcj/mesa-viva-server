@@ -131,6 +131,23 @@ function instalar({ app, db, authMw, erro, json, R, fcm = criarFcm(), agora = Da
     })).then((n) => n.reduce((x, y) => x + y, 0));
   }
 
+  /**
+   * Aviso avulso para os aparelhos de um jogador (leva 27: "Bia comprou seu Rubi"), sem o intervalo do "Sua vez".
+   * `textos`: { pt: { titulo, texto }, en: { titulo, texto } }. Não espera nem falha quem chamou.
+   */
+  function avisar(codigo, uid, textos, dados = {}) {
+    if (!fcm || !textos?.pt) return Promise.resolve(0);
+    const aparelhos = db.prepare("SELECT token, idioma FROM push_tokens WHERE uid = ?").all(uid);
+    return Promise.all(aparelhos.map(async (a) => {
+      try {
+        const t = (a.idioma === "en" && textos.en) || textos.pt;
+        const r = await fcm.enviar(a.token, { titulo: t.titulo, texto: t.texto, dados: { codigo, ...dados } });
+        if (r === "invalido") db.prepare("DELETE FROM push_tokens WHERE token = ?").run(a.token);
+        return r === "ok" ? 1 : 0;
+      } catch (e) { console.log(`[push] ${e.message}`); return 0; }
+    })).then((n) => n.reduce((x, y) => x + y, 0)).catch(() => 0);
+  }
+
   /** Chamado ao gravar o combate: se a vez passou a ser de um jogador (ou o combate voltou da pausa na vez dele), avisa. */
   function aoGravarCombate(codigo, antes, depois) {
     const b = vezDeJogador(depois, R.vezAtual);
@@ -142,7 +159,7 @@ function instalar({ app, db, authMw, erro, json, R, fcm = criarFcm(), agora = Da
     return p;
   }
 
-  return { aoGravarCombate, avisarVez, ativo: !!fcm };
+  return { aoGravarCombate, avisarVez, avisar, ativo: !!fcm };
 }
 
 module.exports = { instalar, criarFcm, textoDaVez, vezDeJogador };

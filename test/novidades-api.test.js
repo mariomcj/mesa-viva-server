@@ -179,7 +179,8 @@ test("regras: raridade, saque e venda", () => {
   assert.equal(R.efeitoDeItem("mana 99"), null);
   assert.equal(NV.valorDeVenda({ nome: "Estatueta de jade" }), 70);
   assert.equal(NV.valorDeVenda({ nome: "Poção de cura" }), 10);
-  assert.equal(NV.valorDeVenda({ nome: "Corda" }), 0);
+  assert.equal(NV.valorDeVenda({ nome: "Corda" }), 2, "leva 27: todo item vende (a corda pelo valor-base)");
+  assert.equal(NV.valorDeVenda({ nome: "Chave da cripta" }), 0, "menos o item da história");
   assert.equal(NV.especie("Goblin 2"), "Goblin");
 });
 
@@ -207,7 +208,9 @@ test("vitória: ouro, saque para escolher uma opção e bestiário", async () =>
 
   // cada um só vê o próprio saque; o bestiário não vai na mesa
   const m = (await get(`/api/mesa/${codigo}`, o)).d;
-  assert.equal(m.saque.length, 3, `saque com ${m.saque.length} opções`);     // consumível, arma e peça
+  // consumível, arma e peça; a Ana lutou sozinha e é a Heroína da Batalha: ganha a 4ª opção (leva 27)
+  assert.equal(m.saque.length, m.saque.some((x) => x.heroi) ? 4 : 3, `saque com ${m.saque.length} opções`);
+  assert.ok(m.saque.slice(0, 3).every((x) => !x.heroi));
   assert.equal(m.bestiario, undefined);
   assert.equal((await get(`/api/mesa/${codigo}`, { token: beto.token })).d.saque, null);
   assert.equal((await post("/api/saque", { codigo, indice: 0 }, { token: beto.token })).st, 409);
