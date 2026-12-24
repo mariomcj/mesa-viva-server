@@ -40,9 +40,10 @@ const MAX_ENCAIXES = 3;
 /** Potência: nível mínimo e preço de cada degrau. */
 const POTENCIA = { 1: { nivel: 4, preco: 150 }, 2: { nivel: 10, preco: 600 }, 3: { nivel: 16, preco: 2000 } };
 const DESCONTO_ARTIFICE = 0.25;
-/** A loja vende as duas qualidades mais simples. */
-const QUALIDADES_DA_LOJA = ["lascada", "imperfeita"];
-const PRECO_NA_LOJA = { lascada: 15, imperfeita: 60 };
+/** A loja vende todas as qualidades (pedido do usuário em 2026-12-24; até então só lascada e imperfeita), por cerca de 1,2 vez o valor
+ * (a lascada, 1,5): ela paga 40% na compra, então não dá lucro comprar e revender. Combinar três de baixo ainda sai mais barato até a impecável. */
+const QUALIDADES_DA_LOJA = QUALIDADES.map((q) => q.id);
+const PRECO_NA_LOJA = { lascada: 15, imperfeita: 60, lapidada: 120, impecavel: 600, perfeita: 1200 };
 
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const qualidade = (id) => QUALIDADES.find((q) => q.id === id) || null;

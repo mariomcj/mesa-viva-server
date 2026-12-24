@@ -286,6 +286,11 @@ test("forja: arma especial do saque com elemento usa um encaixe; o saque e a loj
   assert.ok(joias > 20, `joias no saque: ${joias}/200`);
   const loja = NV.lojaDaFicha(ficha({ classe: "Monge" }));
   assert.ok(loja.some((l) => l.id === "joia:rubi:lascada" && l.preco === 15));
+  // todas as qualidades à venda, 6 joias × 5, e a loja nunca paga mais do que cobra
+  const joiasDaLoja = loja.filter((l) => l.item.joia);
+  assert.equal(joiasDaLoja.length, 30);
+  assert.ok(loja.some((l) => l.id === "joia:onix:perfeita" && l.preco === 1200 && l.item.raridade === "lendario"));
+  for (const l of joiasDaLoja) assert.ok(FJ.valorDeVenda(l.item.joia) < l.preco, l.id);
   assert.ok(loja.some((l) => l.id === "arma:Manoplas"), "a loja vende armas para o Monge");
   assert.ok(NV.lojaDaFicha(ficha({ classe: "Artífice" })).some((l) => l.id === "arma:Pistola"));
 });

@@ -163,7 +163,7 @@ function lojaDaFicha(f) {
     .map((a) => ({ id: `arma:${a.nome}`, preco: PRECO_ARMA_LOJA, item: itemDaArma(f, a, RARIDADE_DA_LOJA) }));
   const pecas = EQ.PECAS_NOVAS.filter((p) => EQ.veste(classe, p))
     .map((p) => ({ id: `peca:${p.base}`, preco: PRECO_PECA_LOJA, item: EQ.itemDaPeca(p, RARIDADE_DA_LOJA, classe) }));
-  return [...LOJA, ...FJ.lojaDeJoias(), ...(classe ? [...armas, ...pecas] : [])];   // leva 25: joias lascadas e imperfeitas
+  return [...LOJA, ...FJ.lojaDeJoias(), ...(classe ? [...armas, ...pecas] : [])];   // leva 25: joias (hoje de todas as qualidades)
 }
 
 /** Serviço: uma noite na estalagem recupera toda a vida e a mana de quem paga. */
