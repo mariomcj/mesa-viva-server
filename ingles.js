@@ -259,6 +259,9 @@ const FRASES = [
   ["Ataque de oportunidade! {a} golpeia {b}, que se afasta ({t}): {k}{x}", "Opportunity attack! {a} strikes {b}, who moves away ({t}): {k}{x}"],
   ["Ataque de oportunidade! {a} golpeia {b}, que se afasta: {k}{x}", "Opportunity attack! {a} strikes {b}, who moves away: {k}{x}"],
   ["Conquista de {a}: {t}.", "{a} unlocked an achievement: {t}."],
+  // ── presente de Natal (2026-12-24) ──
+  ["Presente de Natal para {a}: {n} de ouro e {t}!", "Christmas gift for {a}: {n} gold and {t}!"],
+  ["Presente de Natal para {a}: {n} de ouro!", "Christmas gift for {a}: {n} gold!"],
   ["O grupo descansa até o amanhecer.", "The party rests until dawn."],
   ["O grupo decide seguir sem descansar.", "The party decides to keep going without resting."],
   ["O descanso é para durante a aventura.", "Resting is for during the adventure."],
