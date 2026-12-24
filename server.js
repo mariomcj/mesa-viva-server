@@ -416,6 +416,7 @@ function destravar(codigo) { salvarMesa(codigo, { processando: null }); NV?.fech
 let NV = null;
 /** Conquistas da conta (leva 26); preenchido depois das rotas. */
 let CQ = null;
+let NT = null;   // presente de Natal (natal.js): 24 e 25/12, um por conta por dia
 // Melhorias só de servidor (memória, clima, elementos, condições, fundos, uso): ligadas mais abaixo
 let MH = null;
 // Votação do grupo e projeção da mesa (TV): ligadas mais abaixo
@@ -2851,6 +2852,7 @@ async function avancarCombate(ctx, quemAgiu) {
       for (const f of vivos) ganharXp(ctx, f, 25);
       NV.aoVencer(ctx, vivos, combate.inimigos);
       try { CQ?.aoVencer(codigo, vivos, combate.inimigos); } catch (e) { console.error("[conquistas]", e.message); }
+      try { NT?.aoVencer(codigo, vivos); } catch (e) { console.error("[natal]", e.message); }   // presente de Natal: ouro e uma joia rara
     } else {
       // ninguém fica preso numa mesa sem jogadores de pé
       for (const f of Object.values(ctx.fichas)) { f.pv = 1; salvarFicha(codigo, f); }
@@ -2869,6 +2871,8 @@ require("./avisos-email").instalar({ app, db, authMw, adminMw, erro, baseUrl: ()
 // ── Conquistas da conta (leva 26): marcos que valem em todas as mesas; lista em GET /api/conquistas ──
 CQ = require("./conquistas").instalar({ app, db, authMw, registrar, broadcast,
   nomeNaMesa: (codigo, uid) => json(db.prepare("SELECT dados FROM fichas WHERE codigo = ? AND uid = ?").get(codigo, uid)?.dados)?.nome || "" });
+// ── Presente de Natal (2026-12-24): quem vencer um combate em 24 ou 25/12 ganha ouro e uma joia rara, um por dia ──
+NT = require("./natal").instalar({ db, registrar, salvarFicha, agora });
 // ── Forja de armas com joias (leva 25): só fora de combate, como a loja ──
 FJ.instalar({ app, authMw, mesaDoMembro, carregar, salvarFicha, registrar, broadcast, erro, texto, idiomaDe: (req) => M.idiomaValido(req.get("x-idioma")),
   aoForjar: (codigo, f) => CQ?.dar(f.uid, "forjador", codigo, f.nome),
@@ -3133,4 +3137,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR, natal: NT };
