@@ -34,6 +34,7 @@ LIMITES DE AÇÃO (o que cada um pode usar):
 - Magias custam mana: sem mana suficiente, a magia não sai.
 - Item gasto, quebrado, perdido, entregue ou trocado na narração vai em "itens" com "perde". Item conseguido (saque, compra, presente, troca) vai em "itens" com "ganha".
 - Não mande "efeitos" de cura que viriam de um item ou de uma magia que o personagem não tem. O próprio jogo aplica poções e magias usadas pelo app.
+- Usar um item de cura (poção, ataduras, tônico) em si ou em outro personagem, inclusive num aliado caído com 0 PV: mande em "itens" {"alvo":"id de quem usa","usa":{"nome":"nome exato do item","em":"id de quem recebe"}}. O código gasta o item e rola a cura dele. Não passe o item para o inventário do outro e não mande "efeitos" de cura por isso. Narre o gesto sem dizer quanto curou.
 
 AGÊNCIA E IMPROVISO:
 - Prepare situações, não roteiros. Diga "sim" ou "sim, mas" sempre que puder.
@@ -183,7 +184,7 @@ Exemplo 6 (o objetivo do ato 1 foi cumprido: a história vira para o ato 2, e um
   "teste": null ou {"tipo":"pericia","pericia":"nome exato da perícia","cd":13,"motivo":"curto"} ou {"tipo":"salvaguarda","atributo":"for|des|con|int|sab|car","cd":13,"motivo":"curto"} ou {"tipo":"ataque","ataque":"nome exato de um ataque da ficha de quem age","alvo":"id do inimigo"},
   "combate": null ou {"inimigos":[{"nome":"Goblin 1","tipo":"espécie da criatura em 1 ou 2 palavras, minúsculas, sem número (goblin, lobo, bandido)","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo|distancia","x":5,"y":2}],"mapa":{"descricao":"str","colunas":10,"linhas":14,"terreno":[{"tipo":"obstaculo|cobertura|dificil|agua|abismo","x":3,"y":5,"l":2,"a":1,"nome":"str"}]},"posicoes":{"id do personagem":{"x":4,"y":12}}},
   "efeitos": [] ou [{"alvo":"id do personagem","cura":"1d8+3"} ou {"alvo":"id","dano":"2d6"}] — dano e cura que vêm da história (armadilha, veneno, um curandeiro NPC), nunca de item ou magia que o personagem não tem; no combate, o alvo do dano pode ser o id de um inimigo (lustre que cai, barril que explode), e o código diz se ele cai,
-  "itens": [] ou [{"alvo":"id","ganha":{"nome":"str","qtd":1,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura NdM+K ou vazio","descricao":"str"}} ou {"alvo":"id","perde":{"nome":"str","qtd":1}}],
+  "itens": [] ou [{"alvo":"id","ganha":{"nome":"str","qtd":1,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura NdM+K ou vazio","descricao":"str"}} ou {"alvo":"id","perde":{"nome":"str","qtd":1}} ou {"alvo":"id de quem usa","usa":{"nome":"item de cura da ficha","em":"id de quem recebe"}}],
   "novo_dia": false, ou true quando a história passa uma noite ou um dia (só fora de combate),
   "ato": null, ou o número do PRÓXIMO ato (2 ou 3) somente quando o objetivo do ato atual acabou de ser cumprido nesta narração — um ato por vez,
   "ajuste_arco": null ou "uma frase curta: como o restante da história muda por causa das escolhas do grupo",

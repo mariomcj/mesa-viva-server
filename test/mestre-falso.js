@@ -126,6 +126,13 @@ function decidir(prompt) {
       { alvo: "ninguem", ganha: { nome: "Ouro", qtd: 1, tipo: "outro" } },
       { alvo: uid, ganha: { nome: "Moeda de prata", qtd: 3, tipo: "outro", efeito: "" } }] };
     if (a.includes("quebro a corda")) return { narracao: "A corda arrebenta.", itens: [{ alvo: uid, perde: { nome: "corda", qtd: 1 } }, { alvo: uid, perde: { nome: "Lança", qtd: 1 } }] };
+    // cura com item num aliado: "passo a pocao" do jeito antigo (troca de inventário), "enfaixo" com o "usa" novo
+    const outroPj = [...prompt.matchAll(/^- .+? \[id (\w+)\]: /gm)].map((x) => x[1]).find((id) => !id.startsWith("ini_") && id !== uid);
+    if (a.includes("passo a pocao")) return { narracao: "Você leva o frasco aos lábios do aliado.", itens: [
+      { alvo: uid, perde: { nome: "Poção de cura", qtd: 1 } }, { alvo: outroPj, ganha: { nome: "Poção de cura", qtd: 1, tipo: "pocao", efeito: "cura 2d4+2" } }] };
+    if (a.includes("enfaixo")) return { narracao: "Você enfaixa o ferimento.", itens: [{ alvo: uid, usa: { nome: "Ataduras limpas", em: outroPj } }] };
+    if (a.includes("dou a pocao")) return { narracao: "Você entrega o frasco.", itens: [
+      { alvo: uid, perde: { nome: "Poção de cura", qtd: 1 } }, { alvo: outroPj, ganha: { nome: "Poção de cura", qtd: 1, tipo: "pocao", efeito: "cura 2d4+2" } }] };
     if (a.includes("dinamite")) return { narracao: "Você revira a mochila, mas não há dinamite nenhuma ali." };
     if (emCombate && a.includes("golpeio")) return { narracao: "Você golpeia!", teste: { tipo: "ataque", ataque: ataque.toUpperCase(), alvo } };
     if (emCombate && /atac|ataco/.test(a)) return { narracao: "Você avança!", teste: { tipo: "ataque", ataque, alvo } };
