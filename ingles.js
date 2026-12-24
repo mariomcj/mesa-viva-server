@@ -741,6 +741,7 @@ const FRASES = [
   ["Foto do dado grande demais.", "The die photo is too large."],
   ["A foto do dado não é um JPEG válido.", "The die photo is not a valid JPEG."],
   ["Muitas fotos do dado em pouco tempo.", "Too many die photos in a short time."],
+  ["{a} entrega {n}× {t} a {c}.", "{a} hands {n}× {t} to {c}."],
   // leva 27: mercado dos jogadores
   ["{a} pôs à venda {n}× {t} por {m} de ouro.", "{a} put up {n}× {t} for {m} gold."],
   ["{a} pôs à venda {t} por {m} de ouro.", "{a} put up {t} for sale for {m} gold."],

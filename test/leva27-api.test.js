@@ -308,6 +308,26 @@ test("fotos do dado: apaga as de mais de 7 dias", () => {
   fs.rmSync(pasta, { recursive: true, force: true });
 });
 
+test("dar item: qualquer item vai para o colega (até o da história); a arma na mão fica", async () => {
+  const codigo = await mesaCom(["Ana", "Bia"]);
+  const { Ana, Bia } = gente;
+  const fa = fichaDb(codigo, Ana.id);
+  fa.inventario.push({ nome: "Tochas", qtd: 4, tipo: "outro" }, { nome: "Carta do barão", qtd: 1, tipo: "outro", origem: "historia" });
+  gravarFicha(codigo, Ana.id, fa);
+  let r = await post("/api/dar-item", { codigo, para: Bia.id, item: "Tochas", qtd: 3 }, { token: Ana.token });
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal(fichaDb(codigo, Ana.id).inventario.find((i) => i.nome === "Tochas").qtd, 1);
+  assert.equal(fichaDb(codigo, Bia.id).inventario.find((i) => i.nome === "Tochas").qtd, 3);
+  r = await post("/api/dar-item", { codigo, para: Bia.id, item: "Carta do barão" }, { token: Ana.token });
+  assert.equal(r.st, 200);
+  assert.equal(fichaDb(codigo, Bia.id).inventario.find((i) => i.nome === "Carta do barão").origem, "historia", "a marca vai junto");
+  assert.ok((await linhasDoLog(codigo, Ana)).includes("Ana entrega 3× Tochas a Bia."));
+  const arma = fichaDb(codigo, Ana.id).ataques[0].nome;
+  if (fichaDb(codigo, Ana.id).inventario.some((i) => i.nome === arma && i.qtd === 1)) {
+    assert.equal((await post("/api/dar-item", { codigo, para: Bia.id, item: arma }, { token: Ana.token })).st, 409);
+  }
+});
+
 // ── Mercado dos jogadores ──
 test("mercado: sugere o que a loja paga e mostra o que ela cobra; anunciar reserva o item; comprar troca ouro e item de uma vez", async () => {
   const codigo = await mesaCom(["Ana", "Bia"]);

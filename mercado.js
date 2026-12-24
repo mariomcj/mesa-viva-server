@@ -72,7 +72,8 @@ function instalar(d) {
       posso: (f?.inventario || []).map((it) => {
         const motivo = motivoNaoAnuncia(f, it);
         return { item: it.nome, nome: NV.nomeNoIdioma(it.nome, idioma), qtd: it.qtd, raridade: it.raridade || "comum",
-          sugerido: Math.max(1, NV.valorDeVenda(it)), naLoja: precoNaLoja(f, it), ...(motivo ? { motivo } : {}) };
+          sugerido: Math.max(1, NV.valorDeVenda(it)), naLoja: precoNaLoja(f, it),
+          ...(motivo ? { motivo, bloqueio: IU.daHistoria(it) ? "historia" : "emUso" } : {}) };
       }),
     });
   });

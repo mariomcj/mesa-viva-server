@@ -1521,6 +1521,38 @@ app.post("/api/enviar-peca", authMw, (req, res) => {
   res.json({ ok: true, item: copia.nome });
 });
 
+/**
+ * Dá qualquer item do inventário a outro personagem ({ para: uid, item, qtd }) — leva 27, o menu "⋮" do inventário.
+ * A arma na mão e a peça vestida (a última unidade) ficam: troque ou tire antes. O item da história também pode ir.
+ */
+app.post("/api/dar-item", authMw, (req, res) => {
+  const p = prepararEntrega(req, res, req.body?.para); if (!p) return;
+  const { codigo, f, outro } = p;
+  const item = R.itemDaFicha(f, texto(req.body?.item, 40));
+  if (!item) return erro(res, 409, "Você não tem esse item.");
+  const pedido = Number(req.body?.qtd);
+  const qtd = Number.isInteger(pedido) && pedido >= 1 ? Math.min(pedido, item.qtd) : 1;
+  if (qtd >= item.qtd && R.armasEquipadas(f).some((e) => R.chave(e.ataque.nome) === R.chave(item.nome))) return erro(res, 409, `${item.nome} está em suas mãos: troque de arma antes.`);
+  if (qtd >= item.qtd && Object.values(f.equipados || {}).some((n) => R.chave(n) === R.chave(item.nome))) return erro(res, 409, `Você está vestindo ${item.nome}: tire antes.`);
+  outro.inventario = Array.isArray(outro.inventario) ? outro.inventario : [];
+  const igual = R.itemDaFicha(outro, item.nome);
+  if (igual ? igual.qtd + qtd > R.MAX_QTD : outro.inventario.length >= R.MAX_ITENS) return erro(res, 409, `O inventário de ${outro.nome} está cheio.`);
+  const copia = JSON.parse(JSON.stringify({ ...item, qtd }));
+  item.qtd -= qtd;
+  if (item.qtd <= 0) f.inventario = f.inventario.filter((x) => x !== item);
+  if (igual) igual.qtd += qtd;
+  else outro.inventario.push(copia);
+  f.equipamento = R.equipamentoDerivado(f.inventario);
+  outro.equipamento = R.equipamentoDerivado(outro.inventario);
+  salvarFicha(codigo, R.normalizarFicha(f, f.uid));
+  salvarFicha(codigo, R.normalizarFicha(outro, outro.uid));
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} entrega ${qtd > 1 ? `${qtd}× ` : ""}${copia.nome} a ${outro.nome}.`, ok: true });
+  CQ?.dar(f.uid, "generoso", codigo, f.nome);
+  broadcast(codigo, "ficha", { uid: f.uid });
+  broadcast(codigo, "ficha", { uid: outro.uid });
+  res.json({ ok: true, item: copia.nome, qtd });
+});
+
 /** Propõe trocar uma arma sua por uma do outro ({ para: uid, oferece, pede }); o outro aceita ou recusa. */
 app.post("/api/propor-troca", authMw, (req, res) => {
   const p = prepararEntrega(req, res, req.body?.para); if (!p) return;

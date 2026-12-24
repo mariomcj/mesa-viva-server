@@ -192,6 +192,33 @@ function lojaDaFicha(f) {
   return [...LOJA, ...FJ.lojaDeJoias(), ...(classe ? [...armas, ...pecas] : [])];   // leva 25: joias (hoje de todas as qualidades)
 }
 
+/**
+ * A categoria do item nas abas da loja e no inventário (leva 27): consumivel, arma, peca, joia, reliquia ou outro.
+ * Relíquia: as do saque e as peças antigas vendáveis sem uso (a loja paga o valor cheio).
+ */
+function categoriaDoItem(it) {
+  if (!it) return "outro";
+  if (it.joia) return "joia";
+  if (it.arma || C.armaDoAtaque?.(it.nome)) return "arma";
+  if (it.peca) return "peca";
+  if (it.tipo === "pocao" || it.tipo === "rapido" || it.tipo === "municao") return "consumivel";
+  if (Object.values(RELIQUIAS).some((r) => R.chave(r.nome) === R.chave(it.nome))) return "reliquia";
+  return "outro";
+}
+/** Arma na mão ou peça vestida (a última unidade): a loja não compra até trocar ou tirar. */
+function emUso(f, it) {
+  if (!f || !it || it.qtd > 1) return false;
+  return R.armasEquipadas(f).some((e) => R.chave(e.ataque.nome) === R.chave(it.nome)) || Object.values(f.equipados || {}).some((n) => R.chave(n) === R.chave(it.nome));
+}
+/** Pedra e qualidade de uma joia da loja ("rubi:lapidada"), com o nível mínimo para engastar. */
+function dadosDaJoia(joia, idioma = "pt") {
+  const [pedra, qualidade] = String(joia || "").split(":");
+  const q = FJ.QUALIDADES.find((x) => x.id === qualidade);
+  const j = FJ.JOIAS[pedra];
+  return { pedra, qualidade, nivelMin: q?.nivel || 1, nomePedra: j ? (idioma === "en" ? j.nomeEn : j.nome) : pedra,
+    nomeQualidade: q ? (idioma === "en" ? q.en : q.f) : qualidade, dado: q?.dado || "" };
+}
+
 /** Serviço: uma noite na estalagem recupera toda a vida e a mana de quem paga. */
 const precoDaEstalagem = (ficha) => 15 + 5 * (ficha?.nivel || 1);
 const NOMES_EN = {
@@ -452,10 +479,14 @@ function instalar(d) {
       // joias só para o app com a forja (0.2.16+27): o antigo mostraria 12 itens que não tem onde usar
       itens: lojaDaFicha(f).filter((l) => !l.item.joia || require("./aviso-versao").buildDoApp(req.get("x-app-build")) >= 27).map((l) => ({ id: l.id, preco: l.preco, nome: nomeNoIdioma(l.item.nome, idioma), tipo: l.item.tipo, efeito: l.item.efeito,
         raridade: l.item.raridade, ...(l.item.arma ? { categoria: "arma", descricao: l.item.descricao } : {}),
-        ...(l.item.joia ? { categoria: "joia", descricao: l.item.descricao } : {}),
+        ...(l.item.joia ? { categoria: "joia", descricao: l.item.descricao, ...dadosDaJoia(l.item.joia, idioma) } : {}),
         ...(l.item.peca ? { categoria: "peca", espaco: l.item.peca.espaco, descricao: l.item.descricao, texto: EQ.textoDaPeca(l.item.peca, idioma) } : {}) })),
       estalagem: { preco: precoDaEstalagem(f) },
-      vender: (f?.inventario || []).map((it) => ({ item: it.nome, nome: nomeNoIdioma(it.nome, idioma), qtd: it.qtd, valor: valorDeVenda(it), raridade: it.raridade || "comum" })).filter((v) => v.valor > 0),
+      vender: (f?.inventario || []).map((it) => ({ item: it.nome, nome: nomeNoIdioma(it.nome, idioma), qtd: it.qtd, valor: valorDeVenda(it), raridade: it.raridade || "comum",
+        categoria: categoriaDoItem(it), ...(emUso(f, it) ? { emUso: true } : {}) })).filter((v) => v.valor > 0),
+      // leva 27 (loja em abas): o nível do herói (as joias acima dele ficam marcadas) e o que ele está vestindo
+      nivel: f?.nivel || 1,
+      vestindo: f?.equipados && typeof f.equipados === "object" ? f.equipados : {},
     });
   });
   app.post("/api/loja/comprar", authMw, (req, res) => {
@@ -642,6 +673,6 @@ function instalar(d) {
 module.exports = {
   RARIDADES, NOME_RARIDADE, POCOES, TONICOS, RELIQUIAS, LOJA, chancesDeRaridade, sortearRaridade, gerarSaque, ouroDaVitoria,
   CHANCE_ARMA, BONUS_DA_RARIDADE, VALOR_DA_ARMA, gerarArma, itemDaArma, opcaoDoHeroi, ARMAS_DA_LOJA, PRECO_ARMA_LOJA, PRECO_PECA_LOJA, lojaDaFicha,
-  precoDaEstalagem, valorDeVenda, guardarItem, descansoCurto, especie, anotarEncontro, anotarDerrotas, bestiarioPublico,
+  precoDaEstalagem, valorDeVenda, categoriaDoItem, dadosDaJoia, guardarItem, descansoCurto, especie, anotarEncontro, anotarDerrotas, bestiarioPublico,
   ehMarco, tipoDoMarco, promptEpilogo, normalizarEpilogo, nomeNoIdioma, instalar,
 };
