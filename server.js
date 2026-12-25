@@ -1189,6 +1189,8 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
   // leva 27: a foto do d20 real lido pela câmera (só com o valor; o dano continua sendo sorteado aqui)
   const foto = valor !== null ? FOTOS_DADO.guardar(req.body?.foto, req.uid) : undefined;
   if (foto?.erro) return erro(res, 400, foto.erro);
+  // dado real só com a foto: ela vai para o diário como prova; informar só o número não vale
+  if (valor !== null && !foto?.url) return erro(res, 400, "Para usar o dado real, tire a foto do dado: ela vai para o diário da mesa como prova. Sem a foto, use o dado digital.");
   const msgTrava = travar(codigo, req.uid, ctx.mesa.membros[req.uid] || f.nome);
   if (msgTrava) return erro(res, 409, msgTrava);
   try {

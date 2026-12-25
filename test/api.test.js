@@ -3,6 +3,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -154,7 +155,7 @@ test("fluxo completo: começar, agir, teste, rolar, diário com sucesso/falha em
   assert.equal(r.st, 200);
   assert.equal(r.d.rolagem.rotulo, "Atletismo");
   assert.equal((await post("/api/agir", { codigo, texto: "eu também" }, { token: lucia.token })).d.error, "Há uma rolagem pendente.");
-  const rol = await post("/api/rolar", { codigo, valor: 15 }, o);
+  const rol = await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, o);
   assert.equal(rol.d.sucesso, true);
   const log = (await get(`/api/mesa/${codigo}/log`, o)).d;
   assert.ok(log.some((e) => e.tipo === "acao" && e.texto === "Escalo o muro 🧗 com cuidado"));
@@ -162,7 +163,8 @@ test("fluxo completo: começar, agir, teste, rolar, diário com sucesso/falha em
   assert.equal(roll.ok, true);
   assert.match(roll.texto, /15\+5 = 20/);
   // valores do dado para o app animar
-  assert.deepEqual(roll.dados, { d20: 15, bonus: 5, alvo: roll.dados.alvo, contra: "CD", total: 20 });
+  assert.match(roll.dados.foto, /\/images\/dados\/d20_/, "o dado real leva a foto (prova no diário)");
+  assert.deepEqual(roll.dados, { d20: 15, bonus: 5, alvo: roll.dados.alvo, contra: "CD", total: 20, foto: roll.dados.foto });
   // fora das rolagens, só a conquista leva dados (leva 27: o grau e o feito para o cartão; o app antigo ignora)
   assert.ok(log.filter((e) => e.tipo !== "roll").every((e) => !("dados" in e) || (Object.keys(e.dados).join() === "conquista" && e.texto.startsWith("Conquista de "))));
 
@@ -395,7 +397,7 @@ test("ato também avança no resultado de uma rolagem; ajustes do arco ficam (os
   await post("/api/comecar-aventura", { codigo }, o);
   const r = await post("/api/agir", { codigo, texto: "Escalo a torre do sino" }, o);
   assert.ok(r.d.rolagem);
-  await post("/api/rolar", { codigo, valor: 10 }, o);
+  await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, o);
   assert.equal((await estado(codigo)).arco.ato, 2);
   for (let i = 0; i < 7; i++) await post("/api/agir", { codigo, texto: "Eu mudo o rumo da conversa" }, o);
   const ajustes = JSON.parse(db.prepare("SELECT arcoAjustes FROM mesas WHERE codigo = ?").get(codigo).arcoAjustes);

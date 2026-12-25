@@ -4,6 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -142,7 +143,7 @@ async function mesaComLuta() {
 }
 async function vencer(codigo) {
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   assert.equal(combateAtual(codigo), null, "o combate acabou");
 }

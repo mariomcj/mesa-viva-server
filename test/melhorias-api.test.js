@@ -4,6 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -153,7 +154,7 @@ test("clima e período: o Mestre muda, o teste de perícia recebe o ajuste e a c
   assert.deepEqual([rolagem.bonus, rolagem.cd], [3, 12]);
   assert.match(registro.ultimoPrompt, /CLIMA E PERÍODO DO DIA: neblina, noite\./);
   // 9 no dado: 9+3 = 12, passa por causa do clima; a linha do diário continua no formato que o app lê
-  const r = await post("/api/rolar", { codigo, valor: 9 }, { token: ana.token });
+  const r = await post("/api/rolar", { codigo, valor: 9, foto: FOTO_DADO }, { token: ana.token });
   assert.deepEqual([r.d.total, r.d.sucesso], [12, true]);
   const linha = (await diario(codigo, ana)).find((e) => e.tipo === "roll");
   assert.equal(linha.texto, "Ana · Furtividade (neblina e noite +2) (chance 60%): 9+3 = 12 vs CD 12 (dado real)");
@@ -162,7 +163,7 @@ test("clima e período: o Mestre muda, o teste de perícia recebe o ajuste e a c
   // selos novos só nos casos novos: por pouco e críticos
   const selo = async (valor) => {
     await agir(codigo, ana, "Me escondo de novo");
-    await post("/api/rolar", { codigo, valor }, { token: ana.token });
+    await post("/api/rolar", { codigo, valor, foto: FOTO_DADO }, { token: ana.token });
     return (await diario(codigo, ana)).filter((e) => e.tipo === "roll").pop().res;
   };
   // de 1 a 3 abaixo da CD é sucesso com custo (veterano.js); a "falha por pouco" sobra para os ataques ("errou por pouco")
@@ -176,7 +177,7 @@ test("clima e período: o Mestre muda, o teste de perícia recebe o ajuste e a c
   // com a dificuldade escondida, a chance não aparece
   assert.equal((await post("/api/configurar-mesa", { codigo, cdVisivel: false }, { token: ana.token })).st, 200);
   assert.equal((await agir(codigo, ana, "Me escondo outra vez")).rolagem.rotulo, "Furtividade (neblina e noite +2)");
-  await post("/api/rolar", { codigo, valor: 10 }, { token: ana.token });
+  await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, { token: ana.token });
 
   await agir(codigo, ana, "Durmo até de manhã");
   assert.deepEqual([mundo(codigo).clima, mundo(codigo).periodo], ["neblina", "manha"]);
@@ -193,7 +194,7 @@ test("elementos e condições no combate: fraqueza no dano, selo, aviso no diár
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.equal(r.d.rolagem.elemento, "fogo");
   assert.equal(r.d.rolagem.rotulo, "Tocha flamejante vs Troll (chance 80%)");          // +5 contra CA 10
-  r = await post("/api/rolar", { codigo, valor: 20 }, { token: ana.token });
+  r = await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, { token: ana.token });
   assert.equal(r.st, 200, JSON.stringify(r.d));
   let d = await diario(codigo, ana);
   const rolagem = d.filter((e) => e.tipo === "roll" && e.texto.startsWith("Ana · Tocha flamejante")).pop();
@@ -215,7 +216,7 @@ test("elementos e condições no combate: fraqueza no dano, selo, aviso no diár
   // ataque sem elemento: o selo de sempre
   r = await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, { token: ana.token });
   assert.equal(r.d.rolagem.elemento, undefined);
-  r = await post("/api/rolar", { codigo, valor: 12 }, { token: ana.token });
+  r = await post("/api/rolar", { codigo, valor: 12, foto: FOTO_DADO }, { token: ana.token });
   d = await diario(codigo, ana);
   assert.equal(d.filter((e) => e.tipo === "roll" && e.texto.startsWith("Ana · Machado")).pop().res, `acertou, ${r.d.dano} de dano`);
 });

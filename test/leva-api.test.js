@@ -4,6 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -280,7 +281,7 @@ test("minigame: aparece em Prestidigitação, Investigação e Atletismo, soma o
   assert.equal(chance(r.d.rolagem.rotulo), chance(d.rolagem.rotulo) + 10);                               // +2 no bônus = +10% de chance
   assert.equal((await post("/api/minigame", { codigo, acertos: 3 }, o)).st, 409);                        // só uma vez por rolagem
   assert.ok((await textos(codigo, ana)).includes("Ana enfrentou a fechadura e se saiu com perfeição: +2 na rolagem."));
-  r = await post("/api/rolar", { codigo, valor: 10 }, o);
+  r = await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, o);
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.equal(r.d.total, 10 + bonusAntes + 2);
 
@@ -288,16 +289,16 @@ test("minigame: aparece em Prestidigitação, Investigação e Atletismo, soma o
   assert.deepEqual(d.rolagem.minigame, { tipo: "runas", alvo: 5 });
   r = await post("/api/minigame", { codigo, acertos: 0 }, o);
   assert.equal(r.d.ajuste, -1);
-  await post("/api/rolar", { codigo, valor: 10 }, o);
+  await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, o);
   // Atletismo tem a escalada; quem não joga rola como sempre
   d = await agir(codigo, ana, "escalo o muro");
   assert.deepEqual(d.rolagem.minigame, { tipo: "escalada", alvo: 3 });
-  assert.equal((await post("/api/rolar", { codigo, valor: 10 }, o)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, o)).st, 200);
   // outras perícias não têm desafio
   d = await agir(codigo, ana, "cuido do ferido");
   assert.equal(d.rolagem.minigame, undefined);
   assert.equal((await post("/api/minigame", { codigo, acertos: 3 }, o)).st, 409);
-  assert.equal((await post("/api/rolar", { codigo, valor: 10 }, o)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, o)).st, 200);
 });
 
 const abrirWs = () => new Promise((ok, falha) => { const ws = new WebSocket(base.replace("http", "ws")); abertos.push(ws); ws.on("open", () => ok(ws)); ws.on("error", falha); });

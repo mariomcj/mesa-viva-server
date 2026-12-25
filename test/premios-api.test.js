@@ -5,6 +5,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -82,11 +83,11 @@ test("uma luta curta: o diário ganha os prêmios, o app vê o cartão, a TV vê
     inimigos }), codigo);
   // o Mário derruba o primeiro goblin com um 20; a Lúcia derruba o último (o golpe final)
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario)).st, 200);
   await espera();
   if (JSON.parse(combateAtual(codigo)).vez === 0) await post("/api/encerrar-turno", { codigo }, mario);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_1" }, lucia)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 15 }, lucia)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, lucia)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   assert.equal(combateAtual(codigo), null, "o combate acabou");
   await premios.esperar();
@@ -143,7 +144,7 @@ test("o turno dos inimigos não dá pontos a ninguém e quem leva dano de pé ap
     ordem: [{ id: mario.id, tipo: "pj", nome: "Mário", ini: 20 }, { id: "ini_0", tipo: "ini", nome: "Goblin chefe", ini: 10 }, { id: lucia.id, tipo: "pj", nome: "Lúcia", ini: 5 }],
     inimigos: [forte] }), codigo);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 2 }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   if (JSON.parse(combateAtual(codigo)).vez === 0) await post("/api/encerrar-turno", { codigo }, mario);
   for (let i = 0; i < 5; i++) await espera();

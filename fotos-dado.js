@@ -1,5 +1,6 @@
 /**
  * Foto do d20 real (leva 27): o app lê o número pela câmera, no próprio aparelho (sem IA), e manda a foto junto com o valor.
+ * Desde a branch dado-com-foto a foto é obrigatória: o servidor recusa o valor do dado real sem ela (prova no diário).
  * Aqui só conferimos que é um JPEG pequeno, guardamos em public/images/dados e apagamos as fotos com mais de 7 dias
  * (o diário e a TV mostram a foto enquanto ela existe; depois fica só o número). Só o d20: o dano é sempre do servidor.
  */
@@ -7,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const MAX_FOTO_DADO = 160 * 1024;
+const MAX_FOTO_DADO = 300 * 1024;   // a foto é obrigatória com o dado real: margem para câmeras que comprimem pouco
 const VIDA_MS = 7 * 86400_000;
 const LIMPEZA_MS = 3600_000;
 
@@ -31,8 +32,8 @@ function criar({ pasta = path.join(__dirname, "public", "images", "dados"), base
   }
 
   /**
-   * Guarda a foto (base64 de um JPEG). Devolve { url } ou { erro } (o valor do dado vale mesmo sem a foto: quem chama
-   * decide se recusa). `undefined` sem foto.
+   * Guarda a foto (base64 de um JPEG). Devolve { url } ou { erro } (a rota /api/rolar recusa o
+   * dado real sem foto). `undefined` sem foto.
    */
   function guardar(b64bruto, uid) {
     if (b64bruto === undefined || b64bruto === null || b64bruto === "") return undefined;

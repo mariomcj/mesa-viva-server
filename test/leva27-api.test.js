@@ -4,6 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -194,10 +195,10 @@ test("vitória: o Herói da Batalha escolhe entre 4 opções (a 4ª incomum ou m
     ordem: [{ id: Ana.id, tipo: "pj", nome: "Ana", ini: 20 }, { id: Bia.id, tipo: "pj", nome: "Bia", ini: 19 }, ...inimigos.map((i) => ({ id: i.id, tipo: "ini", nome: i.nome, ini: 5 }))],
     inimigos }), codigo);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, { token: Ana.token })).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, { token: Ana.token })).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, { token: Ana.token })).st, 200);
   if (combateDb(codigo)?.vez === 0) await post("/api/encerrar-turno", { codigo }, { token: Ana.token });
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_1" }, { token: Bia.token })).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 15 }, { token: Bia.token })).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, { token: Bia.token })).st, 200);
   for (let i = 0; i < 20 && combateDb(codigo); i++) await esperar(50);
   assert.equal(combateDb(codigo), null, "o combate acabou");
   const saque = JSON.parse(db.prepare("SELECT saque FROM mesas WHERE codigo = ?").get(codigo).saque);
@@ -289,6 +290,36 @@ test("d20 real pela câmera: a foto vai junto com o valor, fica no diário; sem 
   const arq = path.join(__dirname, "..", "public", "images", "dados", dados.foto.split("/").pop());
   assert.ok(fs.existsSync(arq));
   fs.unlinkSync(arq);
+});
+
+test("dado real só com a foto: o número sozinho é recusado e a rolagem continua esperando", async () => {
+  const fs = require("fs"), path = require("path");
+  const codigo = await mesaCom(["Ana"]);
+  const { Ana } = gente;
+  let r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
+  assert.ok(r.d.rolagem, JSON.stringify(r.d));
+  for (const corpo of [{ codigo, valor: 18 }, { codigo, valor: 18, foto: "" }, { codigo, valor: 18, foto: null }]) {
+    const recusa = await post("/api/rolar", corpo, { token: Ana.token });
+    assert.equal(recusa.st, 400, JSON.stringify(corpo));
+    assert.match(recusa.d.error, /foto do dado/);
+  }
+  assert.ok(db.prepare("SELECT rolagem FROM mesas WHERE codigo = ?").get(codigo).rolagem, "a rolagem continua pendente");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM log WHERE codigo = ? AND tipo = 'roll'").get(codigo).n, 0, "nada no diário");
+  // em inglês
+  const en = await fetch(base + "/api/rolar", { method: "POST", body: JSON.stringify({ codigo, valor: 18 }),
+    headers: { "Content-Type": "application/json", "x-app-versao": "2", "x-app-build": "35", "x-idioma": "en", Authorization: `Bearer ${Ana.token}` } });
+  assert.equal(en.status, 400);
+  assert.match((await en.json()).error, /take a photo of it/);
+  // com a foto vale, e a foto fica no diário
+  r = await post("/api/rolar", { codigo, valor: 18, foto: FOTO_DADO }, { token: Ana.token });
+  assert.equal(r.st, 200, JSON.stringify(r.d));
+  assert.equal(r.d.natural, 18);
+  const dados = JSON.parse(db.prepare("SELECT dados FROM log WHERE codigo = ? AND tipo = 'roll' ORDER BY id DESC LIMIT 1").get(codigo).dados);
+  assert.match(dados.foto, /\/images\/dados\/d20_/);
+  fs.rmSync(path.join(__dirname, "..", "public", "images", "dados", dados.foto.split("/").pop()), { force: true });
+  // o dado digital continua sem foto
+  r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
+  if (r.d.rolagem) assert.equal((await post("/api/rolar", { codigo }, { token: Ana.token })).st, 200);
 });
 
 test("fotos do dado: apaga as de mais de 7 dias", () => {

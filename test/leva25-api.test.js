@@ -4,6 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -104,7 +105,7 @@ test("dados reais: só o dono desliga; desligado, o servidor recusa o valor e ro
   assert.equal((await get(`/api/mesa/${codigo}`, beto)).d.dadosReais, false);
   combateFixo(codigo, [ana, beto], ana);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Golpe desarmado", alvo: "ini_0" }, ana)).st, 200);
-  const recusa = await post("/api/rolar", { codigo, valor: 20 }, ana);
+  const recusa = await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, ana);
   assert.equal(recusa.st, 409);
   assert.equal(recusa.d.error, "O dono da mesa deixou só a rolagem automática.");
   assert.equal((await post("/api/rolar", { codigo }, ana)).st, 200, "a rolagem automática segue");

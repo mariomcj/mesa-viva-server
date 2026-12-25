@@ -4,6 +4,7 @@
  * falso) e baixar o arquivo pelo endereço com chave. Banco temporário, Mestre falso.
  */
 "use strict";
+const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -76,13 +77,13 @@ async function lutar(codigo, mario, lucia) {
   db.prepare("UPDATE mesas SET combate = ?, rolagem = NULL WHERE codigo = ?").run(JSON.stringify(combateFixo([mario, lucia])), codigo);
   assert.equal((await post("/api/mover", { codigo, x: 3, y: 8 }, mario)).st, 200);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario)).st, 200);
   await espera();
   if (JSON.parse(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate).vez === 0) await post("/api/encerrar-turno", { codigo }, mario);
   assert.equal((await post("/api/mover", { codigo, x: 6, y: 7 }, lucia)).st, 200);
   await espera();
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_1" }, lucia)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, lucia)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, lucia)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   assert.equal(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, null, "o combate acabou");
 }
@@ -348,7 +349,7 @@ test("combate curto demais ou sem mapa não guarda vídeo", async () => {
   delete c.posicoes.ini_1;
   db.prepare("UPDATE mesas SET combate = ? WHERE codigo = ?").run(JSON.stringify(c), codigo);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, mario)).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20 }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario)).st, 200);
   for (let i = 0; i < 5; i++) await espera();
   assert.equal(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo).combate, null);
   assert.equal((await estado(codigo, mario)).videos.length, 0, "um golpe só: sem vídeo");
