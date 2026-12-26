@@ -3,7 +3,7 @@
  * com o servidor de verdade (banco temporário) e o Mestre falso. Rodar: npm test
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -150,7 +150,7 @@ async function vencerCombate(codigo, j) {
     gravarFicha(codigo, j.id, (f) => { f.pv = f.pvMax; f.inventario = []; });
     const r = await post("/api/agir", { codigo, texto: "Golpeio o goblin" }, o);
     assert.equal(r.st, 200, JSON.stringify(r.d));
-    if (r.d.rolagem) await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, o);
+    if (r.d.rolagem) await post("/api/rolar", await comVideo(server, { codigo, valor: 20 }, o), o);
   }
   assert.fail("o combate não terminou");
 }

@@ -4,7 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -183,7 +183,7 @@ test("Bola de Fogo numa casa vazia: pega os dois goblins perto, todos salvam, o 
   assert.equal(r.d.rolagem.rotulo, "Bola de Fogo vs Goblin 1, Goblin 2");
   assert.ok(a.casas.some((k) => k.x === 4 && k.y === 5) && a.casas.length === 25, String(a.casas.length));
   assert.equal(lerFicha(codigo, mario).mana, mana - BOLA.custo);
-  assert.equal((await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 10 }, mario), mario)).st, 200);
   const novos = textos(codigo).slice(antes);
   assert.ok(novos.includes(`Conjura Bola de Fogo na casa ${MP.rotulo({ x: 4, y: 5 })}.`), novos.join(" | "));
   assert.ok(novos.includes("Bola de Fogo pega Goblin 1 e Goblin 2: cada um faz a salvaguarda de Destreza."), novos.join(" | "));
@@ -340,7 +340,7 @@ test("fogo amigo: a explosão pega o aliado dentro dela, avisa antes e tira PV d
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual(r.d.rolagem.area.aliados, [{ id: lucia.id, nome: "Lúcia" }]);
   assert.ok(textos(codigo).includes("Fogo amigo: Bola de Fogo pega também Lúcia, do grupo."));
-  assert.equal((await post("/api/rolar", { codigo, valor: 10, foto: FOTO_DADO }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 10 }, mario), mario)).st, 200);
   const novos = textos(codigo).slice(antes);
   const linha = novos.find((t) => /fogo amigo/i.test(t) && /de dano/.test(t));
   assert.ok(linha, novos.join(" | "));

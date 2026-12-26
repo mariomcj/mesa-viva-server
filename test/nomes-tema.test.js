@@ -4,7 +4,7 @@
  * mensagens 409, evolução, contexto do Mestre e criação (servidor de verdade, banco temporário, Mestre falso).
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -323,7 +323,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   let log = await diario(codigo, mario);
   assert.ok(log.some((e) => e.tipo === "acao" && e.texto === "Conjura Granada Incendiária em Goblin 1."));
   assert.equal(lerFicha(codigo, mario).mana, 1);
-  assert.equal((await post("/api/rolar", { codigo, valor: 12, foto: FOTO_DADO }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 12 }, mario), mario)).st, 200);
   log = await diario(codigo, mario);
   const linha = linhaDaRolagem(log, "Mário");
   assert.equal(linha.texto, "Mário · Granada Incendiária vs Goblin 1: 12+5 = 17 vs CD 13 (dado real)");   // magia de área: CD (combate tático)
@@ -337,7 +337,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   r = await acao(codigo, mario, "magia", "jato criogênico", "ini_0");
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.motivo], ["Jato Criogênico vs Goblin 1", "Raio de Gelo"]);
-  await post("/api/rolar", { codigo, valor: 3, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 3 }, mario), mario);
   assert.equal(linhaDaRolagem(await diario(codigo, mario), "Mário").texto, "Mário · Jato Criogênico vs Goblin 1: 3+5 = 8 vs CA 13 (dado real)");
 
   // alcance: o aviso de longe demais usa o nome do tema
@@ -355,7 +355,7 @@ test("combate no tema: rótulo, diário e 409 com o nome do tema; a linha da rol
   assert.match(registro.ultimoPrompt, /Bola de Fogo como Granada Incendiária/);
   assert.match(registro.ultimoPrompt, /a mana aparece como Bateria/);
   assert.match(registro.ultimoPrompt, /Elfo Mago \(no tema: Modelo de Luxo, Hacker\)/);
-  await post("/api/rolar", { codigo, valor: 1, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 1 }, mario), mario);
   assert.equal(linhaDaRolagem(await diario(codigo, mario), "Mário").natural, 1);
 
   // fora de combate: dano recusado (mensagem de sempre); utilidade com o nome do tema no diário e na barra
@@ -416,7 +416,7 @@ test("evolução no tema: opções e rotas mecânicas, mensagens e \"aprendeu\" 
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.motivo], ["Soco Hidráulico vs Goblin 1", "Golpe poderoso"]);
   assert.ok((await diario(codigo, lucia)).some((e) => e.tipo === "acao" && e.texto === "Ataca Goblin 1 com Soco Hidráulico."));
-  await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, lucia);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 15 }, lucia), lucia);
   const linha = linhaDaRolagem(await diario(codigo, lucia), "Lúcia");
   assert.match(linha.texto, /^Lúcia · Soco Hidráulico vs Goblin 1: 15\+\d+ = \d+ vs CA 13 \(dado real\)$/);
   assert.equal(linha.natural, 15);
@@ -434,7 +434,7 @@ test("mesa clássica: textos de sempre (nomes de D&D)", async () => {
   injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 12], ini_0: [4, 2] } }));
   const r = await acao(codigo, mario, "magia", "Bola de Fogo", "ini_0");
   assert.equal(r.d.rolagem.rotulo, "Bola de Fogo vs Goblin 1");
-  await post("/api/rolar", { codigo, valor: 9, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 9 }, mario), mario);
   assert.equal(linhaDaRolagem(await diario(codigo, mario), "Mário").texto, "Mário · Bola de Fogo vs Goblin 1: 9+5 = 14 vs CD 13 (dado real)");   // magia de área: CD (combate tático)
   assert.ok(!registro.ultimoPrompt.includes("NOMES DO TEMA"));
 });

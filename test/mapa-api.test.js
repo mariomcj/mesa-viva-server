@@ -4,7 +4,7 @@
  * para nenhum resultado depender dos dados.
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -307,7 +307,7 @@ test("ataque à distância: sem linha de visão cancela; além de 12 casas cance
   assert.equal(r.d.rolagem.rotulo, "Arco longo vs Goblin 1 (cobertura +2)");
   assert.equal(r.d.rolagem.cd, 15);
   assert.deepEqual(lerCombate(coberto).posicoes[mario.id], { x: 4, y: 12 }, "à distância não precisa andar");
-  const rol = await post("/api/rolar", { codigo: coberto, valor: 10, foto: FOTO_DADO }, { token: mario.token });   // 10+4 = 14 < 15
+  const rol = await post("/api/rolar", await comVideo(server, { codigo: coberto, valor: 10 }, { token: mario.token }), { token: mario.token });   // 10+4 = 14 < 15
   assert.equal(rol.d.sucesso, false);
   assert.ok((await diario(coberto, mario)).some((e) => e.tipo === "roll" && /Arco longo vs Goblin 1 \(cobertura \+2\): 10\+4 = 14 vs CA 15/.test(e.texto)));
 
@@ -391,7 +391,7 @@ test("combate antigo, sem mapa: atacar, rolar e o turno dos inimigos funcionam c
   const r = await post("/api/agir", { codigo, texto: "Ataco o goblin" }, { token: mario.token });
   assert.equal(r.d.rolagem.rotulo, "Machado de batalha vs Goblin 1");
   assert.ok(!/Mapa \d+×/.test(registro.ultimoPrompt));
-  assert.equal((await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, { token: mario.token })).d.sucesso, false);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, { token: mario.token }), { token: mario.token })).d.sucesso, false);
   const c = lerCombate(codigo);
   assert.equal(c.mapa, undefined);
   assert.equal(c.posicoes, undefined);

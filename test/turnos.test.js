@@ -4,7 +4,7 @@
  * fixa e o dano dos inimigos fixo ("1"); os dados do jogador vêm com valor fixo — nada depende da sorte.
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -117,7 +117,7 @@ test("turno em etapas: mover antes da ação, uma ação, mover depois recusado,
   assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.bonus, r.d.rolagem.cd, r.d.rolagem.dano, r.d.rolagem.alvo], ["Machado de batalha vs Goblin 1", 5, 13, "1d8+3", "ini_0"]);
   assert.deepEqual(lerCombate(codigo).posicoes[mario.id], { x: 4, y: 10 });
   assert.equal((await estado(codigo, mario)).combate.turno.acaoUsada, true);
-  assert.equal((await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario)).d.sucesso, false);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario)).d.sucesso, false);
   // tem poção: a vez NÃO passa sozinha depois da ação
   m = await estado(codigo, mario);
   assert.equal(vezDe(m.combate), mario.id);
@@ -156,12 +156,12 @@ test("turno em etapas: mover antes da ação, uma ação, mover depois recusado,
   assert.equal(qtdDe(lerFicha(codigo, mario), "Poção de cura"), 0, "a poção acabou e saiu do inventário");
   assert.ok(!lerFicha(codigo, mario).inventario.some((i) => i.nome === "Poção de cura"));
   assert.equal((await acao(codigo, mario, "ataque", "Machado de batalha", "ini_0")).st, 200);
-  await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
   assert.equal((await estado(codigo, mario)).combate.rodada, 4);
   // rodada 4: sem item rápido nenhum, a ação sozinha encerra o turno
   assert.equal((await usar(codigo, mario, "Poção de cura")).d.error, "Você não tem esse item.");
   assert.equal((await acao(codigo, mario, "ataque", "Machado de batalha", "ini_0")).st, 200);
-  await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
   assert.equal((await estado(codigo, mario)).combate.rodada, 5);
 });
 
@@ -227,7 +227,7 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   assert.deepEqual([r.d.rolagem.rotulo, r.d.rolagem.bonus, r.d.rolagem.dano], ["Bola de Fogo vs Goblin 1", 5, "6d6"]);   // prof 2 + INT 3; dano sem atributo
   assert.equal(lerFicha(codigo, mario).mana, 1);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "acao" && e.texto === "Conjura Bola de Fogo em Goblin 1."));
-  await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
   assert.equal(lerCombate(codigo).rodada, 2, "sem item rápido, a ação encerra o turno");
 
   r = await acao(codigo, mario, "magia", "Bola de Fogo", "ini_0");
@@ -237,7 +237,7 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   assert.equal(r.st, 200);
   assert.equal(r.d.rolagem.dano, "1d8");
   assert.equal(lerFicha(codigo, mario).mana, 1, "truque não gasta mana");
-  await post("/api/rolar", { codigo, valor: 2, foto: FOTO_DADO }, mario);
+  await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
 
   // pelo Mestre: "teste" de ataque com o nome da magia
   r = await post("/api/agir", { codigo, texto: "Lanço a bola de fogo" }, mario);

@@ -5,7 +5,7 @@
  * Rodar: npm test
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -132,7 +132,7 @@ test("teste de perícia: por pouco é sucesso com custo; mais longe, falha com c
     const { rolagem } = await agir(codigo, acao);
     const valor = rolagem.cd + margem - rolagem.bonus;
     assert.ok(valor >= 2 && valor <= 19, `valor ${valor}`);
-    const r = await post("/api/rolar", { codigo, valor, foto: FOTO_DADO }, { token: ana.token });
+    const r = await post("/api/rolar", await comVideo(server, { codigo, valor }, { token: ana.token }), { token: ana.token });
     assert.equal(r.st, 200, JSON.stringify(r.d));
     return { r: r.d, linha: (await diario(codigo)).filter((e) => e.tipo === "roll").pop(), prompt: ultimo() };
   };

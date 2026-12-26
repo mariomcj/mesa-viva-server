@@ -3,7 +3,7 @@
  * e a conjuração de verdade no mapa. Servidor de verdade, banco temporário, Mestre falso.
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -162,7 +162,7 @@ test("Bola de Fogo no mapa (tocando o inimigo, como no app antigo): a área se c
   assert.equal(r.st, 200, JSON.stringify(r.d));
   const { forma, tamanho, cd, alvos, todos, ponto } = r.d.rolagem.area;
   assert.deepEqual({ forma, tamanho, cd, alvos, todos, ponto }, { forma: "explosao", tamanho: 2, cd: r.d.rolagem.bonus + 8, alvos: ["ini_1"], todos: true, ponto: { x: 4, y: 4 } });
-  const rr = await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario);
+  const rr = await post("/api/rolar", await comVideo(server, { codigo, valor: 20 }, mario), mario);
   assert.equal(rr.st, 200, JSON.stringify(rr.d));
   const novos = textos(codigo).slice(antes);
   assert.ok(novos.includes("Conjura Bola de Fogo em Goblin 1."), novos.join(" | "));
@@ -203,7 +203,7 @@ test("Golpe giratório do Guerreiro: avança até o alvo e acerta também os ini
   const r = await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Golpe giratório", alvo: "ini_0" }, mario);
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual(r.d.rolagem.area, { forma: "aura", tamanho: 1, cd: giro.bonus + 8, alvos: ["ini_1"] });
-  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, mario)).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 20 }, mario), mario)).st, 200);
   const novos = textos(codigo).slice(antes);
   assert.ok(novos.includes("Golpe giratório pega também Goblin 2, se acertar."), novos.join(" | "));
   const pv = Object.fromEntries(lerCombate(codigo).inimigos.map((i) => [i.id, i.pv]));

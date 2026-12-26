@@ -745,6 +745,18 @@ const FRASES = [
   ["A foto do dado não é um JPEG válido.", "The die photo is not a valid JPEG."],
   ["Muitas fotos do dado em pouco tempo.", "Too many die photos in a short time."],
   ["Para usar o dado real, tire a foto do dado: ela vai para o diário da mesa como prova. Sem a foto, use o dado digital.", "To use a real die, take a photo of it: it goes to the table log as proof. Without the photo, use the digital die."],
+  // 0.2.27: o vídeo da rolagem do d20 real
+  ["Para usar o dado real, grave a rolagem do dado em vídeo: ele vai para o diário da mesa como prova. Sem o vídeo, use o dado digital.", "To use a real die, record a video of the roll: it goes to the table log as proof. Without the video, use the digital die."],
+  ["O vídeo do dado venceu ou não é desta rolagem. Grave de novo.", "The die video expired or is not from this roll. Record it again."],
+  ["O vídeo do dado ficou grande demais. Grave de novo, mais curto.", "The die video is too large. Record it again, shorter."],
+  ["Isso não parece um vídeo. Grave a rolagem pelo app.", "That does not look like a video. Record the roll in the app."],
+  ["O vídeo ficou curto demais. Grave a rolagem inteira, do lançamento até o dado parar.", "The video is too short. Record the whole roll, from the throw until the die stops."],
+  ["Não deu para ver o dado rolando no vídeo. Jogue o dado na frente da câmera e grave de novo.", "The die could not be seen rolling in the video. Throw the die in front of the camera and record again."],
+  ["Não consegui abrir o vídeo do dado. Grave de novo.", "Could not open the die video. Record it again."],
+  ["Muitos vídeos do dado em pouco tempo.", "Too many die videos in a short time."],
+  ["O servidor está convertendo outros vídeos. Tente de novo em alguns segundos.", "The server is converting other videos. Try again in a few seconds."],
+  ["O servidor não consegue receber vídeos agora. Use o dado digital.", "The server cannot receive videos right now. Use the digital die."],
+  ["Não consegui receber o vídeo do dado. Tente de novo.", "Could not receive the die video. Try again."],
   ["{a} entrega {n}× {t} a {c}.", "{a} hands {n}× {t} to {c}."],
   // leva 27: mercado dos jogadores
   ["{a} pôs à venda {n}× {t} por {m} de ouro.", "{a} put up {n}× {t} for {m} gold."],

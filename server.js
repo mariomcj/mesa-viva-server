@@ -942,7 +942,8 @@ app.post("/api/gerar-imagem", authMw, limiteIA, async (req, res) => {
 // ── Foto do personagem enviada pelo jogador (alternativa ao retrato gerado pela IA) ──
 // O app recorta (4:5) e reduz a foto antes de mandar; aqui só conferimos que é um JPEG pequeno e guardamos.
 const MAX_FOTO_BYTES = 400 * 1024;
-const FOTOS_DADO = require("./fotos-dado").criar({ base: () => SERVER_BASE_URL });   // leva 27: a foto do d20 real
+// 0.2.27: o d20 real só vale com o vídeo da rolagem (prova no diário); as fotos da leva 27 saem na mesma limpeza
+const VIDEOS_DADO = require("./videos-dado").criar({ base: () => SERVER_BASE_URL, bin: require("./video-combate").procurarFfmpeg() });
 const fotosRecentes = new Map();   // uid → envios na última hora
 app.post("/api/foto-personagem", authMw, (req, res) => {
   const b64 = typeof req.body?.imagem === "string" ? req.body.imagem.replace(/^data:image\/jpeg;base64,/, "") : "";
@@ -1176,6 +1177,30 @@ app.post("/api/agir", authMw, limiteIA, async (req, res) => {
   } finally { destravar(codigo); }
 });
 
+// 0.2.27: o vídeo da rolagem do d20 real. Chega cru (video/mp4), antes do valor: o servidor converte, confere que o dado
+// rolou e devolve o id que vai no /api/rolar, mais o último quadro (o app lê o número nele). Só com a rolagem pendente.
+function antesDoVideoDado(req, res, next) {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const linha = db.prepare("SELECT dadosReais FROM mesas WHERE codigo = ?").get(codigo);
+  if (linha?.dadosReais === 0) return erro(res, 409, "O dono da mesa deixou só a rolagem automática.");
+  const ctx = carregar(codigo, req.uid);
+  if (!ctx.mesa.rolagem || ctx.mesa.rolagem.jogador !== req.uid) return erro(res, 400, "Não há rolagem pendente para você.");
+  if (!VIDEOS_DADO.disponivel()) return erro(res, 503, "O servidor não consegue receber vídeos agora. Use o dado digital.");
+  req.codigoMesa = codigo;
+  next();
+}
+const corpoDoVideo = express.raw({ type: () => true, limit: "26mb" });
+app.post("/api/dado-video/:codigo", authMw, antesDoVideoDado, (req, res, next) => corpoDoVideo(req, res, (e) => {
+  if (e) return erro(res, e.status === 413 ? 413 : 400, e.status === 413 ? "O vídeo do dado ficou grande demais. Grave de novo, mais curto." : "Não consegui receber o vídeo do dado. Tente de novo.");
+  next();
+}), async (req, res) => {
+  try {
+    const r = await VIDEOS_DADO.receber(req.body, req.uid, req.codigoMesa);
+    if (r.erro) return erro(res, r.status || 400, r.erro);
+    res.json({ video: r.id, quadro: r.quadro, segundos: r.segundos });
+  } catch (e) { console.error("[dado-video]", e); erro(res, 500, "Não consegui abrir o vídeo do dado. Grave de novo."); }
+});
+
 app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
   const valor = req.body?.valor === undefined || req.body?.valor === null ? null : Number(req.body.valor);
@@ -1186,15 +1211,15 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
   if (!rol || rol.jogador !== req.uid) return erro(res, 400, "Não há rolagem pendente para você.");
   const f = ctx.fichas[req.uid];
   if (!f) return erro(res, 400, "Personagem não encontrado.");
-  // leva 27: a foto do d20 real lido pela câmera (só com o valor; o dano continua sendo sorteado aqui)
-  const foto = valor !== null ? FOTOS_DADO.guardar(req.body?.foto, req.uid) : undefined;
-  if (foto?.erro) return erro(res, 400, foto.erro);
-  // dado real só com a foto: ela vai para o diário como prova; informar só o número não vale
-  if (valor !== null && !foto?.url) return erro(res, 400, "Para usar o dado real, tire a foto do dado: ela vai para o diário da mesa como prova. Sem a foto, use o dado digital.");
+  // 0.2.27: o d20 real só com o vídeo da rolagem (enviado antes por /api/dado-video); a foto sozinha não vale mais.
+  // O último quadro do vídeo (o dado parado) fica como "foto" no diário e na TV; o dano continua sendo sorteado aqui.
+  const prova = valor !== null ? VIDEOS_DADO.conferir(req.body?.video, req.uid, codigo) : null;
+  if (prova?.erro) return erro(res, 400, prova.erro);
   const msgTrava = travar(codigo, req.uid, ctx.mesa.membros[req.uid] || f.nome);
   if (msgTrava) return erro(res, 409, msgTrava);
+  if (prova) VIDEOS_DADO.consumir(req.body.video);
   try {
-    const r2 = await resolverRolagemPendente(ctx, f, valor, { foto: foto?.url });
+    const r2 = await resolverRolagemPendente(ctx, f, valor, { foto: prova?.quadro, video: prova?.video });
     res.json({ natural: r2.natural, total: r2.total, sucesso: r2.sucesso, dano: r2.dano ?? null });
   } catch (e) { console.error("[rolar]", e); erro(res, 502, msgErro(e)); }
   finally { destravar(codigo); }
@@ -1204,7 +1229,7 @@ app.post("/api/rolar", authMw, limiteIA, async (req, res) => {
  * Resolve a rolagem pendente de `f` (o d20 do app, `valor`, ou sorteado): diário, Mestre narra e o turno anda.
  * Usada pela rota /api/rolar e pela IA que joga pelo ausente. Quem chama trava e destrava a mesa.
  */
-async function resolverRolagemPendente(ctx, f, valor, { foto } = {}) {
+async function resolverRolagemPendente(ctx, f, valor, { foto, video } = {}) {
   const codigo = ctx.codigo, rol = ctx.mesa.rolagem;
   {
     let natural = valor ?? R.d(20);
@@ -1220,7 +1245,7 @@ async function resolverRolagemPendente(ctx, f, valor, { foto } = {}) {
       tipo: "roll", texto: `${f.nome} · ${rol.rotulo}: ${r2.natural}${R.sinal(rol.bonus)} = ${r2.total} vs ${rol.tipo === "ataque" && !rol.area?.todos ? "CA" : "CD"} ${rol.cd}${valor !== null ? " (dado real)" : ""}`,
       res: r2.selo || (rol.area?.todos ? `${r2.dano ?? 0} de dano` : r2.dano !== undefined ? `acertou, ${r2.dano} de dano` : r2.sucesso ? "sucesso" : "falha"),
       ok: r2.sucesso,
-      dados: foto ? { ...(r2.dados || {}), foto } : r2.dados,       // leva 27: a foto do d20 real (diário e TV)
+      dados: foto ? { ...(r2.dados || {}), foto, ...(video ? { video } : {}) } : r2.dados,   // o d20 real: o quadro final e o vídeo (diário e TV)
     });
     for (const aviso of r2.avisos || []) registrar(codigo, { tipo: "sys", texto: aviso });
     // o preço do sucesso por pouco ou a complicação da falha, sorteados aqui; o Mestre só narra
@@ -3281,4 +3306,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR, continuarInimigos, natal: NT };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR, continuarInimigos, natal: NT, videosDado: VIDEOS_DADO };

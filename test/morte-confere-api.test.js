@@ -4,7 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -83,7 +83,7 @@ test("depois do golpe, o Mestre recebe como o alvo ficou, igual à vida guardada
   const codigo = await mesaEmCombate();
   const { rolagem } = await agir(codigo, "Ataco o goblin com o machado");
   assert.ok(rolagem, "pediu a rolagem do ataque");
-  const r = await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, { token: ana.token });
+  const r = await post("/api/rolar", await comVideo(server, { codigo, valor: 15 }, { token: ana.token }), { token: ana.token });
   assert.equal(r.st, 200, JSON.stringify(r.d));
   const pedido = prompts.filter((p) => p.includes("Resultado de um teste")).at(-1);
   const naHora = JSON.parse(fotos.get(pedido).find((m) => m.codigo === codigo).combate);

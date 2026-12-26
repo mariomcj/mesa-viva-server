@@ -4,7 +4,7 @@
  * Rodar: npm test
  */
 "use strict";
-const { FOTO_DADO } = require("./foto-dado-teste");   // dado real só com a foto
+const { comVideo } = require("./video-dado-teste");   // dado real só com o vídeo da rolagem
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -195,10 +195,10 @@ test("vitória: o Herói da Batalha escolhe entre 4 opções (a 4ª incomum ou m
     ordem: [{ id: Ana.id, tipo: "pj", nome: "Ana", ini: 20 }, { id: Bia.id, tipo: "pj", nome: "Bia", ini: 19 }, ...inimigos.map((i) => ({ id: i.id, tipo: "ini", nome: i.nome, ini: 5 }))],
     inimigos }), codigo);
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_0" }, { token: Ana.token })).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 20, foto: FOTO_DADO }, { token: Ana.token })).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 20 }, { token: Ana.token }), { token: Ana.token })).st, 200);
   if (combateDb(codigo)?.vez === 0) await post("/api/encerrar-turno", { codigo }, { token: Ana.token });
   assert.equal((await post("/api/acao-combate", { codigo, tipo: "ataque", nome: "Machado de batalha", alvo: "ini_1" }, { token: Bia.token })).st, 200);
-  assert.equal((await post("/api/rolar", { codigo, valor: 15, foto: FOTO_DADO }, { token: Bia.token })).st, 200);
+  assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 15 }, { token: Bia.token }), { token: Bia.token })).st, 200);
   for (let i = 0; i < 20 && combateDb(codigo); i++) await esperar(50);
   assert.equal(combateDb(codigo), null, "o combate acabou");
   const saque = JSON.parse(db.prepare("SELECT saque FROM mesas WHERE codigo = ?").get(codigo).saque);
@@ -271,55 +271,78 @@ test("loja: vender todas as relíquias de uma vez", async () => {
   assert.equal((await post("/api/loja/vender-reliquias", { codigo }, { token: Ana.token })).st, 409);
 });
 
-test("d20 real pela câmera: a foto vai junto com o valor, fica no diário; sem valor, a foto é ignorada", async () => {
+test("d20 real com o vídeo: o quadro final e o vídeo vão para o diário; a foto sozinha não vale mais", async () => {
   const fs = require("fs"), path = require("path");
   const codigo = await mesaCom(["Ana"]);
   const { Ana } = gente;
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString("base64");
   let r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
   assert.ok(r.d.rolagem, JSON.stringify(r.d));
-  assert.equal((await post("/api/rolar", { codigo, valor: 17, foto: "nao-e-jpeg" }, { token: Ana.token })).st, 400, "foto inválida recusa");
-  r = await post("/api/rolar", { codigo, valor: 17, foto: jpeg }, { token: Ana.token });
+  const recusa = await post("/api/rolar", { codigo, valor: 17, foto: jpeg }, { token: Ana.token });
+  assert.equal(recusa.st, 400, "a foto da 0.2.26 não vale mais");
+  assert.match(recusa.d.error, /grave a rolagem do dado em vídeo/);
+  r = await post("/api/rolar", await comVideo(server, { codigo, valor: 17 }, { token: Ana.token }), { token: Ana.token });
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.equal(r.d.natural, 17);
   const linha = db.prepare("SELECT texto, dados FROM log WHERE codigo = ? AND tipo = 'roll' ORDER BY id DESC LIMIT 1").get(codigo);
   const dados = JSON.parse(linha.dados);
-  assert.match(dados.foto, /\/images\/dados\/d20_\d+_[a-z0-9]+\.jpg$/);
+  assert.match(dados.foto, /\/images\/dados\/d20_\d+_[a-z0-9]+\.jpg$/, "o quadro final, no lugar da foto (a TV mostra)");
+  assert.match(dados.video, /\/images\/dados\/d20_\d+_[a-z0-9]+\.mp4$/);
+  assert.equal(dados.video.replace(/\.mp4$/, ""), dados.foto.replace(/\.jpg$/, ""), "vídeo e quadro são da mesma rolagem");
   assert.equal(dados.d20, 17);
   assert.match(linha.texto, /\(dado real\)/);
-  const arq = path.join(__dirname, "..", "public", "images", "dados", dados.foto.split("/").pop());
-  assert.ok(fs.existsSync(arq));
-  fs.unlinkSync(arq);
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "public", "images", "dados", dados.video.split("/").pop())));
 });
 
-test("dado real só com a foto: o número sozinho é recusado e a rolagem continua esperando", async () => {
-  const fs = require("fs"), path = require("path");
-  const codigo = await mesaCom(["Ana"]);
-  const { Ana } = gente;
+test("dado real só com o vídeo: sem ele, vencido, de outro jogador ou já usado, a rolagem continua esperando", async () => {
+  const codigo = await mesaCom(["Ana", "Bia"]);
+  const { Ana, Bia } = gente;
+  // sem rolagem pendente, o vídeo nem é recebido
+  const sem = await fetch(`${base}/api/dado-video/${codigo}`, { method: "POST", body: Buffer.alloc(5000),
+    headers: { "Content-Type": "video/mp4", Authorization: `Bearer ${Ana.token}` } });
+  assert.equal(sem.status, 400);
   let r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
   assert.ok(r.d.rolagem, JSON.stringify(r.d));
-  for (const corpo of [{ codigo, valor: 18 }, { codigo, valor: 18, foto: "" }, { codigo, valor: 18, foto: null }]) {
+  for (const corpo of [{ codigo, valor: 18 }, { codigo, valor: 18, video: "" }, { codigo, valor: 18, video: "inventado" }]) {
     const recusa = await post("/api/rolar", corpo, { token: Ana.token });
     assert.equal(recusa.st, 400, JSON.stringify(corpo));
-    assert.match(recusa.d.error, /foto do dado/);
+    assert.match(recusa.d.error, /vídeo/);
   }
+  // o vídeo é de quem tem a rolagem: a Bia não manda vídeo para a rolagem da Ana
+  const daBia = await fetch(`${base}/api/dado-video/${codigo}`, { method: "POST", body: Buffer.alloc(5000),
+    headers: { "Content-Type": "video/mp4", Authorization: `Bearer ${Bia.token}` } });
+  assert.equal(daBia.status, 400);
+  // um arquivo que não é vídeo
+  const lixo = await fetch(`${base}/api/dado-video/${codigo}`, { method: "POST", body: Buffer.alloc(5000, 7),
+    headers: { "Content-Type": "video/mp4", Authorization: `Bearer ${Ana.token}` } });
+  assert.equal(lixo.status, 400);
+  assert.match((await lixo.json()).error, /não parece um vídeo/);
   assert.ok(db.prepare("SELECT rolagem FROM mesas WHERE codigo = ?").get(codigo).rolagem, "a rolagem continua pendente");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM log WHERE codigo = ? AND tipo = 'roll'").get(codigo).n, 0, "nada no diário");
   // em inglês
   const en = await fetch(base + "/api/rolar", { method: "POST", body: JSON.stringify({ codigo, valor: 18 }),
-    headers: { "Content-Type": "application/json", "x-app-versao": "2", "x-app-build": "35", "x-idioma": "en", Authorization: `Bearer ${Ana.token}` } });
+    headers: { "Content-Type": "application/json", "x-idioma": "en", Authorization: `Bearer ${Ana.token}` } });
   assert.equal(en.status, 400);
-  assert.match((await en.json()).error, /take a photo of it/);
-  // com a foto vale, e a foto fica no diário
-  r = await post("/api/rolar", { codigo, valor: 18, foto: FOTO_DADO }, { token: Ana.token });
+  assert.match((await en.json()).error, /record a video of the roll/);
+  // com o vídeo vale; o mesmo vídeo não serve duas vezes
+  const corpo = await comVideo(server, { codigo, valor: 18 }, { token: Ana.token });
+  assert.ok(corpo.video);
+  r = await post("/api/rolar", corpo, { token: Ana.token });
   assert.equal(r.st, 200, JSON.stringify(r.d));
-  assert.equal(r.d.natural, 18);
-  const dados = JSON.parse(db.prepare("SELECT dados FROM log WHERE codigo = ? AND tipo = 'roll' ORDER BY id DESC LIMIT 1").get(codigo).dados);
-  assert.match(dados.foto, /\/images\/dados\/d20_/);
-  fs.rmSync(path.join(__dirname, "..", "public", "images", "dados", dados.foto.split("/").pop()), { force: true });
-  // o dado digital continua sem foto
   r = await post("/api/agir", { codigo, texto: "Escalo o muro com cuidado" }, { token: Ana.token });
-  if (r.d.rolagem) assert.equal((await post("/api/rolar", { codigo }, { token: Ana.token })).st, 200);
+  if (r.d.rolagem) {
+    assert.equal((await post("/api/rolar", corpo, { token: Ana.token })).st, 400, "o vídeo já usado não vale de novo");
+    assert.equal((await post("/api/rolar", { codigo }, { token: Ana.token })).st, 200, "o dado digital continua sem vídeo");
+  }
+});
+
+test("dado real: com a mesa só no automático, o vídeo nem é recebido", async () => {
+  const codigo = await mesaCom(["Ana"]);
+  const { Ana } = gente;
+  db.prepare("UPDATE mesas SET dadosReais = 0 WHERE codigo = ?").run(codigo);
+  const r = await fetch(`${base}/api/dado-video/${codigo}`, { method: "POST", body: Buffer.alloc(5000),
+    headers: { "Content-Type": "video/mp4", Authorization: `Bearer ${Ana.token}` } });
+  assert.equal(r.status, 409);
 });
 
 test("fotos do dado: apaga as de mais de 7 dias", () => {

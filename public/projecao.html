@@ -237,7 +237,7 @@
   .rSelo { font-size: calc(var(--u) * 3.3); font-weight: 800; }
   /* leva 27: a foto do d20 real, lida pela câmera do celular */
   .rFoto { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .4); margin-bottom: calc(var(--u) * .8); }
-  .rFoto img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); object-fit: cover; border-radius: calc(var(--u) * 1); border: calc(var(--u) * .3) solid var(--ambar); box-shadow: 0 0 calc(var(--u) * 2) rgba(0,0,0,.6); }
+  .rFoto img, .rFoto video { width: calc(var(--u) * 16); height: calc(var(--u) * 16); object-fit: cover; border-radius: calc(var(--u) * 1); border: calc(var(--u) * .3) solid var(--ambar); box-shadow: 0 0 calc(var(--u) * 2) rgba(0,0,0,.6); }
   .rFoto span { color: var(--apagado); font-size: calc(var(--u) * 1.6); letter-spacing: .08em; text-transform: uppercase; }
   .rSelo.bom { color: var(--bom); } .rSelo.ruim { color: var(--ruim); } .rSelo.critico { color: var(--ambar); }
   .rDano { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.1); margin-top: calc(var(--u) * 1.6); }
@@ -1578,6 +1578,13 @@
       var ft = el('div', 'rFoto'), img = el('img');
       img.src = d.foto; img.alt = tr('Foto do dado', 'Die photo');
       img.onerror = function () { ft.remove(); };
+      // 0.2.27: a prova é o vídeo da rolagem; a TV toca sem som, em loop (a imagem do dado parado fica de capa)
+      if (typeof d.video === 'string' && /^(https?:\/\/[^\s"']+)?\/images\/dados\/d20_[a-z0-9_]+\.mp4$/i.test(d.video)) {
+        var vd = el('video'); vd.muted = true; vd.autoplay = true; vd.loop = true; vd.playsInline = true; vd.setAttribute('playsinline', '');
+        vd.poster = d.foto; vd.src = d.video; vd.setAttribute('aria-label', tr('Vídeo da rolagem do dado', 'Video of the die roll'));
+        var capa = img; vd.onerror = function () { vd.replaceWith(capa); };
+        img = vd;
+      }
       ft.appendChild(img); ft.appendChild(el('span', '', tr('dado real', 'real die')));
       caixa.appendChild(ft);
     }
