@@ -263,6 +263,8 @@ test("bloco no servidor: os dois heróis agem na mesma vez, cada um com o seu tu
   injetar(codigo, c);
   let m = await estado(codigo, mario);
   assert.deepEqual([...m.combate.membrosVez].sort(), [mario.id, lucia.id].sort());
+  assert.equal((await estado(codigo, lucia)).combate.turno.id, lucia.id, "cada um do bloco recebe o próprio turno");
+  assert.equal(m.combate.turno.id, mario.id);
   // a Lúcia anda e encerra antes do Mário: a vez continua dele
   assert.equal((await post("/api/mover", { codigo, x: 5, y: 10 }, lucia)).st, 200);
   assert.equal((await post("/api/encerrar-turno", { codigo }, lucia)).st, 200);

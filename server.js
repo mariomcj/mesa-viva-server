@@ -2205,7 +2205,8 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   if (mesa.combate) {
     // combates antigos ganham o turno na leitura; leva 28: um turno por herói do bloco e quem pode agir agora
     for (const id of R.membrosDaVez(mesa.combate)) turnoDe(mesa.combate, id);
-    mesa.combate.turno = turnoDe(mesa.combate);
+    // quem está no bloco vê o próprio turno (o app antigo também); os outros, o turno de quem está na vez
+    mesa.combate.turno = (R.naVez(mesa.combate, req.uid) ? turnoDe(mesa.combate, req.uid) : null) || turnoDe(mesa.combate);
     mesa.combate.membrosVez = R.membrosDaVez(mesa.combate);
   }
   Object.assign(mesa, { tema: tema.id, temaNome: tema.nome, temaInspiracao: tema.inspiracao, temaIcone: tema.icone,
