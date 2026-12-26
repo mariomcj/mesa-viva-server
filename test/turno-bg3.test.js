@@ -329,7 +329,7 @@ test("segunda arma: depois do ataque com uma arma, a outra golpeia como ação b
   const codigo = await mesaEmJogo([mario], { "Mário": duas });
   injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0, { pv: 99, pvMax: 99 })], posicoes: { [mario.id]: [4, 6], ini_0: [4, 5] } }));
   let r = await post("/api/ataque-bonus", { codigo, alvo: "ini_0" }, mario);
-  assert.deepEqual([r.st, r.d.error], [409, "Primeiro ataque com uma arma; depois a segunda arma golpeia."]);
+  assert.deepEqual([r.st, r.d.error], [409, "Primeiro ataque com uma arma; depois a outra mão golpeia."]);
   r = await atacar(codigo, mario, "Espada curta", "ini_0");
   assert.equal(r.st, 200, JSON.stringify(r.d));
   await rolar(codigo, mario, 2);
@@ -349,7 +349,7 @@ test("segunda arma: depois do ataque com uma arma, a outra golpeia como ação b
   assert.equal((await atacar(codigo2, mario, "Machado de batalha", "ini_0")).st, 200);
   await rolar(codigo2, mario, 2);
   r = await post("/api/ataque-bonus", { codigo: codigo2, alvo: "ini_0" }, mario);
-  assert.deepEqual([r.st, r.d.error], [409, "Para golpear com a segunda arma, empunhe duas armas de corpo a corpo."]);
+  assert.deepEqual([r.st, r.d.error], [409, "Para golpear com a outra mão, leve uma arma de uma mão em cada mão, do mesmo jeito que atacou (corpo a corpo ou à distância)."]);
 });
 
 test("Ataque Extra no servidor: o Guerreiro de nível 5 ataca duas vezes na mesma ação; o de nível 4, uma", async () => {

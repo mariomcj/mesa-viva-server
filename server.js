@@ -1695,36 +1695,70 @@ app.post("/api/responder-troca", authMw, (req, res) => {
   res.json({ ok: true, trocou: true });
 });
 
+/** Mexer nas armas agora? Em combate, só na sua vez e uma vez por turno. Devolve { f, turno } ou null (já respondeu). */
+async function podeMexerNasArmas(ctx, req, res) {
+  const f = ctx.fichas[req.uid];
+  if (!f) { erro(res, 400, "Crie seu personagem."); return null; }
+  const c = ctx.mesa.combate;
+  let turno = null;
+  if (c) {
+    if (ctx.mesa.rolagem) { erro(res, 409, "Há uma rolagem pendente."); return null; }
+    if (!(await conferirVez(ctx, req.uid, res))) return null;
+    turno = turnoDe(c, req.uid);
+    if (turno?.armaTrocada) { erro(res, 409, "Você já trocou de arma neste turno."); return null; }
+    if (f.pv <= 0) { erro(res, 409, `${f.nome} está caído.`); return null; }
+  }
+  const p = ctx.mesa.processando;
+  if (p && agora() - p.desde < TRAVA_MS) { erro(res, 409, "O Mestre está narrando. Espere um pouco."); return null; }
+  return { f, turno };
+}
+
+const juntarNomes = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(", ")} e ${lista[lista.length - 1]}` : lista[0] || "");
+
 /**
- * Troca uma arma da ficha por outra do catálogo, respeitando a proficiência da classe ({ de, para }; sem `de`,
- * empunha mais uma). Fora de combate, à vontade; em combate, só na sua vez e uma vez por turno (não gasta a ação).
+ * Põe uma arma do inventário nas mãos, respeitando a proficiência da classe. Leva 29: { para, mao: "principal" | "outra" }
+ * — a arma vai para o seu conjunto (corpo a corpo ou à distância) e o que estava naquela mão volta ao inventário.
+ * App antigo: { de, para } troca uma pela outra; sem `de`, empunha mais uma se couber.
+ * Fora de combate, à vontade; em combate, só na sua vez e uma vez por turno (não gasta a ação).
  */
 app.post("/api/trocar-arma", authMw, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
   const de = texto(req.body?.de, 40), para = texto(req.body?.para, 40);
+  const mao = req.body?.mao == null ? null : texto(req.body.mao, 12);
   if (!para) return erro(res, 400, "Escolha a arma.");
   const ctx = carregar(codigo, req.uid);
-  const f = ctx.fichas[req.uid];
-  if (!f) return erro(res, 400, "Crie seu personagem.");
-  const c = ctx.mesa.combate;
-  let turno = null;
-  if (c) {
-    if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
-    if (!(await conferirVez(ctx, req.uid, res))) return;
-    turno = turnoDe(c, req.uid);
-    if (turno?.armaTrocada) return erro(res, 409, "Você já trocou de arma neste turno.");
-    if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
-  }
-  const p = ctx.mesa.processando;
-  if (p && agora() - p.desde < TRAVA_MS) return erro(res, 409, "O Mestre está narrando. Espere um pouco.");
-  const r = R.trocarArma(f, de, para);
+  const ok = await podeMexerNasArmas(ctx, req, res); if (!ok) return;
+  const { f, turno } = ok;
+  const r = R.trocarArma(f, de, para, mao);
   if (r.erro) return erro(res, 409, r.erro);
   salvarFicha(codigo, R.normalizarFicha(f, f.uid));     // a arma que saiu das mãos fica no inventário
   if (turno) marcarTurno(codigo, f.uid, "armaTrocada");
-  registrar(codigo, { tipo: "sys", texto: r.antes ? `${f.nome} troca ${r.antes} por ${r.depois}.` : `${f.nome} empunha ${r.depois}.` });
+  const g = r.guardadas || [];
+  registrar(codigo, { tipo: "sys", texto: g.length > 1 ? `${f.nome} guarda ${juntarNomes(g)} e empunha ${r.depois}.`
+    : r.antes ? `${f.nome} troca ${r.antes} por ${r.depois}.` : `${f.nome} empunha ${r.depois}.` });
   broadcast(codigo, "ficha", { uid: f.uid });
   broadcast(codigo, "atualizar", {});
-  res.json({ ok: true, antes: r.antes, depois: r.depois, ataques: f.ataques });
+  const nova = ctx.fichas[req.uid] ? R.normalizarFicha(f, f.uid) : f;
+  res.json({ ok: true, antes: r.antes, depois: r.depois, guardadas: g, ataques: f.ataques, maos: nova.maos || null });
+});
+
+/** Leva 29: tira uma arma das mãos ({ nome }); ela volta para o inventário. Mesmas regras da troca (uma por turno). */
+app.post("/api/guardar-arma", authMw, async (req, res) => {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const nome = texto(req.body?.nome, 40);
+  if (!nome) return erro(res, 400, "Escolha a arma.");
+  const ctx = carregar(codigo, req.uid);
+  const ok = await podeMexerNasArmas(ctx, req, res); if (!ok) return;
+  const { f, turno } = ok;
+  const r = R.guardarArma(f, nome);
+  if (r.erro) return erro(res, 409, r.erro);
+  const nova = R.normalizarFicha(f, f.uid);
+  salvarFicha(codigo, nova);
+  if (turno) marcarTurno(codigo, f.uid, "armaTrocada");
+  registrar(codigo, { tipo: "sys", texto: `${f.nome} guarda ${r.guardada}.` });
+  broadcast(codigo, "ficha", { uid: f.uid });
+  broadcast(codigo, "atualizar", {});
+  res.json({ ok: true, guardada: r.guardada, ataques: nova.ataques, maos: nova.maos || null });
 });
 
 // ── API: Turno em etapas, magias, itens e evolução ──
@@ -1960,9 +1994,9 @@ app.post("/api/ataque-bonus", authMw, limiteIA, async (req, res) => {
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
   const turno = turnoDe(c, req.uid);
   if (turno.bonusUsada) return erro(res, 409, "Você já usou sua ação bônus neste turno.");
-  if (!turno.acaoUsada || !turno.ataqueArma) return erro(res, 409, "Primeiro ataque com uma arma; depois a segunda arma golpeia.");
+  if (!turno.acaoUsada || !turno.ataqueArma) return erro(res, 409, "Primeiro ataque com uma arma; depois a outra mão golpeia.");
   const arma = AX.segundaArma(f, turno.ataqueArma, MP.alcanceDoAtaque);
-  if (!arma) return erro(res, 409, "Para golpear com a segunda arma, empunhe duas armas de corpo a corpo.");
+  if (!arma) return erro(res, 409, "Para golpear com a outra mão, leve uma arma de uma mão em cada mão, do mesmo jeito que atacou (corpo a corpo ou à distância).");
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
     const tema = ctx.mesa.tema;
@@ -2635,8 +2669,10 @@ function bonusPossivel(c, f, t) {
   if (!vivos.length) return false;
   const pa = c.mapa ? c.posicoes?.[f.uid] : null;
   const colados = pa ? vivos.filter((i) => c.posicoes?.[i.id] && MP.distancia(pa, c.posicoes[i.id]) <= 1) : [];
-  // golpe com a segunda arma: atacou com uma arma de corpo a corpo e empunha outra
-  if (AX.segundaArma(f, t.ataqueArma, MP.alcanceDoAtaque) && (!c.mapa || colados.length)) return true;
+  // golpe com a outra mão: de corpo a corpo, precisa de um inimigo colado; à distância, basta um de pé (o alcance
+  // e a linha de visão são conferidos no golpe)
+  const outraMao = AX.segundaArma(f, t.ataqueArma, MP.alcanceDoAtaque);
+  if (outraMao && (!c.mapa || outraMao.alcance === "distancia" || colados.length)) return true;
   // magia de ação bônus com mana (Passo Nebuloso) ou técnica de ação bônus (Passo do Vento)
   if ((f.magias || []).some((m) => C.magiaDoCatalogo(m.nome)?.teleporte?.bonus && (Number(m.custo) || 0) <= (Number(f.mana) || 0) && !(t.magiaNivelada && m.circulo > 0))) return true;
   if ((f.ataques || []).some((a) => C.tecnicaDoCatalogo(a.nome)?.util?.bonus)) return true;

@@ -4,8 +4,8 @@
  *  - Ataque Extra: Guerreiro e Monge do nível 5 em diante, ao atacar com uma arma (a ação de atacar, não magia,
  *    técnica nem a segunda arma), atacam de novo logo depois: uma segunda rolagem, contra o mesmo alvo se ele
  *    ainda está de pé (senão, o inimigo mais perto que dá para alcançar). O Mestre narra os dois golpes juntos.
- *  - Segunda arma (ação bônus): quem empunha duas armas de corpo a corpo e atacou com uma delas pode golpear
- *    com a outra; o dano não leva o modificador (só os dados).
+ *  - Segunda arma (ação bônus): quem tem uma arma de uma mão em cada mão do mesmo conjunto (corpo a corpo ou à
+ *    distância, leva 29) e atacou com uma delas pode golpear com a outra; o dano não leva o modificador (só os dados).
  */
 
 const C = require("./catalogo");
@@ -27,16 +27,21 @@ function querSegundoGolpe(f, rol) {
 const semModificador = (dano) => String(dano || "1d4").replace(/\s*\+\s*\d+\s*$/, "") || "1d4";
 
 /**
- * A arma da segunda mão: `f` empunha duas armas de corpo a corpo e `usada` (o nome do ataque da ação) é uma delas.
- * `alcanceDe(ataque)`: "corpo" | "distancia" (mapa.js). Devolve o ataque da outra arma (dano sem o modificador) ou null.
+ * A arma da outra mão: `usada` (o nome do ataque da ação) é uma arma de uma mão e, no mesmo conjunto (corpo a corpo
+ * ou à distância), a outra mão tem outra arma de uma mão. Qualquer arma de uma mão vale (não precisa ser leve).
+ * Devolve o ataque da outra arma (dano sem o modificador) ou null. `_alcanceDe` ficou só pela assinatura antiga.
  */
-function segundaArma(f, usada, alcanceDe) {
+function segundaArma(f, usada, _alcanceDe) {
   if (!f || !usada) return null;
-  const corpo = R.armasEquipadas(f).filter((a) => alcanceDe(a.ataque) === "corpo");
-  const i = corpo.findIndex((a) => R.chave(a.ataque.nome) === R.chave(usada));
-  if (corpo.length < 2 || i < 0) return null;
-  const outra = corpo.find((_a, k) => k !== i);                    // duas armas iguais também valem
-  return outra ? { ...outra.ataque, dano: semModificador(outra.ataque.dano) } : null;
+  const por = R.armasPorConjunto(f);
+  for (const k of R.CONJUNTOS) {
+    const lista = por[k].filter((e) => R.maosDaArma(e.arma) === 1).slice(0, 2);
+    const i = lista.findIndex((e) => R.chave(e.ataque.nome) === R.chave(usada));
+    if (i < 0) continue;
+    const outra = lista[1 - i];
+    return outra ? { ...outra.ataque, dano: semModificador(outra.ataque.dano) } : null;
+  }
+  return null;
 }
 
 module.exports = { CLASSES_ATAQUE_EXTRA, NIVEL_ATAQUE_EXTRA, temAtaqueExtra, querSegundoGolpe, semModificador, segundaArma };

@@ -124,15 +124,17 @@ test("trocarArma: só armas do inventário; troca no mesmo lugar, recusa sem pro
   assert.equal(R.trocarArma(f, "Cajado", "Funda").erro, "Você não tem Funda no inventário.");
   assert.equal(R.trocarArma(f, "Cajado", "Bordão").erro, "Você já está com Bordão.");
   assert.equal(R.trocarArma(f, "Centelha Arcana", "Adaga").erro, "Esse ataque não é uma arma que dá para trocar.");
-  assert.deepEqual(R.trocarArma(f, "Cajado", "Besta leve"), { ok: true, antes: "Cajado", depois: "Besta leve" });
+  assert.deepEqual(R.trocarArma(f, "Cajado", "Besta leve"), { ok: true, antes: "Cajado", depois: "Besta leve", guardadas: ["Cajado"] });
   assert.deepEqual(f.ataques.map((a) => a.nome), ["Besta leve", "Centelha Arcana"]);
   assert.ok(R.itemDaFicha(f, "Cajado"), "o cajado que saiu das mãos fica no inventário");
   assert.deepEqual(f.ataques[0], { nome: "Besta leve", bonus: 4, dano: "1d8+2", alcance: "distancia" });
-  assert.deepEqual(R.trocarArma(f, "", "Adaga"), { ok: true, antes: null, depois: "Adaga" });
+  assert.deepEqual(R.trocarArma(f, "", "Adaga"), { ok: true, antes: null, depois: "Adaga", guardadas: [] });
   assert.deepEqual(f.ataques.map((a) => a.nome), ["Besta leve", "Adaga", "Centelha Arcana"]);
-  assert.equal(R.trocarArma(f, "", "Dardo").erro, "Você já leva 2 armas: escolha qual trocar.");
+  // leva 29: a besta leve (duas mãos) ocupa as mãos à distância; a adaga, a mão principal do corpo a corpo
+  assert.equal(R.trocarArma(f, "", "Dardo").erro, "Suas armas à distância já ocupam as duas mãos (Besta leve): escolha qual sai.");
   const o = R.opcoesDeArmas(R.normalizarFicha(f, "m"));
-  assert.equal(o.podeEquiparNova, false);
+  assert.equal(o.podeEquiparNova, true, "a outra mão do corpo a corpo está livre");
+  assert.deepEqual(o.maos, { corpo: { principal: "Adaga", outra: null, duasMaos: false }, distancia: { principal: "Besta leve", outra: null, duasMaos: true } });
   assert.deepEqual(o.equipadas, [{ nome: "Besta leve", arma: "Besta leve" }, { nome: "Adaga", arma: "Adaga" }]);
   assert.deepEqual(o.opcoes.filter((a) => a.equipada).map((a) => a.nome), ["Besta leve", "Adaga"]);
   assert.deepEqual(o.opcoes.map((a) => a.nome), ["Bordão", "Besta leve", "Adaga", "Dardo", "Cajado"], "só o que está no inventário");
@@ -150,7 +152,8 @@ test("troca de arma fora de combate: lista do inventário, troca à vontade e re
   assert.equal(r.d.podeEquiparNova, true);
   const md = R.mod(lerFicha(codigo, mario).atributos.des);          // arco: Destreza (a ficha salva ajusta os atributos)
   assert.deepEqual(r.d.opcoes.find((a) => a.nome === "Arco longo"), { nome: "Arco longo", bonus: 2 + md, dano: `1d8${R.sinal(md)}`, alcance: "distancia", categoria: "marcial",
-    props: ["pesada", "duasMaos"], equipada: false, base: "Arco longo", raridade: "comum", especial: "", qtd: 1, proficiente: true, noInventario: true });
+    props: ["pesada", "duasMaos"], equipada: false, base: "Arco longo", raridade: "comum", especial: "", qtd: 1, proficiente: true, noInventario: true,
+    conjunto: "distancia", maos: 2 });
   assert.deepEqual(r.d.opcoes.map((a) => [a.nome, a.equipada]), [["Lança", false], ["Arco longo", false], ["Machado grande", false], ["Machado de batalha", true]]);
 
   r = await post("/api/trocar-arma", { codigo, de: "Machado de batalha", para: "Lança" }, mario);
@@ -163,7 +166,7 @@ test("troca de arma fora de combate: lista do inventário, troca à vontade e re
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual(lerFicha(codigo, mario).ataques.map((a) => a.nome), ["Lança", "Arco longo", "Golpe de escudo"]);
   r = await post("/api/trocar-arma", { codigo, para: "Machado grande" }, mario);
-  assert.deepEqual([r.st, r.d.error], [409, "Você já leva 2 armas: escolha qual trocar."]);
+  assert.deepEqual([r.st, r.d.error], [409, "Suas armas corpo a corpo já ocupam as duas mãos (Lança): escolha qual sai."]);
   r = await post("/api/trocar-arma", { codigo, de: "Lança", para: "Machado grande" }, mario);
   assert.equal(r.st, 200);
   const d = await diario(codigo, mario);

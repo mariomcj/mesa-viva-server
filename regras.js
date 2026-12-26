@@ -92,8 +92,18 @@ function ataqueDaArma(arma, at, prof, item = null) {
   return { nome: item ? item.nome : arma.nome, bonus: Math.max(-5, Math.min(15, (Number(prof) || 2) + m)), dano, alcance: arma.alcance };
 }
 
-/** Quantas armas o personagem leva em mãos (ataques que são armas do catálogo). */
-const MAX_ARMAS_EQUIPADAS = 2;
+/**
+ * Leva 29, armas nas mãos como no BG3: dois conjuntos, corpo a corpo e à distância, cada um com a mão principal e a
+ * outra mão. A arma de duas mãos ocupa as duas mãos do seu conjunto. A ordem dos ataques na ficha diz a mão: a
+ * primeira arma do conjunto é a da mão principal; a segunda, a da outra mão.
+ */
+const CONJUNTOS = ["corpo", "distancia"];
+const MAOS = ["principal", "outra"];
+const conjuntoDaArma = (arma) => (arma?.alcance === "distancia" ? "distancia" : "corpo");
+const maosDaArma = (arma) => (Array.isArray(arma?.props) && arma.props.includes("duasMaos") ? 2 : 1);
+const NOME_CONJUNTO = { corpo: "corpo a corpo", distancia: "à distância" };
+/** Quantas armas o personagem leva em mãos (ataques que são armas do catálogo): duas mãos em cada conjunto. */
+const MAX_ARMAS_EQUIPADAS = CONJUNTOS.length * MAOS.length;
 
 /**
  * Os ataques da ficha que são armas: [{ indice, ataque, arma, item }]. A arma vem do item do inventário com o mesmo
@@ -109,6 +119,57 @@ function armasEquipadas(f) {
     if (arma) lista.push({ indice, ataque, arma, item: doItem ? item : null });
   });
   return lista;
+}
+
+/** As armas em mãos por conjunto, na ordem da ficha: { corpo: [...], distancia: [...] } (itens de armasEquipadas). */
+function armasPorConjunto(f) {
+  const r = { corpo: [], distancia: [] };
+  for (const e of armasEquipadas(f)) r[conjuntoDaArma(e.arma)].push(e);
+  return r;
+}
+
+/** As armas de um conjunto que cabem nas duas mãos, na ordem (a primeira é a da mão principal). */
+function queCabem(lista) {
+  const dentro = [];
+  let maos = 0;
+  for (const e of lista) {
+    const m = maosDaArma(e.arma);
+    if (maos + m <= 2) { dentro.push(e); maos += m; }
+  }
+  return dentro;
+}
+
+const maosUsadas = (lista) => lista.reduce((s, e) => s + maosDaArma(e.arma), 0);
+
+/**
+ * As mãos da ficha: { corpo: { principal, outra, duasMaos }, distancia: {...} }, com os nomes dos ataques (null = vazia).
+ * Com arma de duas mãos, `outra` fica null e `duasMaos` true. null se a ficha não tem arma em mãos.
+ */
+function maosDaFicha(f) {
+  const por = armasPorConjunto(f);
+  if (!por.corpo.length && !por.distancia.length) return null;
+  const r = {};
+  for (const k of CONJUNTOS) {
+    const [p, o] = queCabem(por[k]);
+    r[k] = { principal: p ? p.ataque.nome : null, outra: o ? o.ataque.nome : null, duasMaos: !!p && maosDaArma(p.arma) === 2 };
+  }
+  return r;
+}
+
+/**
+ * Ficha antiga com mais armas do que cabem nas mãos (ex.: Espada grande e Machadinha, as duas de corpo a corpo):
+ * as que sobram vão para o inventário e saem dos ataques. Se o inventário está cheio, ficam como estão.
+ */
+function acomodarArmasNasMaos(f) {
+  const por = armasPorConjunto(f);
+  const sobram = [];
+  for (const k of CONJUNTOS) {
+    const dentro = queCabem(por[k]);
+    for (const e of por[k]) if (!dentro.includes(e)) sobram.push(e);
+  }
+  const fora = sobram.filter((e) => guardarArmaEmMaos(f, e)).sort((a, b) => b.indice - a.indice);
+  for (const e of fora) f.ataques.splice(e.indice, 1);
+  return fora.map((e) => e.ataque.nome);
 }
 
 /** As armas do inventário: [{ item, arma, especial }]. */
@@ -130,6 +191,7 @@ function linhaDeArma(f, arma, item, eq, idioma) {
     equipada: eq.some((x) => chave(x.ataque.nome) === chave(item ? item.nome : arma.nome)),
     base: arma.nome, raridade: item?.raridade || "comum", especial: textoDaArmaEspecial(e, idioma), ...(e?.elemento ? { elemento: e.elemento } : {}),
     qtd: item ? item.qtd : 1, proficiente: C.proficienteEmArma(f.classe, arma), noInventario: !!item,
+    conjunto: conjuntoDaArma(arma), maos: maosDaArma(arma),
   };
 }
 
@@ -144,10 +206,13 @@ function opcoesDeArmas(f, idioma = "pt") {
   for (const e of eq) {
     if (!linhas.some((l) => chave(l.nome) === chave(e.ataque.nome))) linhas.push({ ...linhaDeArma(f, e.arma, null, eq, idioma), nome: e.ataque.nome, equipada: true });
   }
+  const por = armasPorConjunto(f);
   return {
     classe: f.classe,
     equipadas: eq.map((e) => ({ nome: e.ataque.nome, arma: e.arma.nome })),
-    podeEquiparNova: eq.length < MAX_ARMAS_EQUIPADAS && (f.ataques || []).length < MAX_ATAQUES,
+    // leva 29: as mãos de cada conjunto (o app novo mostra um espaço por mão)
+    maos: maosDaFicha(f) || { corpo: { principal: null, outra: null, duasMaos: false }, distancia: { principal: null, outra: null, duasMaos: false } },
+    podeEquiparNova: CONJUNTOS.some((k) => maosUsadas(queCabem(por[k])) < 2) && (f.ataques || []).length < MAX_ATAQUES,
     opcoes: linhas.filter((l) => l.proficiente),
     semProficiencia: linhas.filter((l) => !l.proficiente),
   };
@@ -172,33 +237,81 @@ function guardarArmaEmMaos(f, e) {
 }
 
 /**
- * Troca a arma `de` (nome do ataque na ficha) pela arma `para`, que tem de estar no inventário; sem `de`, empunha
- * mais uma (até 2). Respeita a proficiência da classe. Muda f.ataques e devolve { ok, antes, depois } ou { erro }.
+ * Põe a arma `para` (do inventário) nas mãos. Leva 29: ela vai para o seu conjunto (corpo a corpo ou à distância) e
+ * `mao` diz em qual mão ("principal" | "outra"); o que estava nessa mão volta para o inventário. A arma de duas mãos
+ * ocupa o conjunto todo (as duas saem). Sem `mao` (app antigo): `de` sai das mãos e a nova entra onde couber; sem
+ * `de` e sem lugar, recusa. Respeita a proficiência da classe. Muda f.ataques e devolve
+ * { ok, antes, depois, guardadas } ou { erro } (sem mudar nada).
  */
-function trocarArma(f, de, para) {
+function trocarArma(f, de, para, mao = null) {
   const achada = armaDoInventario(f, para);
   if (!achada) return { erro: C.armaDoCatalogo(para) ? `Você não tem ${C.armaDoCatalogo(para).nome} no inventário.` : "Essa arma não está no seu inventário." };
   const { arma: nova, item } = achada;
   if (!C.proficienteEmArma(f.classe, nova)) {
     return { erro: `${item.nome} não serve para a sua classe: falta a proficiência com ${chave(item.nome) === chave(nova.nome) ? "essa arma" : nova.nome}.` };
   }
+  if (mao != null && !MAOS.includes(mao)) return { erro: "Escolha a mão: principal ou outra." };
   const eq = armasEquipadas(f);
   // a mesma arma já em mãos (pelo nome; ou, numa ficha antiga, a mesma arma comum com outro nome, como Cajado e Bordão)
   if (eq.some((e) => chave(e.ataque.nome) === chave(item.nome) || (!e.item && !achada.especial && e.arma.nome === nova.nome))) return { erro: `Você já está com ${item.nome}.` };
   const ataque = ataqueDaArma(nova, f.atributos, f.proficiencia, item);
   if (chave(ataque.nome) !== chave(de) && (f.ataques || []).some((a) => chave(a.nome) === chave(ataque.nome))) return { erro: `Você já tem um ataque chamado ${item.nome}.` };
-  f.ataques = Array.isArray(f.ataques) ? f.ataques : [];
+  const g = JSON.parse(JSON.stringify(f));           // tudo ou nada
+  g.ataques = Array.isArray(g.ataques) ? g.ataques : [];
+  const guardadas = [];
+  const tirar = (e) => {
+    if (!guardarArmaEmMaos(g, e)) return `Seu inventário está cheio: libere espaço para guardar ${e.ataque.nome}.`;
+    g.ataques.splice(e.indice, 1);
+    guardadas.push(e.ataque.nome);
+    return null;
+  };
   if (de) {
-    const e = eq.find((x) => chave(x.ataque.nome) === chave(de));
+    const e = armasEquipadas(g).find((x) => chave(x.ataque.nome) === chave(de));
     if (!e) return { erro: "Esse ataque não é uma arma que dá para trocar." };
-    if (!guardarArmaEmMaos(f, e)) return { erro: `Seu inventário está cheio: libere espaço para guardar ${e.ataque.nome}.` };
-    f.ataques[e.indice] = ataque;
-    return { ok: true, antes: e.ataque.nome, depois: item.nome };
+    const falha = tirar(e);
+    if (falha) return { erro: falha };
   }
-  if (eq.length >= MAX_ARMAS_EQUIPADAS) return { erro: `Você já leva ${MAX_ARMAS_EQUIPADAS} armas: escolha qual trocar.` };
-  if (f.ataques.length >= MAX_ATAQUES) return { erro: "Sua ficha já tem ataques demais." };
-  f.ataques.splice(eq.length ? eq[eq.length - 1].indice + 1 : 0, 0, ataque);
-  return { ok: true, antes: null, depois: item.nome };
+  const conjunto = conjuntoDaArma(nova), precisa = maosDaArma(nova);
+  const dentro = queCabem(armasPorConjunto(g)[conjunto]);
+  let saem = [];
+  if (precisa === 2 && (mao || de)) saem = dentro;                       // duas mãos: o conjunto todo
+  else if (mao === "principal") saem = dentro.slice(0, 1);
+  else if (mao === "outra") saem = dentro[0] && maosDaArma(dentro[0].arma) === 2 ? [dentro[0]] : dentro.slice(1, 2);
+  else if (maosUsadas(dentro) + precisa > 2) {
+    if (!de) {
+      const ocupando = dentro.map((e) => e.ataque.nome).join(" e ");
+      return { erro: `Suas armas ${NOME_CONJUNTO[conjunto]} já ocupam as duas mãos (${ocupando}): escolha qual sai.` };
+    }
+    saem = precisa === 2 ? dentro : dentro.slice(-1);                     // app antigo trocando: abre o lugar
+  }
+  for (const e of [...saem].sort((x, y) => y.indice - x.indice)) {
+    const falha = tirar(e);
+    if (falha) return { erro: falha };
+  }
+  if (g.ataques.length >= MAX_ATAQUES) return { erro: "Sua ficha já tem ataques demais." };
+  // a mão principal é a primeira arma do conjunto: a nova entra antes das que ficaram (principal, duas mãos) ou depois
+  const restantes = armasPorConjunto(g)[conjunto];
+  const todas = armasEquipadas(g);
+  const fim = todas.length ? todas[todas.length - 1].indice + 1 : 0;
+  const pos = mao === "principal" || precisa === 2
+    ? (restantes.length ? restantes[0].indice : fim)
+    : (restantes.length ? restantes[restantes.length - 1].indice + 1 : fim);
+  g.ataques.splice(pos, 0, ataque);
+  Object.assign(f, g);
+  return { ok: true, antes: guardadas[0] || null, depois: item.nome, guardadas };
+}
+
+/**
+ * Leva 29: tira a arma `nome` das mãos (volta para o inventário), sem pôr outra no lugar. Não deixa a ficha sem ataque
+ * nenhum. Devolve { ok, guardada } ou { erro }.
+ */
+function guardarArma(f, nome) {
+  const e = armasEquipadas(f).find((x) => chave(x.ataque.nome) === chave(nome));
+  if (!e) return { erro: "Essa arma não está nas suas mãos." };
+  if ((f.ataques || []).length <= 1) return { erro: `${e.ataque.nome} é o seu único ataque: pegue outra arma antes de guardar.` };
+  if (!guardarArmaEmMaos(f, e)) return { erro: `Seu inventário está cheio: libere espaço para guardar ${e.ataque.nome}.` };
+  f.ataques.splice(e.indice, 1);
+  return { ok: true, guardada: e.ataque.nome };
 }
 
 /**
@@ -676,6 +789,10 @@ function normalizarFicha(dados, uid, conceito) {
   if (morte && f.pv <= 0) f.morte = morte;
   const reacoes = reacoesValidas(v.reacoes);
   if (reacoes) f.reacoes = reacoes;
+  // leva 29: o que não cabe nas mãos (ficha antiga) vai para o inventário; e as mãos para o app mostrar
+  acomodarArmasNasMaos(f);
+  const maos = maosDaFicha(f);
+  if (maos) f.maos = maos;
   f.pendencias = pendenciasDe(v.pendencias, f);
   return f;
 }
@@ -1274,7 +1391,8 @@ module.exports = {
   montarRolagem, resolverRolagem, estadoDosAlvos, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,
-  ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS, MAX_INIMIGOS,
+  ataqueDaArma, armasEquipadas, opcoesDeArmas, trocarArma, MAX_ARMAS_EQUIPADAS,
+  CONJUNTOS, MAOS, conjuntoDaArma, maosDaArma, armasPorConjunto, maosDaFicha, acomodarArmasNasMaos, guardarArma, MAX_INIMIGOS,
   armaEspecialValida, armaDoItem, armasDoInventario, textoDaArmaEspecial, entregarArma, trocarArmasEntre, aoMontarRolagemDaArma, DADOS_EXTRAS_ARMA,
   RARIDADES_ITEM, OURO_INICIAL,
   ELEMENTOS, STATUS, MAX_TURNOS_STATUS, elementosValidos, statusValidos, golpeDaRolagem,
