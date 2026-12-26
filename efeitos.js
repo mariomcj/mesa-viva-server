@@ -398,7 +398,7 @@ function planejarUtilidade(ctx, f, def, alvoPedido, deps = {}) {
           por(u.alvo === "si" ? f : aliado, u.status, u.turnos, el);
         }
         // movimento novo já neste turno
-        if (u.status === "veloz" && c?.mapa && deps.deslocamentoDe && R.vezAtual(c)?.id === f.uid) { deps.deslocamentoDe(c, f).total += 2; combate = true; }
+        if (u.status === "veloz" && c?.mapa && deps.deslocamentoDe && R.naVez(c, f.uid)) { deps.deslocamentoDe(c, f).total += 2; combate = true; }
         break;
       }
       case "empurrar": {

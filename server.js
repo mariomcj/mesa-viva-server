@@ -25,6 +25,10 @@ const T = require("./temas");
 const MP = require("./mapa");
 const AU = require("./ausente");   // a IA joga pelo ausente no combate
 const RE = require("./reacoes");   // ataque de oportunidade (leva 26)
+const MO = require("./morte");     // leva 28: testes contra a morte
+const SU = require("./superficies");   // leva 28: chão em chamas e congelado
+const RM = require("./reacoes-magicas");   // leva 28: Escudo Arcano e Contramágica como reação
+const AX = require("./ataque-extra");   // leva 28: Ataque Extra e golpe com a segunda arma
 const AN = require("./animacoes");
 const PG = require("./progressao");
 const EF = require("./efeitos");    // leva 25: magias e técnicas de efeito, raças
@@ -160,6 +164,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN bestiario TEXT"); } catch (e) {}    
 try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusente INTEGER DEFAULT 1"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN iaAusenteMin INTEGER DEFAULT 30"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN dadosReais INTEGER DEFAULT 1"); } catch (e) {}   // leva 25: o dono permite rolar dados reais
+try { db.exec("ALTER TABLE mesas ADD COLUMN testesMorte INTEGER DEFAULT 1"); } catch (e) {}   // leva 28: testes contra a morte do caído
 try { db.exec("ALTER TABLE mesas ADD COLUMN fogoAmigo INTEGER DEFAULT 1"); } catch (e) {}    // combate tático: a magia de área pega aliados
 try { db.exec("ALTER TABLE mesas ADD COLUMN excluidaEm INTEGER"); } catch (e) {}              // o dono excluiu a mesa (os dados ficam guardados)
 try { db.exec("ALTER TABLE mesas ADD COLUMN epilogo TEXT"); } catch (e) {}                       // epílogo depois do fim, JSON
@@ -345,7 +350,7 @@ function carregar(codigo, uid, { sistema = false } = {}) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -737,6 +742,14 @@ app.post("/api/configurar-mesa", authMw, (req, res) => {
     if (d.fogoAmigo !== (linha.fogoAmigo !== 0)) {
       if (linha.dono !== req.uid) return erro(res, 403, "Só o dono da mesa muda o fogo amigo.");
       campos.fogoAmigo = d.fogoAmigo ? 1 : 0;
+    }
+  }
+  // Testes contra a morte (leva 28): só o dono liga e desliga.
+  if (typeof d.testesMorte === "boolean") {
+    const linha = db.prepare("SELECT dono, testesMorte FROM mesas WHERE codigo = ?").get(codigo);
+    if (d.testesMorte !== (linha.testesMorte !== 0)) {
+      if (linha.dono !== req.uid) return erro(res, 403, "Só o dono da mesa muda os testes contra a morte.");
+      campos.testesMorte = d.testesMorte ? 1 : 0;
     }
   }
   // Tema e duração só antes de começar. Mandar o mesmo valor de novo não é troca (o app pode reenviar tudo).
@@ -1153,7 +1166,7 @@ app.post("/api/agir", authMw, limiteIA, async (req, res) => {
   if (combate && !(await conferirVez(ctx, req.uid, res, 400))) return;
   if (f.pv <= 0) return erro(res, 400, `${f.nome} está caído.`);
   // no combate, "outra ação" (texto livre) é a ação do turno: uma só
-  if (combate && turnoDe(combate)?.acaoUsada) return erro(res, 409, "Você já fez sua ação neste turno.");
+  if (combate && turnoDe(combate, req.uid)?.acaoUsada) return erro(res, 409, "Você já fez sua ação neste turno.");
   const msgTrava = travar(codigo, req.uid, ctx.mesa.membros[req.uid] || f.nome);
   if (msgTrava) return erro(res, 409, msgTrava);
   const [idAcao] = registrar(codigo, { tipo: "acao", autor: req.uid, nome: f.nome, texto: acao });
@@ -1263,13 +1276,34 @@ async function resolverRolagemPendente(ctx, f, valor, { foto, video } = {}) {
       const fim = a.caiu ? ", e cai." : ".";
       registrar(codigo, { tipo: "sys", texto: a.metade ? `${a.nome} se esquiva em parte da área: ${a.dano} de dano${fim}` : `${a.nome} também é atingido pela área: ${a.dano} de dano${fim}` });
     }
+    // leva 28: a magia de área de fogo ou gelo deixa o chão em chamas ou congelado (superficies.js)
+    const chao = combate?.mapa && rol.magia && rol.area?.todos ? SU.tipoDaMagia(rol.motivo) : null;
+    if (chao) {
+      const casas = AR.casasDaArea(rol.area, rol.area.de, rol.area.ponto, { distancia: MP.distancia, visao: (a, b) => MP.linhaDeVisao(combate.mapa, a, b) }, combate.mapa.colunas, combate.mapa.linhas);
+      const n = SU.criar(combate, chao, casas, (x, y) => MP.passavel(combate.mapa, x, y));
+      if (n) registrar(codigo, { tipo: "sys", texto: chao === "fogo" ? `O chão pega fogo em ${MP.casas(n)} até o fim da próxima rodada.` : `O chão congela em ${MP.casas(n)} até o fim da próxima rodada.` });
+    }
+    // leva 28: Ataque Extra (Guerreiro e Monge do nível 5): o segundo golpe fica pendente e o Mestre narra os dois juntos
+    const fimAgora = combate && R.combateAcabou(combate, ctx.fichas);
+    const extra = combate && !fimAgora && AX.querSegundoGolpe(f, rol) ? montarSegundoGolpe(ctx, f, rol, r2) : null;
+    if (extra) {
+      salvarMesa(codigo, { rolagem: extra, combate });
+      ctx.mesa.rolagem = extra;
+      ctx.mesa.combate = combate;
+      const alvoExtra = (ctx.mesa.combate.inimigos || []).find((i) => i.id === extra.alvo);
+      registrar(codigo, { tipo: "sys", texto: `Ataque Extra: ${f.nome} ataca ${alvoExtra?.nome || "de novo"} com ${noTema(ctx.mesa.tema, extra.motivo)}. Role o dado.` });
+      marcarTurno(codigo, f.uid, "acaoUsada");
+      broadcast(codigo, "atualizar", {});
+      return r2;
+    }
     salvarMesa(codigo, combate ? { rolagem: null, combate } : { rolagem: null });
     ctx.mesa.combate = combate;
     const fim = combate && R.combateAcabou(combate, ctx.fichas);
     const estadoAlvos = R.estadoDosAlvos(rol, combate, r2);         // quem ficou de pé e quem caiu: o Mestre não inventa mortes
     if (OPENROUTER_KEY) {
       try {
-        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de um teste. Narre a consequência.\n${r2.descricao}${estadoAlvos ? `\n${estadoAlvos}` : ""}${veterano.texto ? `\n${veterano.texto}` : ""}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
+        const golpes = rol.anterior ? `Primeiro golpe: ${rol.anterior}\nSegundo golpe (Ataque Extra): ` : "";
+        const prompt = `${M.contexto(ctx.mesa, Object.values(ctx.fichas), ctx.recentes)}\n\nEVENTO: Resultado de ${rol.anterior ? "dois golpes seguidos (narre os dois numa cena só)" : "um teste"}. Narre a consequência.\n${golpes}${r2.descricao}${estadoAlvos ? `\n${estadoAlvos}` : ""}${veterano.texto ? `\n${veterano.texto}` : ""}${fim ? "\nTodos os inimigos foram derrotados: narre o fim do combate." : ""}\nNão peça outro teste agora (deixe "teste" nulo).`;
         const r = await M.perguntar(OPENROUTER_KEY, prompt, ctx.mesa.qualidade || "rapido", 3000, 0.5);
         await aplicar(ctx, { ...r, combate: null, efeitos: [] }, false, f.uid);
       } catch (e) {
@@ -1282,6 +1316,36 @@ async function resolverRolagemPendente(ctx, f, valor, { foto, video } = {}) {
     }
     return r2;
   }
+}
+
+/**
+ * A rolagem do segundo golpe do Ataque Extra, com a mesma arma: no mesmo alvo se ele está de pé, senão no inimigo
+ * de pé mais perto que a arma alcança. null se nenhum dá (aí o turno segue como sempre).
+ */
+function montarSegundoGolpe(ctx, f, rol, r2) {
+  const c = ctx.mesa.combate, tema = ctx.mesa.tema;
+  const arma = ataquePorNome(f, rol.motivo, tema, true);
+  if (!arma) return null;
+  const vivos = (c.inimigos || []).filter((i) => i.pv > 0);
+  const pf = c.mapa ? c.posicoes?.[f.uid] : null;
+  const ordem = [...vivos].sort((a, b) => (a.id === rol.alvo ? -1 : b.id === rol.alvo ? 1 : 0)
+    || (pf && c.posicoes?.[a.id] && c.posicoes?.[b.id] ? MP.distancia(pf, c.posicoes[a.id]) - MP.distancia(pf, c.posicoes[b.id]) : 0));
+  for (const alvo of ordem) {
+    const p = prepararAtaque(c, f, arma, alvo.id, true, tema);
+    if (p.erro) continue;
+    if (p.aviso) registrar(ctx.codigo, { tipo: "sys", texto: p.aviso });
+    const extra = { ...p.rolagem, id: `${p.rolagem.id}x`, extra: true, anterior: texto(r2.descricao, 600), rotulo: `${p.rolagem.rotulo} (Ataque Extra)` };
+    montarAtaque(ctx, f, extra, false);
+    return extra;
+  }
+  return null;
+}
+
+/** Resolve a rolagem pendente de `f` pela IA e, se veio o segundo golpe do Ataque Extra, resolve esse também. */
+async function resolverComExtra(ctx, f) {
+  let r = await resolverRolagemPendente(ctx, f, null);
+  for (let i = 0; i < 2 && ctx.mesa.rolagem?.jogador === f.uid && ctx.mesa.rolagem.extra; i++) r = await resolverRolagemPendente(ctx, f, null);
+  return r;
 }
 
 app.post("/api/ideias", authMw, limiteIA, async (req, res) => {
@@ -1326,12 +1390,11 @@ app.post("/api/mover", authMw, async (req, res) => {
   if (!c) return erro(res, 409, "Não há combate agora.");
   if (!c.mapa) return erro(res, 409, "Este combate não tem mapa.");
   if (c.pausado) return erro(res, 409, "O combate está pausado.");
-  const vez = R.vezAtual(c);
-  if (!vez || vez.id !== req.uid) return erro(res, 409, "Não é a sua vez.");
+  if (!R.naVez(c, req.uid)) return erro(res, 409, "Não é a sua vez.");
   if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente: role o dado antes de se mover.");
-  const turno = turnoDe(c);
+  const turno = turnoDe(c, req.uid);
   if (teleporte && !turno?.teleporte) return erro(res, 409, "Você não tem um teleporte para usar agora.");
-  if (!teleporte && turno?.acaoUsada && !turno.movendo) return erro(res, 409, "Você já fez sua ação: não dá mais para se mover neste turno.");
+  // leva 28: dá para andar antes e depois da ação, até acabar o deslocamento
   const p = ctx.mesa.processando;
   if (p && agora() - p.desde < TRAVA_MS) return erro(res, 409, "O Mestre está narrando. Espere um pouco.");
   const f = ctx.fichas[req.uid];
@@ -1364,14 +1427,18 @@ app.post("/api/mover", authMw, async (req, res) => {
     c.posicoes[req.uid] = { ...chegada };
     d.usado += plano.custo;
     if (reacao.entradas.length) { salvarFicha(codigo, f); registrar(codigo, ...reacao.entradas); }
+    // leva 28: o chão em chamas no caminho queima uma vez
+    const ate = plano.caminho.findIndex((k) => k.x === chegada.x && k.y === chegada.y);
+    const fogo = SU.aoAtravessar(c, f, plano.caminho.slice(1, ate < 0 ? undefined : ate + 1), (e) => R.rolar(e).total);
+    if (fogo.length) { salvarFicha(codigo, f); registrar(codigo, ...fogo.map((t) => ({ tipo: "sys", texto: t, ok: false }))); if (f.pv <= 0) caiu = true; }
     salvarMesa(codigo, { combate: c });
     broadcast(codigo, "atualizar", {});
     if (caiu) broadcast(codigo, "ficha", { uid: f.uid });
   }
   res.json({ ok: true, posicao: chegada, restante: Math.max(0, d.total - d.usado), ...(caiu ? { caiu: true } : {}) });
-  // caiu no meio do caminho, ou acabou o deslocamento da disparada/desengajar: a vez passa (a narração do turno dos inimigos vem em seguida)
-  const fimDaCorrida = turno?.movendo && turno.acaoUsada && d.total - d.usado <= 0;
-  if ((caiu || fimDaCorrida) && !travar(codigo, f.uid, ctx.mesa.membros[f.uid] || f.nome)) {
+  // caiu no meio do caminho, ou andou depois da ação: a vez passa se não sobrou nada (a narração do turno dos inimigos vem em seguida)
+  const depoisDaAcao = turno?.acaoUsada && plano.custo > 0;
+  if ((caiu || depoisDaAcao) && !travar(codigo, f.uid, ctx.mesa.membros[f.uid] || f.nome)) {
     try { await talvezEncerrarTurno(ctx, f.uid); } catch (e) { console.error("[oportunidade]", e.message); } finally { destravar(codigo); }
   }
 });
@@ -1644,7 +1711,7 @@ app.post("/api/trocar-arma", authMw, async (req, res) => {
   if (c) {
     if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
     if (!(await conferirVez(ctx, req.uid, res))) return;
-    turno = turnoDe(c);
+    turno = turnoDe(c, req.uid);
     if (turno?.armaTrocada) return erro(res, 409, "Você já trocou de arma neste turno.");
     if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
   }
@@ -1689,7 +1756,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
   if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
   if (!(await conferirVez(ctx, req.uid, res))) return;
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
-  const turno = turnoDe(c);
+  const turno = turnoDe(c, req.uid);
 
   const tema = ctx.mesa.tema;
   let arma = null, magia = null;
@@ -1724,6 +1791,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
       if (p.erro) return erro(res, 409, p.erro);
       turno.acaoUsada = true;
       if (magia && magia.circulo > 0) turno.magiaNivelada = true;
+      if (!magia) turno.ataqueArma = arma.nome;                            // leva 28: a segunda arma golpeia depois desta
       const alvo = c.inimigos.find((i) => i.id === p.rolagem.alvo);
       const zona = p.rolagem.area?.todos ? p.rolagem.area : null;
       registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: zona && zona.forma === "aura" ? `Conjura ${noTema(tema, magia.nome)} em volta de si.`
@@ -1759,7 +1827,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
  * ou a ação bônus (campo `util.bonus` do catálogo) e o Mestre narra numa frase.
  */
 async function usarTecnicaDeEfeito(ctx, f, tec, alvoPedido, res) {
-  const codigo = ctx.codigo, c = ctx.mesa.combate, turno = turnoDe(c);
+  const codigo = ctx.codigo, c = ctx.mesa.combate, turno = turnoDe(c, f.uid);
   const bonus = !!tec.util.bonus;
   if (bonus ? turno.bonusUsada : turno.acaoUsada) return erro(res, 409, bonus ? "Você já usou sua ação bônus neste turno." : "Você já fez sua ação neste turno.");
   const plano = EF.planejarUtilidade(ctx, f, tec, alvoPedido, { alvoDeCura, deslocamentoDe });
@@ -1802,7 +1870,7 @@ app.post("/api/acao-racial", authMw, limiteIA, async (req, res) => {
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
   const def = EF.ACOES_RACIAIS[f.raca];
   if (!def || def.id !== tipo) return erro(res, 409, "Sua raça não tem essa ação.");
-  const turno = turnoDe(c);
+  const turno = turnoDe(c, req.uid);
   if (def.bonus ? turno.bonusUsada : turno.acaoUsada) return erro(res, 409, def.bonus ? "Você já usou sua ação bônus neste turno." : "Você já fez sua ação neste turno.");
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
@@ -1843,10 +1911,12 @@ app.post("/api/acao-tatica", authMw, async (req, res) => {
   if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
   if (!(await conferirVez(ctx, req.uid, res))) return;
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
-  const turno = turnoDe(c);
+  const turno = turnoDe(c, req.uid);
   if (c.mapa) MP.completarPosicoes(c);
-  const plano = TT.planejar(tipo, f, { c, turno, alvoPedido }, { distancia: MP.distancia, deslocamentoDe, deslocamentoBase: MP.deslocamentoBase,
-    aplicarStatus: require("./melhorias").aplicarStatus, casas: MP.casas });
+  const plano = TT.planejar(tipo, f, { c, turno, alvoPedido, fichas: ctx.fichas }, { distancia: MP.distancia, deslocamentoDe, deslocamentoBase: MP.deslocamentoBase,
+    aplicarStatus: require("./melhorias").aplicarStatus, casas: MP.casas,
+    livre: (casa) => casaLivre(c, casa), rotulo: MP.rotulo, d20: () => R.d(20), fora: MO.foraDeCombate,
+    aoEntrar: (inimigo, casa) => SU.aoAtravessar(c, inimigo, [casa], (e) => R.rolar(e).total) });   // empurrado para o fogo
   if (plano.erro) return erro(res, 409, plano.erro);
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
@@ -1854,17 +1924,82 @@ app.post("/api/acao-tatica", authMw, async (req, res) => {
     registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: TEXTO_TATICA[tipo] });
     for (const l of linhas) registrar(codigo, { tipo: "sys", texto: l, ok: true });
     salvarFicha(codigo, f);
+    if (plano.aliado) salvarFicha(codigo, plano.aliado);                 // levantar: o aliado volta com 1 PV
     salvarMesa(codigo, { combate: c });
     ganharXp(ctx, f, xpPorAcao());
-    await talvezEncerrarTurno(ctx, f.uid);
+    if (TT.ACOES_BONUS.includes(tipo)) {                                // empurrar é ação bônus: a ação segue livre
+      if (R.combateAcabou(c, ctx.fichas)) await avancarCombate(ctx, f.uid);
+      else await talvezEncerrarTurno(ctx, f.uid);
+    } else await talvezEncerrarTurno(ctx, f.uid);
     broadcast(codigo, "atualizar", {});
     broadcast(codigo, "ficha", { uid: f.uid });
+    if (plano.aliado) broadcast(codigo, "ficha", { uid: plano.aliado.uid });
     const d = c.mapa ? deslocamentoDe(c, f) : null;
     res.json({ ok: true, tipo, ...(d ? { restante: Math.max(0, d.total - d.usado) } : {}) });
   } catch (e) { console.error("[acao-tatica]", e); erro(res, 502, msgErro(e)); }
   finally { destravar(codigo); }
 });
-const TEXTO_TATICA = { esquivar: "Esquiva.", disparada: "Dispara.", desengajar: "Desengaja.", ajudar: "Ajuda um aliado." };
+const TEXTO_TATICA = { esquivar: "Esquiva.", disparada: "Dispara.", desengajar: "Desengaja.", ajudar: "Ajuda um aliado.",
+  levantar: "Levanta um aliado.", empurrar: "Empurra um inimigo." };
+
+/**
+ * Golpe com a segunda arma (leva 28, ação bônus): depois de atacar com uma arma de corpo a corpo, golpeia com a
+ * outra que empunha ({ alvo }). O dano não leva o modificador. Cria a rolagem pendente, como o ataque da ação.
+ */
+app.post("/api/ataque-bonus", authMw, limiteIA, async (req, res) => {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const alvoPedido = texto(req.body?.alvo, 40);
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx.fichas[req.uid];
+  if (!f) return erro(res, 400, "Crie seu personagem.");
+  if (ctx.mesa.fase !== "jogo") return erro(res, 409, "A aventura ainda não começou.");
+  const c = ctx.mesa.combate;
+  if (!c) return erro(res, 409, "Não há combate agora.");
+  if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
+  if (!(await conferirVez(ctx, req.uid, res))) return;
+  if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
+  const turno = turnoDe(c, req.uid);
+  if (turno.bonusUsada) return erro(res, 409, "Você já usou sua ação bônus neste turno.");
+  if (!turno.acaoUsada || !turno.ataqueArma) return erro(res, 409, "Primeiro ataque com uma arma; depois a segunda arma golpeia.");
+  const arma = AX.segundaArma(f, turno.ataqueArma, MP.alcanceDoAtaque);
+  if (!arma) return erro(res, 409, "Para golpear com a segunda arma, empunhe duas armas de corpo a corpo.");
+  if (!travarOuRecusar(ctx, f, res)) return;
+  try {
+    const tema = ctx.mesa.tema;
+    const p = prepararAtaque(c, f, arma, alvoPedido, true, tema);
+    if (p.erro) return erro(res, 409, p.erro);
+    turno.bonusUsada = true;
+    const rolagem = { ...p.rolagem, segundaArma: true, rotulo: `${p.rolagem.rotulo} (segunda arma)` };
+    const alvo = c.inimigos.find((i) => i.id === rolagem.alvo);
+    registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: `Golpeia ${alvo?.nome || "o alvo"} com ${noTema(tema, arma.nome)} na outra mão.` });
+    if (p.aviso) registrar(codigo, { tipo: "sys", texto: p.aviso });
+    montarAtaque(ctx, f, rolagem, false);
+    salvarMesa(codigo, { combate: c, rolagem });
+    broadcast(codigo, "atualizar", {});
+    res.json({ ok: true, rolagem });
+  } catch (e) { console.error("[ataque-bonus]", e); erro(res, 502, msgErro(e)); }
+  finally { destravar(codigo); }
+});
+
+/** As reações automáticas da ficha (leva 28): { escudo, contramagica }, cada uma "sempre" ou "nunca". */
+app.post("/api/reacoes", authMw, (req, res) => {
+  const codigo = mesaDoMembro(req, res); if (!codigo) return;
+  const ctx = carregar(codigo, req.uid);
+  const f = ctx.fichas[req.uid];
+  if (!f) return erro(res, 400, "Crie seu personagem.");
+  const atual = { ...(f.reacoes || {}) };
+  for (const k of R.REACOES) {
+    const v = req.body?.[k];
+    if (v === undefined) continue;
+    if (v !== "sempre" && v !== "nunca") return erro(res, 400, "Use \"sempre\" ou \"nunca\".");
+    atual[k] = v;
+  }
+  const r = R.reacoesValidas(atual);
+  if (r) f.reacoes = r; else delete f.reacoes;
+  salvarFicha(codigo, f);
+  broadcast(codigo, "ficha", { uid: f.uid });
+  res.json({ ok: true, reacoes: { escudo: RM.regra(f, "escudo"), contramagica: RM.regra(f, "contramagica") } });
+});
 
 /** Conjurar fora de combate: só cura e utilidade (mesmo corpo da ação de combate, sem as regras de turno). */
 app.post("/api/usar-magia", authMw, limiteIA, async (req, res) => {
@@ -1911,7 +2046,7 @@ app.post("/api/usar-item", authMw, limiteIA, async (req, res) => {
   if (c) {
     if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente.");
     if (!(await conferirVez(ctx, req.uid, res))) return;
-    turno = turnoDe(c);
+    turno = turnoDe(c, req.uid);
     if (turno.itemUsado) return erro(res, 409, "Você já usou um item neste turno.");
   }
   if (f.pv <= 0) return erro(res, 409, `${f.nome} está caído.`);
@@ -1956,8 +2091,7 @@ app.post("/api/encerrar-turno", authMw, async (req, res) => {
   const c = ctx.mesa.combate;
   if (!c) return erro(res, 409, "Não há combate agora.");
   if (c.pausado) return erro(res, 409, "O combate está pausado.");
-  const vez = R.vezAtual(c);
-  if (!vez || vez.id !== req.uid) return erro(res, 409, "Não é a sua vez.");
+  if (!R.naVez(c, req.uid)) return erro(res, 409, "Não é a sua vez.");       // leva 28: qualquer herói do bloco encerra o seu
   if (ctx.mesa.rolagem) return erro(res, 409, "Há uma rolagem pendente: role o dado antes.");
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
@@ -2049,9 +2183,11 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   delete mesa.mercado;
   mesa.dadosReais = mesa.dadosReais !== 0;                                 // leva 25: o app esconde "Vou rolar um dado real"
   mesa.fogoAmigo = mesa.fogoAmigo !== 0;                                   // combate tático: a magia de área pega aliados
+  mesa.testesMorte = mesa.testesMorte !== 0;                               // leva 28: o caído rola os testes contra a morte
   mesa.acoesRaciais = EF.ACOES_RACIAIS;                                      // leva 25: botões de raça (o uso no combate fica em combate.racial)
   mesa.areas = C.AREAS;                                                      // combate tático: a forma da área de cada magia e técnica (o app desenha a prévia)
-  mesa.taticas = { acoes: TT.ACOES, flanco: TT.BONUS_FLANCO, ajuda: TT.BONUS_AJUDA, esquiva: TT.CA_ESQUIVA };
+  mesa.taticas = { acoes: TT.ACOES, bonus: TT.ACOES_BONUS, flanco: TT.BONUS_FLANCO, ajuda: TT.BONUS_AJUDA, esquiva: TT.CA_ESQUIVA,
+    altura: MP.BONUS_ALTURA, fimTurnoS: FIM_TURNO_MS / 1000 };                 // leva 28: ação bônus, terreno alto e o fim do turno parado
   { const ia = AU.configDaMesa(mesa); mesa.iaAusente = ia.ativo; mesa.iaAusenteMin = ia.minutos; }   // a IA joga pelo ausente
   const membros = db.prepare("SELECT uid, nome, ultimaAtividade FROM membros WHERE codigo = ?").all(codigo);
   const t = agora();
@@ -2066,7 +2202,12 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   const arco = M.arcoPublico(mesa);
   for (const k of ["arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "diaNarr", "elementos"]) delete mesa[k];
   mesa.dia = Math.max(1, Number(mesa.dia) || 1);
-  if (mesa.combate) mesa.combate.turno = turnoDe(mesa.combate);     // combates antigos ganham o turno na leitura
+  if (mesa.combate) {
+    // combates antigos ganham o turno na leitura; leva 28: um turno por herói do bloco e quem pode agir agora
+    for (const id of R.membrosDaVez(mesa.combate)) turnoDe(mesa.combate, id);
+    mesa.combate.turno = turnoDe(mesa.combate);
+    mesa.combate.membrosVez = R.membrosDaVez(mesa.combate);
+  }
   Object.assign(mesa, { tema: tema.id, temaNome: tema.nome, temaInspiracao: tema.inspiracao, temaIcone: tema.icone,
     duracao: T.duracaoValida(mesa.duracao), desejos: mesa.desejos || "", arco, nomes: tema.nomes });
   const av = AV.aventuraDoTema(mesa.aventura, tema.id) ? AV.aventuraPorId(mesa.aventura) : null;
@@ -2226,6 +2367,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
       MP.prepararCombate(combate, r.combate, { cena: campos.cena || ctx.mesa.cena, inimigosIA: lista });
       zerarDeslocamento(combate, ctx.fichas);
       combate.turno = null;
+      delete combate.turnos;
       turnoDe(combate);
       campos.combate = combate;
       NV.aoEncontrar(codigo, combate.inimigos);
@@ -2440,27 +2582,76 @@ function motivoSemDescanso(codigo) {
 
 // ── Turno do jogador no combate: mover, uma ação, um item rápido ──
 
-/** O turno de quem está na vez ({id, acaoUsada, itemUsado}); cria um novo se a vez mudou. null na vez de um inimigo. */
-function turnoDe(c) {
+/**
+ * O turno de `uid` ({id, acaoUsada, itemUsado, ...}; sem `uid`, o de quem está na vez), se ele pode agir agora
+ * (na vez ou no bloco da vez, leva 28). Cria um novo na primeira vez. null na vez de um inimigo ou de outro.
+ * Cada herói do bloco tem o seu em c.turnos; c.turno é o de quem está em c.vez (o app antigo lê só esse).
+ */
+function turnoDe(c, uid) {
   const v = R.vezAtual(c);
-  if (!v || v.tipo !== "pj") { if (c) c.turno = null; return null; }
-  if (!c.turno || c.turno.id !== v.id) { c.turno = { id: v.id, acaoUsada: false, itemUsado: false }; TT.aoComecarVez(c, v.id); }
-  return c.turno;
+  if (!v || v.tipo !== "pj") { if (c) { c.turno = null; delete c.turnos; } return null; }
+  const id = uid || v.id;
+  if (!R.naVez(c, id)) return null;
+  if (!c.turnos || typeof c.turnos !== "object" || Array.isArray(c.turnos)) c.turnos = c.turno?.id ? { [c.turno.id]: c.turno } : {};
+  if (!c.turnos[id] || c.turnos[id].id !== id) { c.turnos[id] = { id, acaoUsada: false, itemUsado: false }; TT.aoComecarVez(c, id); }
+  c.turno = c.turnos[v.id] || null;
+  return c.turnos[id];
+}
+/** Nomes de quem pode agir agora ("Lia" ou "Lia e Bran"), para as mensagens. */
+function nomesDaVez(c) {
+  const nomes = R.membrosDaVez(c).map((id) => (c.ordem || []).find((o) => o.id === id)?.nome).filter(Boolean);
+  return nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0] || R.vezAtual(c)?.nome || "";
 }
 
 /** Marca a etapa ("acaoUsada" | "itemUsado" | ... ou um objeto de campos) no turno de `uidJogador`, se ainda for a vez dele. */
 function marcarTurno(codigo, uidJogador, etapa) {
   const c = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
   if (!c) return;
-  const t = turnoDe(c);
-  if (!t || t.id !== uidJogador) return;
+  const t = turnoDe(c, uidJogador);
+  if (!t) return;
   if (typeof etapa === "object") Object.assign(t, etapa); else t[etapa] = true;
   salvarMesa(codigo, { combate: c });
 }
 
 /**
- * Fim automático do turno: ação feita e (item usado ou nenhum item rápido sobrando), sem teleporte pendente;
- * ou o personagem caiu; ou o combate acabou.
+ * O que ainda sobra no turno de `f` depois da ação (leva 28): "mover" (deslocamento no mapa), "bonus" (a segunda
+ * arma, magia ou técnica de ação bônus; o Empurrar não segura o turno) e "item" (poção ou item rápido). Vazia: nada a fazer.
+ */
+function sobraNoTurno(c, f, t) {
+  const sobra = [];
+  if (c.mapa && c.posicoes?.[f.uid]) {
+    const d = c.deslocamento?.[f.uid];
+    if (!d || d.total - d.usado > 0) sobra.push("mover");
+  }
+  if (!t.bonusUsada && bonusPossivel(c, f, t)) sobra.push("bonus");
+  if (!t.itemUsado && R.temItemRapido(f)) sobra.push("item");
+  return sobra;
+}
+
+/** Há uma ação bônus que vale esperar depois da ação? (sem conferir a vez) */
+function bonusPossivel(c, f, t) {
+  const vivos = (c.inimigos || []).filter((i) => i.pv > 0);
+  if (!vivos.length) return false;
+  const pa = c.mapa ? c.posicoes?.[f.uid] : null;
+  const colados = pa ? vivos.filter((i) => c.posicoes?.[i.id] && MP.distancia(pa, c.posicoes[i.id]) <= 1) : [];
+  // golpe com a segunda arma: atacou com uma arma de corpo a corpo e empunha outra
+  if (AX.segundaArma(f, t.ataqueArma, MP.alcanceDoAtaque) && (!c.mapa || colados.length)) return true;
+  // magia de ação bônus com mana (Passo Nebuloso) ou técnica de ação bônus (Passo do Vento)
+  if ((f.magias || []).some((m) => C.magiaDoCatalogo(m.nome)?.teleporte?.bonus && (Number(m.custo) || 0) <= (Number(f.mana) || 0) && !(t.magiaNivelada && m.circulo > 0))) return true;
+  if ((f.ataques || []).some((a) => C.tecnicaDoCatalogo(a.nome)?.util?.bonus)) return true;
+  return false;
+}
+
+/** A casa está livre para alguém entrar (dentro do mapa, sem obstáculo nem abismo, sem ninguém). */
+function casaLivre(c, p) {
+  if (!c?.mapa || !MP.passavel(c.mapa, p.x, p.y)) return false;
+  return !MP.ocupantes(c).some((o) => o.x === p.x && o.y === p.y);
+}
+
+/**
+ * Fim automático do turno: o personagem caiu, o combate acabou, ou a ação foi feita e não sobrou nada (nem andar,
+ * nem ação bônus, nem item; leva 28: dá para andar depois da ação). Se sobrou, o turno espera o "Encerrar turno"
+ * ou o fim por tempo (encerrarTurnosParados).
  */
 async function talvezEncerrarTurno(ctx, uidJogador) {
   const codigo = ctx.codigo;
@@ -2469,12 +2660,52 @@ async function talvezEncerrarTurno(ctx, uidJogador) {
   const fichas = {};
   for (const row of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) fichas[row.uid] = R.normalizarFicha(json(row.dados), row.uid);
   if (R.combateAcabou(c, fichas)) return avancarCombate(ctx, uidJogador);
-  const v = R.vezAtual(c);
-  if (!v || v.id !== uidJogador) return;
-  const t = turnoDe(c), f = fichas[uidJogador];
-  const andando = t.movendo && c.mapa && (() => { const d = c.deslocamento?.[uidJogador]; return !d || d.total - d.usado > 0; })();   // disparada/desengajar: ainda pode andar
-  if (!f || f.pv <= 0 || (t.acaoUsada && !t.teleporte && !andando && (t.itemUsado || !R.temItemRapido(f)))) await avancarCombate(ctx, uidJogador);
+  if (!R.naVez(c, uidJogador)) return;
+  const t = turnoDe(c, uidJogador), f = fichas[uidJogador];
+  if (!f || f.pv <= 0) return avancarCombate(ctx, uidJogador);
+  if (!t.acaoUsada || t.teleporte) return;
+  if (!sobraNoTurno(c, f, t).length) return avancarCombate(ctx, uidJogador);
+  t.esperaDesde = agora();                    // o tempo para o fim automático conta a partir do último passo
+  salvarMesa(codigo, { combate: c });
 }
+
+/** Turno que ficou parado depois da ação: passa sozinho depois deste tempo (FIM_TURNO_S; 0 desliga). */
+const FIM_TURNO_MS = Math.max(0, Number(process.env.FIM_TURNO_S ?? 90) || 0) * 1000;
+
+/**
+ * Encerra os turnos parados há FIM_TURNO_MS depois da ação (o jogador atacou e não fez mais nada). Um por mesa por
+ * chamada. Roda no contexto de créditos do jogador, como a IA pelo ausente (a narração dos inimigos vem em seguida).
+ */
+async function encerrarTurnosParados(t = agora()) {
+  if (!FIM_TURNO_MS) return 0;
+  let n = 0;
+  for (const m of db.prepare("SELECT codigo, combate, rolagem FROM mesas WHERE fase = 'jogo' AND combate IS NOT NULL").all()) {
+    const c = json(m.combate);
+    if (!c || c.pausado || json(m.rolagem)) continue;
+    const uid = R.membrosDaVez(c).find((id) => {
+      const tt = c.turnos?.[id] || (c.turno?.id === id ? c.turno : null);
+      return tt?.acaoUsada && !tt.teleporte && tt.esperaDesde && t - tt.esperaDesde >= FIM_TURNO_MS;
+    });
+    if (uid && await encerrarPorTempo(m.codigo, uid)) n++;
+  }
+  return n;
+}
+function encerrarPorTempo(codigo, uid) {
+  const req = { uid, body: { codigo }, params: {}, path: "", get: () => "" };
+  const executar = async () => {
+    const ctx = carregar(codigo, uid);
+    if (!ctx?.mesa?.combate || ctx.mesa.rolagem || !R.naVez(ctx.mesa.combate, uid)) return false;
+    if (travar(codigo, uid, ctx.mesa.membros[uid] || "")) return false;
+    try {
+      registrar(codigo, { tipo: "sys", texto: `${ctx.fichas[uid]?.nome || ctx.mesa.membros[uid] || "?"} encerra o turno.` });
+      await avancarCombate(ctx, uid);
+      return true;
+    } catch (e) { console.error("[fim-turno]", e.message); return false; }
+    finally { destravar(codigo); }
+  };
+  return new Promise((ok) => CR.contextoMw(req, null, () => ok(executar())));
+}
+if (process.env.FIM_TURNO !== "0" && FIM_TURNO_MS) setInterval(() => { encerrarTurnosParados(); }, 15_000).unref();
 
 /**
  * Confere a vez num combate em andamento. Vez travada (inimigo, jogador caído ou que saiu, ou 10 min sem jogar)
@@ -2489,13 +2720,13 @@ async function conferirVez(ctx, uidJogador, res, status = 409) {
   if (vez.tipo !== "pj" && inimigosAgindo(combate)) { erro(res, status, "Os inimigos estão agindo. Espere a sua vez."); return false; }
   const atu = ctx.fichas[vez.id];
   const expirou = !AU.configDaMesa(ctx.mesa).ativo && combate.inicioVez && agora() - combate.inicioVez > TEMPO_VEZ_MS;
-  if (vez.tipo !== "pj" || !atu || atu.pv <= 0 || (expirou && vez.id !== uidJogador)) {
+  if (vez.tipo !== "pj" || !atu || atu.pv <= 0 || (expirou && !R.naVez(combate, uidJogador))) {
     registrar(ctx.codigo, { tipo: "sys", texto: vez.tipo === "pj" ? `${vez.nome} não pode agir agora — o combate segue.` : "O combate segue." });
     await avancarCombate(ctx, vez.tipo === "pj" ? vez.id : null);
     erro(res, 409, "A vez mudou. Confira de quem é a vez e tente de novo.");
     return false;
   }
-  if (vez.id !== uidJogador) { erro(res, status, `Vez de ${vez.nome}.`); return false; }
+  if (!R.naVez(combate, uidJogador)) { erro(res, status, `Vez de ${nomesDaVez(combate)}.`); return false; }
   return true;
 }
 
@@ -2647,6 +2878,7 @@ function magiaPorNome(f, nome, tema) {
 function alvoDeCura(ctx, f, alvoPedido, alcance) {
   const alvo = alvoPedido ? fichaPorAlvo(ctx, alvoPedido) : f;
   if (!alvo) return { erro: "Esse aliado não está na mesa." };
+  if (ctx.mesa.combate && MO.foraDeCombate(alvo)) return { erro: `${alvo.nome} está fora de combate até o fim da luta.` };   // leva 28: 3 falhas
   if (alvo.uid === f.uid) return { alvo };
   if (alcance === "pessoal") return { erro: "Essa magia só funciona em você mesmo." };
   const c = ctx.mesa.combate;
@@ -2744,12 +2976,11 @@ function deslocamentoDe(c, ficha) {
   if (!c.deslocamento[ficha.uid]) c.deslocamento[ficha.uid] = { total: MP.deslocamentoBase(ficha), usado: 0 };
   return c.deslocamento[ficha.uid];
 }
-/** Zera o deslocamento: só quem está na vez (se for um personagem) tem um, inteiro. */
+/** Zera o deslocamento: só quem está na vez (os heróis do bloco, leva 28) tem um, inteiro. */
 function zerarDeslocamento(c, fichas) {
   if (!c.mapa) return;
-  const v = R.vezAtual(c);
   c.deslocamento = {};
-  if (v?.tipo === "pj" && fichas[v.id]) deslocamentoDe(c, fichas[v.id]);
+  for (const id of R.membrosDaVez(c)) if (fichas[id]) deslocamentoDe(c, fichas[id]);
 }
 
 /**
@@ -2803,6 +3034,9 @@ function conferirAtaqueNoMapa(c, ficha, ataque, rol, nomeExibido = ataque.nome) 
   if (dist > MP.ALCANCE_DISTANCIA) return { cancelar: `${alvo.nome} está a ${MP.casas(dist)}: longe demais para ${nomeExibido} (alcance de ${MP.ALCANCE_DISTANCIA} casas).` };
   if (!MP.linhaDeVisao(c.mapa, pa, pb)) return { cancelar: `Sem linha de visão até ${alvo.nome}.` };
   if (MP.temCobertura(c.mapa, pa, pb)) { rol.cd += 2; rol.cobertura = 2; rol.rotulo += " (cobertura +2)"; }
+  // leva 28: de cima para baixo o acerto fica mais fácil (+2), de baixo para cima mais difícil (−2); entra na CA da rolagem
+  const alt = MP.ajusteDeAltura(c.mapa, pa, pb);
+  if (alt) { rol.cd -= alt; rol.altura = alt; rol.rotulo += alt > 0 ? ` (do alto +${alt})` : ` (alvo no alto −${-alt})`; }
   return {};
 }
 
@@ -2960,26 +3194,37 @@ async function avancarCombate(ctx, quemAgiu) {
   // fichas atualizadas (o turno pode ter mudado a vida de alguém)
   for (const f of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) ctx.fichas[f.uid] = R.normalizarFicha(json(f.dados), f.uid);
 
+  // leva 28: quem se levantou (cura, Levantar, 20 no teste) não carrega os testes contra a morte
+  for (const f of Object.values(ctx.fichas)) if (f.pv > 0 && MO.limpar(f)) salvarFicha(codigo, f);
+
   if (!R.combateAcabou(combate, ctx.fichas)) {
     const antes = Object.fromEntries(Object.values(ctx.fichas).map((f) => [f.uid, f.pv]));
-    const chaveVez = () => `${combate.rodada}:${(Number(combate.vez) || 0) % (combate.ordem?.length || 1)}`;
+    const chaveVez = () => R.chaveDaVez(combate);                // leva 28: o bloco da vez (os heróis seguidos agem juntos)
     const vezAntes = chaveVez();
     if (combate.mapa) MP.completarPosicoes(combate);
     const turno = VET.comMoral(MH.opcoesDeTurno(ctx));          // condições com duração, fuga e rendição pela moral (veterano.js) e CA de quem está protegido
     const pausa = pausaDosInimigos(combate);                     // leva 27: um inimigo por vez, com pausa (0 = todos de uma vez)
-    const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
-      ...PG.opcoesDeTurno((expr) => R.rolar(expr).total), umInimigo: pausa > 0 }));          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
+    const mudadas = new Set();                                   // leva 28: mana das reações e testes contra a morte
+    const rolarDano = (expr) => R.rolar(expr).total;
+    const base = EF.opcoesDeTurno({ ...(combate.mapa ? { tatica: RE.taticaComReacoes(combate, MP.criarTatica(combate)) } : {}), ...turno,
+      ...PG.opcoesDeTurno(rolarDano), umInimigo: pausa > 0 });          // CA de talentos, Último Suspiro, Pele de Espinhos; condições e raças (leva 25)
+    const ocorrido = R.passarVez(combate, ctx.fichas, quemAgiu, SU.opcoesDeTurno(combate, {
+      ...base,
+      ...RM.opcoesDeTurno(combate, ctx.fichas, mudadas, { aplicarStatus: require("./melhorias").aplicarStatus }),   // Escudo Arcano e Contramágica
+      testeDeMorte: ctx.mesa.testesMorte === 0 ? null : (f) => { const r = MO.testeDeMorte(f); if (r.mudou) mudadas.add(f); return r; },
+    }, rolarDano));                                              // chão em chamas no começo da vez e no caminho dos inimigos
+    SU.limpar(combate);
     for (const l of EF.depoisDoTurno(combate)) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });   // a muralha cai
     PR?.turnoDosInimigos(codigo, combate, ocorrido.map((o) => o.log.texto), ctx.fichas);   // prêmios: o turno dos inimigos não tem dono (só os ataques de oportunidade)
     try { CQ?.aoOcorrer(codigo, ocorrido, ctx.fichas); } catch (e) { console.error("[conquistas]", e.message); }   // acertou um ataque de oportunidade
     if (chaveVez() !== vezAntes || (combate.mapa && !combate.deslocamento)) zerarDeslocamento(combate, ctx.fichas); // a vez mudou: deslocamento novo
-    if (chaveVez() !== vezAntes) combate.turno = null;                                                               // e turno novo
-    turnoDe(combate);
+    if (chaveVez() !== vezAntes) { combate.turno = null; delete combate.turnos; }                                     // e turno novo
+    for (const id of R.membrosDaVez(combate)) turnoDe(combate, id);
     // leva 27: as linhas de cada inimigo se juntam até o fim da fase dos inimigos, e o Mestre narra tudo de uma vez
     const linhasDaFase = [...(Array.isArray(combate.linhasInimigos) ? combate.linhasInimigos : []), ...ocorrido.map((o) => o.linha)].slice(-60);
     if (ocorrido.maisInimigos) { combate.inimigosAgindo = agora(); combate.linhasInimigos = linhasDaFase; }
     else { delete combate.inimigosAgindo; delete combate.linhasInimigos; }
-    for (const f of Object.values(ctx.fichas)) if (f.pv !== antes[f.uid] || turno.mudadas.has(f)) salvarFicha(codigo, f);
+    for (const f of Object.values(ctx.fichas)) if (f.pv !== antes[f.uid] || turno.mudadas.has(f) || mudadas.has(f)) salvarFicha(codigo, f);
     salvarMesa(codigo, { combate });
     ctx.mesa.combate = combate;
     // ok = bom para o grupo; movimentos (ok null) são neutros
@@ -2992,7 +3237,7 @@ async function avancarCombate(ctx, quemAgiu) {
     if (linhasDaFase.length && OPENROUTER_KEY) {
       const prox = R.vezAtual(combate);
       try {
-        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${linhasDaFase.join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${prox.nome}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
+        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${linhasDaFase.join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${nomesDaVez(combate)}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
         if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
         aplicarArco(codigo, r, ctx.fichas);
       } catch (e) {
@@ -3003,6 +3248,7 @@ async function avancarCombate(ctx, quemAgiu) {
 
   if (R.combateAcabou(combate, ctx.fichas)) {
     const vivos = Object.values(ctx.fichas).filter((f) => f.pv > 0);
+    for (const f of Object.values(ctx.fichas)) if (MO.limpar(f)) salvarFicha(codigo, f);   // a luta acabou: os testes contra a morte zeram
     salvarMesa(codigo, { combate: null });
     ctx.mesa.combate = null;
     MH.aoFimDoCombate(ctx);
@@ -3138,7 +3384,7 @@ function reposicionarADistancia(ctx, c, f) {
  */
 async function jogadaDaIA(ctx, f) {
   const codigo = ctx.codigo, c = ctx.mesa.combate, tema = ctx.mesa.tema;
-  const turno = turnoDe(c);
+  const turno = turnoDe(c, f.uid);
   if (!turno) return;
   const pocao = !turno.itemUsado && AU.pocaoDeCura(f, R.TIPOS_RAPIDOS);
   if (pocao) {
@@ -3174,7 +3420,7 @@ async function jogadaDaIA(ctx, f) {
       salvarMesa(codigo, { combate: c, rolagem: p.rolagem });
       ctx.mesa.rolagem = p.rolagem;
       broadcast(codigo, "atualizar", {});
-      await resolverRolagemPendente(ctx, f, null);
+      await resolverComExtra(ctx, f);
       return;
     }
   }
@@ -3220,16 +3466,16 @@ function jogarPeloAusente(codigo, uid) {
     const nome = f?.nome || ctx.mesa.membros[uid] || "?";
     if (travar(codigo, uid, ctx.mesa.membros[uid] || nome)) return false;     // alguém está agindo: confere de novo depois
     try {
-      const chaveVez = (x) => `${x?.rodada}:${x?.vez}`;
+      const chaveVez = (x) => R.chaveDaVez(x);
       const antes = chaveVez(c);
       registrar(codigo, { tipo: "sys", texto: `${nome} não jogou em ${AU.configDaMesa(ctx.mesa).minutos} min: a IA joga a vez.` });
       if (f && f.pv > 0) {
-        if (rol) await resolverRolagemPendente(ctx, f, null);        // a jogada que ficou esperando o dado
+        if (rol) await resolverComExtra(ctx, f);                     // a jogada que ficou esperando o dado
         else await jogadaDaIA(ctx, f);
       }
-      // a vez passa, se a jogada já não a passou
+      // a vez passa, se a jogada já não a passou (no bloco, só a deste herói)
       const atual = json(db.prepare("SELECT combate FROM mesas WHERE codigo = ?").get(codigo)?.combate);
-      if (atual && chaveVez(atual) === antes && R.vezAtual(atual)?.id === uid) await avancarCombate(ctx, uid);
+      if (atual && chaveVez(atual) === antes && R.naVez(atual, uid)) await avancarCombate(ctx, uid);
       else broadcast(codigo, "atualizar", {});
       return true;
     } catch (e) { console.error("[ia-ausente]", e); return false; }
@@ -3306,4 +3552,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, video: VC, premios: PR, continuarInimigos, natal: NT, videosDado: VIDEOS_DADO };
+module.exports = { app, server, db, ritmo: () => RT, jogarPelosAusentes, encerrarTurnosParados, video: VC, premios: PR, continuarInimigos, natal: NT, videosDado: VIDEOS_DADO };

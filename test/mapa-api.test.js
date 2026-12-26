@@ -124,7 +124,9 @@ test("combate começa com o mapa da IA: terreno, posições, alcance, deslocamen
   assert.deepEqual([c.posicoes[mario.id], c.posicoes[lucia.id]].map((p) => `${p.x},${p.y}`).sort(), ["4,12", "5,12"]);
   for (const i of c.inimigos) { assert.equal(i.alcance, "corpo"); assert.ok(c.posicoes[i.id], `${i.id} sem casa`); }
   const atual = vez(c);
-  assert.deepEqual(c.deslocamento, { [atual]: { total: 5, usado: 0 } });                 // Anão: 5 casas
+  // Anão: 5 casas; leva 28: cada herói do bloco da vez (os seguidos na iniciativa agem juntos) tem o seu
+  assert.ok(c.membrosVez.includes(atual));
+  assert.deepEqual(c.deslocamento, Object.fromEntries(c.membrosVez.map((id) => [id, { total: 5, usado: 0 }])));
   // a imagem chega em segundo plano e fica no mapa
   assert.equal(contagem.imagem, imagensAntes + 1);
   assert.match(registro.imagens.at(-1), /^Top-down tabletop RPG battle map: [\s\S]* Location: Trilha de pedra/);
@@ -324,6 +326,9 @@ test("turno dos inimigos: quem está longe só anda; quem chega ao lado ataca; �
   injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0), gob(1), gob(2, { nome: "Arqueiro", alcance: "distancia" })],
     posicoes: { [mario.id]: [4, 12], ini_0: [4, 0], ini_1: [6, 7], ini_2: [9, 2] } }));
   await post("/api/agir", { codigo, texto: "Olho em volta" }, { token: mario.token });
+  // leva 28: ainda sobra andar depois da ação; o turno espera o "Encerrar turno"
+  assert.equal(lerCombate(codigo).rodada, 1);
+  assert.equal((await post("/api/encerrar-turno", { codigo }, { token: mario.token })).st, 200);
   const c = lerCombate(codigo);
   assert.equal(vez(c), mario.id);
   assert.equal(MP.distancia(c.posicoes.ini_0, c.posicoes[mario.id]), 6);

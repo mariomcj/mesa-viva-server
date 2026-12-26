@@ -222,7 +222,8 @@ test("o app recebe a área de cada magia e técnica e os números das ações t�
   const e = await estado(codigo, mario);
   assert.deepEqual(e.areas["Bola de Fogo"], { forma: "explosao", tamanho: 2, alcance: "distancia", magia: true });
   assert.deepEqual(e.areas["Golpe giratório"], { forma: "aura", tamanho: 1, alcance: "corpo", magia: false });
-  assert.deepEqual(e.taticas, { acoes: ["esquivar", "disparada", "desengajar", "ajudar"], flanco: 2, ajuda: 2, esquiva: 4 });
+  assert.deepEqual(e.taticas, { acoes: ["esquivar", "disparada", "desengajar", "ajudar", "levantar", "empurrar"], bonus: ["empurrar"], flanco: 2, ajuda: 2, esquiva: 4,
+    altura: 2, fimTurnoS: 90 });
 });
 
 // ── Flanco e ajuda ──
@@ -273,8 +274,8 @@ test("esquivar: CA +4 contra os ataques até a próxima vez, e depois a condiç�
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.deepEqual(lerFicha(codigo, mario).status, [{ tipo: "esquivando", turnos: 1 }]);
   assert.ok(textos(codigo).includes("Mário entra em guarda e se esquiva: CA +4 até a próxima vez."));
-  const mover = await post("/api/mover", { codigo, x: 4, y: 7 }, mario);
-  assert.deepEqual([mover.st, mover.d.error], [409, "Você já fez sua ação: não dá mais para se mover neste turno."]);
+  const mover = await post("/api/mover", { codigo, x: 3, y: 5 }, mario);           // segue colado no goblin: sem ataque de oportunidade
+  assert.equal(mover.st, 200, "leva 28: dá para andar depois da ação");
   if (vezDe(lerCombate(codigo)) === mario.id) assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
   const t = textos(codigo);
   const golpe = t.find((x) => /^Goblin 1 ataca Mário: /.test(x)) || "";

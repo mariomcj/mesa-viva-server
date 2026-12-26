@@ -86,6 +86,17 @@ function vezDeJogador(c, vezAtual) {
   return { uid: v.id, nome: String(v.nome || ""), chave: `${c.id || ""}|${c.rodada}:${c.vez}|${v.id}` };
 }
 
+/**
+ * Leva 28: todos os heróis que podem agir agora (o bloco da vez), cada um com a chave do bloco — quem encerra
+ * não muda a chave dos outros, e ninguém recebe o aviso duas vezes. Sem as funções do bloco, só quem está na vez.
+ */
+function vezesDeJogadores(c, R) {
+  if (!c || c.pausado) return [];
+  if (!R.membrosDaVez || !R.chaveDaVez) { const v = vezDeJogador(c, R.vezAtual); return v ? [v] : []; }
+  const chave = R.chaveDaVez(c);
+  return R.membrosDaVez(c).map((uid) => ({ uid, nome: String((c.ordem || []).find((o) => o.id === uid)?.nome || ""), chave: `${c.id || ""}|${chave}|${uid}` }));
+}
+
 function instalar({ app, db, authMw, erro, json, R, fcm = criarFcm(), agora = Date.now }) {
   db.exec("CREATE TABLE IF NOT EXISTS push_tokens (token TEXT PRIMARY KEY, uid TEXT NOT NULL, idioma TEXT NOT NULL DEFAULT 'pt', atualizado INTEGER NOT NULL)");
   db.exec("CREATE INDEX IF NOT EXISTS push_tokens_uid ON push_tokens (uid)");
@@ -150,11 +161,10 @@ function instalar({ app, db, authMw, erro, json, R, fcm = criarFcm(), agora = Da
 
   /** Chamado ao gravar o combate: se a vez passou a ser de um jogador (ou o combate voltou da pausa na vez dele), avisa. */
   function aoGravarCombate(codigo, antes, depois) {
-    const b = vezDeJogador(depois, R.vezAtual);
-    if (!b) return null;
-    const a = vezDeJogador(antes, R.vezAtual);
-    if (a && a.chave === b.chave) return null;
-    const p = avisarVez(codigo, b.uid, b.nome);
+    const ja = new Set(vezesDeJogadores(antes, R).map((a) => a.chave));
+    const novos = vezesDeJogadores(depois, R).filter((b) => !ja.has(b.chave));
+    if (!novos.length) return null;
+    const p = Promise.all(novos.map((b) => avisarVez(codigo, b.uid, b.nome))).then((n) => n.reduce((x, y) => x + y, 0));
     p.catch(() => {});
     return p;
   }
@@ -162,4 +172,4 @@ function instalar({ app, db, authMw, erro, json, R, fcm = criarFcm(), agora = Da
   return { aoGravarCombate, avisarVez, avisar, ativo: !!fcm };
 }
 
-module.exports = { instalar, criarFcm, textoDaVez, vezDeJogador };
+module.exports = { instalar, criarFcm, textoDaVez, vezDeJogador, vezesDeJogadores };

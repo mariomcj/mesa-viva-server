@@ -21,11 +21,14 @@ const PASSOS_INIMIGO = 6;
 const ALCANCE_DISTANCIA = 12;
 const LETRAS = "ABCDEFGHIJKLMNOP";
 
-const TIPOS = ["obstaculo", "cobertura", "dificil", "agua", "abismo"];
-const NOME_TIPO = { obstaculo: "obstáculo", cobertura: "cobertura", dificil: "terreno difícil", agua: "água", abismo: "abismo" };
-const NOME_PADRAO = { obstaculo: "Obstáculo", cobertura: "Cobertura", dificil: "Terreno difícil", agua: "Água", abismo: "Abismo" };
-// Quando dois retângulos se sobrepõem, vale o tipo mais forte
-const PRIORIDADE = { abismo: 5, obstaculo: 4, cobertura: 3, agua: 2, dificil: 1 };
+// leva 28: "alto" (colina, plataforma, telhado): quem ataca à distância de cima ganha +2; de baixo para cima, −2
+const TIPOS = ["obstaculo", "cobertura", "dificil", "agua", "abismo", "alto"];
+const NOME_TIPO = { obstaculo: "obstáculo", cobertura: "cobertura", dificil: "terreno difícil", agua: "água", abismo: "abismo", alto: "terreno alto" };
+const NOME_PADRAO = { obstaculo: "Obstáculo", cobertura: "Cobertura", dificil: "Terreno difícil", agua: "Água", abismo: "Abismo", alto: "Terreno alto" };
+// Quando dois retângulos se sobrepõem, vale o tipo mais forte (o alto é o mais fraco: o que está em cima dele vale)
+const PRIORIDADE = { abismo: 6, obstaculo: 5, cobertura: 4, agua: 3, dificil: 2, alto: 1 };
+/** Ajuste do ataque à distância pela altura: +2 de cima para baixo, −2 de baixo para cima. */
+const BONUS_ALTURA = 2;
 
 const PALAVRAS_DISTANCIA = ["arco", "besta", "funda", "dardo", "arremess", "pistola", "revolver", "rifle", "espingarda", "blaster", "laser",
   "disparo", "tiro", "raio", "missil", "misseis", "bola de fogo", "centelha", "luz sagrada", "chama sagrada", "magia", "feitico", "encanto", "rajada"];
@@ -85,7 +88,7 @@ function alcanceDoAtaque(ataque) {
 const _celulas = new WeakMap();
 /** Tipo de terreno de cada casa (array linhas×colunas, null = livre). Guardado em cache por objeto de mapa. */
 function celulas(mapa) {
-  const assinatura = JSON.stringify([mapa.colunas, mapa.linhas, mapa.terreno]);
+  const assinatura = JSON.stringify([mapa.colunas, mapa.linhas, mapa.terreno, mapa.superficies || null]);
   const c = _celulas.get(mapa);
   if (c && c.assinatura === assinatura) return c.grade;
   const grade = new Array(mapa.colunas * mapa.linhas).fill(null);
@@ -96,6 +99,15 @@ function celulas(mapa) {
       if (!grade[i] || PRIORIDADE[t.tipo] > PRIORIDADE[grade[i]]) grade[i] = t.tipo;
     }
   }
+  // leva 28: chão congelado (superficies.js) escorrega: conta como terreno difícil onde era chão livre ou alto
+  for (const s of Array.isArray(mapa.superficies) ? mapa.superficies : []) {
+    if (s?.tipo !== "gelo" || !Array.isArray(s.casas)) continue;
+    for (const [x, y] of s.casas) {
+      if (!dentro(mapa, x, y)) continue;
+      const i = y * mapa.colunas + x;
+      if (!grade[i] || grade[i] === "alto") grade[i] = "dificil";
+    }
+  }
   _celulas.set(mapa, { assinatura, grade });
   return grade;
 }
@@ -104,6 +116,15 @@ function bloqueia(tipo) { return tipo === "obstaculo" || tipo === "abismo"; }
 /** Custo para ENTRAR numa casa: 1; difícil, água e cobertura 2; bloqueada = Infinity. */
 function custoEntrar(tipo) { return bloqueia(tipo) ? Infinity : tipo === "dificil" || tipo === "agua" || tipo === "cobertura" ? 2 : 1; }
 function passavel(mapa, x, y) { return dentro(mapa, x, y) && !bloqueia(tipoEm(mapa, x, y)); }
+/** A casa fica num terreno alto (pelo retângulo, mesmo com gelo ou cobertura em cima). */
+function noAlto(mapa, p) {
+  return !!p && (mapa?.terreno || []).some((t) => t.tipo === "alto" && p.x >= t.x && p.x < t.x + t.l && p.y >= t.y && p.y < t.y + t.a);
+}
+/** Ajuste no acerto de um ataque à distância de `de` em `alvo`: +2 de cima, −2 de baixo para cima, 0 no mesmo nível. */
+function ajusteDeAltura(mapa, de, alvo) {
+  const a = noAlto(mapa, de), b = noAlto(mapa, alvo);
+  return a && !b ? BONUS_ALTURA : !a && b ? -BONUS_ALTURA : 0;
+}
 /** O retângulo de terreno (de maior prioridade) que cobre a casa, ou null. */
 function pecaEm(mapa, x, y) {
   const tipo = tipoEm(mapa, x, y);
@@ -270,7 +291,8 @@ function aproximar(mapa, ocup, quemId, origem, alvo, limite = Infinity) {
 
 // ── Validação e correção do mapa da IA ──
 
-const TIPO_POR_PALAVRA = { obstaculo: "obstaculo", parede: "obstaculo", cobertura: "cobertura", dificil: "dificil", "terreno dificil": "dificil", agua: "agua", abismo: "abismo" };
+const TIPO_POR_PALAVRA = { obstaculo: "obstaculo", parede: "obstaculo", cobertura: "cobertura", dificil: "dificil", "terreno dificil": "dificil", agua: "agua", abismo: "abismo",
+  alto: "alto", "terreno alto": "alto", elevacao: "alto", colina: "alto", plataforma: "alto" };
 
 /** Limpa o retângulo de terreno; devolve null se não serve. */
 function normalizarPeca(t, colunas, linhas) {
@@ -326,6 +348,8 @@ const PECAS_PADRAO = [
   { tipo: "cobertura", nome: "Mureta baixa", l: 2, a: 1 },
   { tipo: "cobertura", nome: "Caixotes", l: 1, a: 1 },
   { tipo: "cobertura", nome: "Barricada", l: 2, a: 1 },
+  { tipo: "alto", nome: "Colina", l: 2, a: 2 },
+  { tipo: "alto", nome: "Plataforma de pedra", l: 2, a: 1 },
 ];
 
 /** Mapa padrão (quando a IA não manda): campo aberto com 2 a 4 obstáculos/coberturas no meio, longe das bordas de largada. */
@@ -528,7 +552,8 @@ function turnoInimigo(mapa, ocup, inimigo, origem, alvos, passos = PASSOS_INIMIG
     const p = deChave(k);
     if (colado(p) || !visiveis(p).length) continue;
     const dPerto = Math.min(...alvos.map((a) => distancia(a, p)));
-    if (!melhor || c < melhor.custo || (c === melhor.custo && dPerto > melhor.dPerto)) melhor = { ...p, custo: c, dPerto };
+    const nota = c - (noAlto(mapa, p) ? BONUS_ALTURA : 0);                // leva 28: o alto vale 2 casas de caminho
+    if (!melhor || nota < melhor.nota || (nota === melhor.nota && dPerto > melhor.dPerto)) melhor = { ...p, custo: c, dPerto, nota };
   }
   if (melhor) { const destino = { x: melhor.x, y: melhor.y }; return { destino, custo: melhor.custo, ...ataqueDe(destino) }; }
   if (visiveis(origem).length) return { ...parado, ...ataqueDe(origem) };      // encurralado: atira de onde está
@@ -561,7 +586,11 @@ function criarTatica(c) {
       const perto = alvos.reduce((m, a) => (!m || distancia(a, origem) < distancia(m, origem) ? a : m), null);
       linhas.push(`${inimigo.nome} não encontra caminho até ${perto.nome} e espera em ${rotulo(origem)}.`);
     }
-    return { alvo, linhas, bonusCA: alvo && plano.cobertura ? 2 : 0 };
+    // à distância: a cobertura protege o alvo (+2 na CA) e a altura muda o acerto (leva 28)
+    const cob = alvo && plano.cobertura ? 2 : 0;
+    const alt = alvo && inimigo.alcance === "distancia" ? ajusteDeAltura(c.mapa, c.posicoes[inimigo.id], c.posicoes[alvo.uid]) : 0;
+    const textos = [cob ? `cobertura +${cob}` : "", alt > 0 ? `atira do alto −${alt}` : alt < 0 ? `alvo no alto +${-alt}` : ""].filter(Boolean);
+    return { alvo, linhas, bonusCA: cob - alt, ...(textos.length ? { textoCA: textos.join(", ") } : {}) };
   };
 }
 
@@ -606,6 +635,7 @@ function ondeEmIngles(mapa, t) {
 }
 const TIPO_EM_INGLES = {
   obstaculo: "solid obstacle", cobertura: "low cover", dificil: "rough difficult ground", agua: "shallow water", abismo: "deep chasm",
+  alto: "raised high ground",
 };
 // O nome vai entre parênteses e sem aspas: entre aspas, a IA de imagem desenhava o nome como rótulo no mapa
 function terrenoEmIngles(mapa) {
@@ -625,7 +655,7 @@ function proporcaoDaImagem(mapa) {
 
 module.exports = {
   COLUNAS_PADRAO, LINHAS_PADRAO, LIMITE_COLUNAS, LIMITE_LINHAS, MAX_TERRENO, DESLOCAMENTO, DESLOCAMENTO_CURTO, PASSOS_INIMIGO, ALCANCE_DISTANCIA,
-  TIPOS, NOME_TIPO,
+  TIPOS, NOME_TIPO, BONUS_ALTURA, noAlto, ajusteDeAltura,
   letra, rotulo, distancia, dentro, casas, deslocamentoBase, comCondicoes, alcanceDoAtaque,
   celulas, tipoEm, bloqueia, custoEntrar, passavel, pecaEm, casasNaLinha, linhaDeVisao, temCobertura,
   ocupantes, restricoes, explorar, podeParar, caminho, alcancaveis, planejarMovimento, planejarTeleporte, aproximar, proporcaoDaImagem,

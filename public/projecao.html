@@ -156,6 +156,12 @@
   .terreno.dificil { background: repeating-linear-gradient(45deg, rgba(110,120,60,.55) 0 6px, rgba(110,120,60,.25) 6px 12px); }
   .terreno.agua { background: rgba(48,110,160,.6); }
   .terreno.abismo { background: rgba(0,0,0,.92); border: 1px solid #333; }
+  .terreno.alto { background: rgba(150,130,90,.45); border: 2px solid rgba(232,200,130,.8); box-shadow: inset 0 0 0 2px rgba(255,240,200,.15); }
+  /* leva 28: chão em chamas e congelado (aparecem também sobre a imagem do mapa) */
+  .superficie { position: absolute; pointer-events: none; z-index: 1; border-radius: 3px; }
+  .superficie.fogo { background: radial-gradient(circle at 50% 70%, rgba(255,170,40,.75), rgba(230,60,20,.45) 60%, rgba(120,20,0,.1)); animation: chamaTV 1.1s ease-in-out infinite alternate; }
+  .superficie.gelo { background: linear-gradient(135deg, rgba(200,235,255,.6), rgba(120,190,240,.35)); border: 1px solid rgba(220,245,255,.7); }
+  @keyframes chamaTV { from { opacity: .7; } to { opacity: 1; } }
   #tabuleiro.comImagem .terreno { background: transparent; border-color: transparent; color: transparent; }
   .peca { position: absolute; transition: left .7s cubic-bezier(.3,.8,.3,1), top .7s cubic-bezier(.3,.8,.3,1), opacity .8s, filter .8s; z-index: 2; }
   .peca .corpo { position: absolute; inset: 0; transform: rotate(var(--contra, 0deg)); transition: transform .6s ease; }
@@ -938,6 +944,16 @@
       });
     }
     ajustarTabuleiro();
+    Array.prototype.slice.call(tab.querySelectorAll('.superficie')).forEach(function (s) { s.remove(); });
+    (Array.isArray(m.superficies) ? m.superficies : []).forEach(function (s) {
+      if (s.tipo !== 'fogo' && s.tipo !== 'gelo') return;
+      (s.casas || []).forEach(function (xy) {
+        var d = el('div', 'superficie ' + s.tipo, '');
+        d.style.left = (xy[0] / m.colunas * 100) + '%'; d.style.top = (xy[1] / m.linhas * 100) + '%';
+        d.style.width = (100 / m.colunas) + '%'; d.style.height = (100 / m.linhas) + '%';
+        tab.insertBefore(d, $('#grade'));
+      });
+    });
     if (m.imagem && tab.dataset.img !== m.imagem) { tab.dataset.img = m.imagem; tab.style.backgroundImage = 'url("' + m.imagem.replace(/"/g, '%22') + '")'; tab.classList.add('comImagem'); }
     var vez = c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null;
     var vistos = {};

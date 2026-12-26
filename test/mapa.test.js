@@ -108,7 +108,7 @@ test("mapa padrão: 2 a 4 peças no meio do campo, longe das largadas, reproduz�
     assert.match(m.descricao, /^Ponte velha/);
     assert.ok(m.terreno.length >= 2 && m.terreno.length <= 4, `semente ${semente}: ${m.terreno.length} peças`);
     for (const t of m.terreno) {
-      assert.ok(["obstaculo", "cobertura"].includes(t.tipo));
+      assert.ok(["obstaculo", "cobertura", "alto"].includes(t.tipo));   // leva 28: colina e plataforma (terreno alto)
       assert.ok(t.y >= 3 && t.y + t.a - 1 <= m.linhas - 3, `semente ${semente}: peça na largada`);
       assert.ok(t.x >= 0 && t.x + t.l <= m.colunas);
     }

@@ -146,7 +146,7 @@ test("combate: sopro do Draconato uma vez por luta e técnica de efeito do Monge
   assert.ok(c.inimigos[0].pv < pvAntes, "o sopro feriu");
   assert.ok(c.racial?.[ana.id]?.sopro, "gastou o uso do combate");
   // o sopro gastou a ação: a vez passou ou a ação está marcada; volta a vez para Ana com a ação livre
-  c.vez = 0; c.turno = {};
+  c.vez = 0; c.turno = {}; delete c.turnos; delete c.bloco;      // leva 28: os turnos de cada herói ficam em c.turnos
   db.prepare("UPDATE mesas SET combate = ? WHERE codigo = ?").run(JSON.stringify(c), codigo);
   const outra = await post("/api/acao-racial", { codigo, tipo: "sopro", alvo: "ini_0" }, ana);
   assert.equal(outra.st, 409);

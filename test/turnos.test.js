@@ -100,7 +100,7 @@ before(async () => {
 
 // ── Turno em etapas ──
 
-test("turno em etapas: mover antes da ação, uma ação, mover depois recusado, um item, fim automático e encerrar", async () => {
+test("turno em etapas: mover antes e depois da ação, uma ação, um item, encerrar, fim por tempo e fim automático sem mapa", async () => {
   const codigo = await mesaEmJogo([mario]);
   assert.equal(qtdDe(lerFicha(codigo, mario), "Poção de cura"), 2, "ficha nova ganha 2 Poções de cura");
   editarFicha(codigo, mario, (f) => { f.inventario[0].qtd = 3; });
@@ -118,26 +118,29 @@ test("turno em etapas: mover antes da ação, uma ação, mover depois recusado,
   assert.deepEqual(lerCombate(codigo).posicoes[mario.id], { x: 4, y: 10 });
   assert.equal((await estado(codigo, mario)).combate.turno.acaoUsada, true);
   assert.equal((await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario)).d.sucesso, false);
-  // tem poção: a vez NÃO passa sozinha depois da ação
+  // tem poção e ainda sobra andar: a vez NÃO passa sozinha depois da ação
   m = await estado(codigo, mario);
   assert.equal(vezDe(m.combate), mario.id);
   assert.equal(m.combate.rodada, 1);
-  assert.deepEqual(m.combate.turno, { id: mario.id, acaoUsada: true, itemUsado: false });
-  assert.equal((await post("/api/mover", { codigo, x: 3, y: 10 }, mario)).d.error, "Você já fez sua ação: não dá mais para se mover neste turno.");
+  assert.deepEqual([m.combate.turno.id, m.combate.turno.acaoUsada, m.combate.turno.itemUsado], [mario.id, true, false]);
+  // leva 28: como no BG3, o deslocamento que sobrou vale depois da ação
+  assert.equal((await post("/api/mover", { codigo, x: 5, y: 10 }, mario)).st, 200);
   assert.equal((await acao(codigo, mario, "ataque", "Machado de batalha", "ini_0")).d.error, "Você já fez sua ação neste turno.");
   r = await post("/api/agir", { codigo, texto: "Olho em volta" }, mario);
   assert.deepEqual([r.st, r.d.error], [409, "Você já fez sua ação neste turno."]);
-  // 3) item rápido: com a ação já feita, o turno acaba sozinho
+  // 3) item rápido: ação e item feitos, mas ainda sobra andar; o turno espera o Encerrar
   editarFicha(codigo, mario, (f) => { f.pv = 3; });
   r = await usar(codigo, mario, "Poção de cura");
   assert.equal(r.st, 200, JSON.stringify(r.d));
   assert.ok(r.d.cura >= 4 && r.d.cura <= 10);
+  assert.equal(lerCombate(codigo).rodada, 1, "sobra deslocamento: o turno não acaba sozinho");
+  assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
   let f = lerFicha(codigo, mario);
   assert.equal(qtdDe(f, "Poção de cura"), 2);
   assert.ok(f.pv >= 3 + 4 - 2 && f.pv <= f.pvMax, `PV ${f.pv}`);           // o goblin (dano 1) pode ter acertado até 2 vezes
   m = await estado(codigo, mario);
-  assert.equal(m.combate.rodada, 2, "o turno acabou sozinho: ação e item feitos");
-  assert.deepEqual(m.combate.turno, { id: mario.id, acaoUsada: false, itemUsado: false });
+  assert.equal(m.combate.rodada, 2);
+  assert.deepEqual([m.combate.turno.id, m.combate.turno.acaoUsada, m.combate.turno.itemUsado], [mario.id, false, false]);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "roll" && /^Mário usa Poção de cura: Mário recupera \d+ PV$/.test(e.texto)));
 
   // rodada 2: item antes da ação; um item só; mover ainda pode; encerrar à mão
@@ -151,14 +154,21 @@ test("turno em etapas: mover antes da ação, uma ação, mover depois recusado,
   assert.equal(m.combate.rodada, 3);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "sys" && e.texto === "Mário encerra o turno."));
 
-  // rodada 3: a última poção acaba e sai do inventário; item e depois a ação: fim automático
+  // rodada 3: a última poção acaba e sai do inventário; item e depois a ação; parado, o turno passa por tempo
   assert.equal((await usar(codigo, mario, "Poção de cura")).st, 200);
   assert.equal(qtdDe(lerFicha(codigo, mario), "Poção de cura"), 0, "a poção acabou e saiu do inventário");
   assert.ok(!lerFicha(codigo, mario).inventario.some((i) => i.nome === "Poção de cura"));
   assert.equal((await acao(codigo, mario, "ataque", "Machado de batalha", "ini_0")).st, 200);
   await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
+  assert.equal(lerCombate(codigo).rodada, 3);
+  assert.ok(lerCombate(codigo).turnos[mario.id].esperaDesde, "o relógio do fim por tempo começou");
+  assert.equal(await require("../server").encerrarTurnosParados(Date.now() + 1000), 0, "antes do prazo nada muda");
+  assert.equal(await require("../server").encerrarTurnosParados(Date.now() + 10 * 60_000), 1);
   assert.equal((await estado(codigo, mario)).combate.rodada, 4);
-  // rodada 4: sem item rápido nenhum, a ação sozinha encerra o turno
+  assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "sys" && e.texto === "Mário encerra o turno."));
+  // rodada 4: sem mapa (nada para andar) e sem item rápido, a ação sozinha encerra o turno
+  const semMapa = lerCombate(codigo); delete semMapa.mapa; delete semMapa.posicoes;
+  db.prepare("UPDATE mesas SET combate = ? WHERE codigo = ?").run(JSON.stringify(semMapa), codigo);
   assert.equal((await usar(codigo, mario, "Poção de cura")).d.error, "Você não tem esse item.");
   assert.equal((await acao(codigo, mario, "ataque", "Machado de batalha", "ini_0")).st, 200);
   await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
@@ -168,7 +178,11 @@ test("turno em etapas: mover antes da ação, uma ação, mover depois recusado,
 test("encerrar turno: só na própria vez, sem rolagem pendente e só em combate; ação livre sem item encerra sozinha", async () => {
   const codigo = await mesaEmJogo([mario, lucia], { "Lúcia": { inventario: [] } });
   assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).d.error, "Não há combate agora.");
-  injetar(codigo, combateFixo({ pjs: [mario, lucia], inimigos: [gob(0)], posicoes: { [mario.id]: [3, 12], [lucia.id]: [5, 12], ini_0: [4, 0] } }));
+  const fixo = combateFixo({ pjs: [mario, lucia], inimigos: [gob(0)], posicoes: {} });
+  delete fixo.mapa; delete fixo.posicoes;                        // sem mapa: não sobra deslocamento depois da ação
+  fixo.ordem.splice(1, 0, { id: "ini_0", tipo: "ini", nome: "Goblin 1", ini: 10 });   // o goblin separa os dois: sem bloco
+  fixo.ordem.pop();
+  injetar(codigo, fixo);
   assert.equal((await post("/api/encerrar-turno", { codigo }, lucia)).d.error, "Não é a sua vez.");
   assert.equal((await post("/api/usar-item", { codigo, item: "Poção de cura" }, lucia)).d.error, "Você não tem esse item.");
   assert.match((await usar(codigo, lucia, "Poção")).d.error, /Você não tem esse item\./);
@@ -178,7 +192,7 @@ test("encerrar turno: só na própria vez, sem rolagem pendente e só em combate
   assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
   let c = lerCombate(codigo);
   assert.equal(vezDe(c), lucia.id);
-  assert.deepEqual(c.turno, { id: lucia.id, acaoUsada: false, itemUsado: false });
+  assert.deepEqual([c.turno.id, c.turno.acaoUsada, c.turno.itemUsado], [lucia.id, false, false]);
   // a Lúcia não tem item rápido: a ação livre (texto) já encerra o turno
   assert.equal((await post("/api/agir", { codigo, texto: "Olho em volta" }, lucia)).st, 200);
   c = lerCombate(codigo);
@@ -228,7 +242,9 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   assert.equal(lerFicha(codigo, mario).mana, 1);
   assert.ok((await diario(codigo, mario)).some((e) => e.tipo === "acao" && e.texto === "Conjura Bola de Fogo em Goblin 1."));
   await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
-  assert.equal(lerCombate(codigo).rodada, 2, "sem item rápido, a ação encerra o turno");
+  assert.equal(lerCombate(codigo).rodada, 1, "leva 28: sobra andar, o turno espera");
+  assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
+  assert.equal(lerCombate(codigo).rodada, 2);
 
   r = await acao(codigo, mario, "magia", "Bola de Fogo", "ini_0");
   assert.deepEqual([r.st, r.d.error], [409, "Mana insuficiente: Bola de Fogo custa 4 e você tem 1."]);
@@ -238,6 +254,7 @@ test("mana: magia de dano gasta mana e rola; sem mana é recusada; truque é gr�
   assert.equal(r.d.rolagem.dano, "1d8");
   assert.equal(lerFicha(codigo, mario).mana, 1, "truque não gasta mana");
   await post("/api/rolar", await comVideo(server, { codigo, valor: 2 }, mario), mario);
+  assert.equal((await post("/api/encerrar-turno", { codigo }, mario)).st, 200);
 
   // pelo Mestre: "teste" de ataque com o nome da magia
   r = await post("/api/agir", { codigo, texto: "Lanço a bola de fogo" }, mario);
@@ -298,8 +315,10 @@ test("cura por magia (alcance corpo e distância) e por poção (em aliado só a
   assert.equal((await usar(codigo, lucia, "Poção de cura", mario.id)).d.error, "Fora de alcance: chegue ao lado de Mário (está a 5 casas).");
   r = await usar(codigo, lucia, "Poção de cura");
   assert.equal(r.st, 200);
+  assert.equal(vezDe(lerCombate(codigo)), lucia.id, "leva 28: ação e item feitos, mas sobra andar");
+  assert.equal((await post("/api/encerrar-turno", { codigo }, lucia)).st, 200);
   c = lerCombate(codigo);
-  assert.equal(vezDe(c), mario.id, "ação e item feitos: a vez passou sozinha");
+  assert.equal(vezDe(c), mario.id);
   // a poção em aliado ao lado vale
   c.posicoes[lucia.id] = { x: 6, y: 12 };
   injetar(codigo, { ...c, vez: 0, ordem: [c.ordem[1], c.ordem[0], c.ordem[2]], turno: null });

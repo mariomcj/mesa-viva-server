@@ -671,8 +671,31 @@ function normalizarFicha(dados, uid, conceito) {
     for (const k of EQ.CATEGORIAS) if (b[k]) soma[k] = b[k];
     if (Object.keys(soma).length) f.bonusEquipamento = { ...soma, fontes: b.fontes };
   }
+  // leva 28: os testes contra a morte (só enquanto caído) e as reações automáticas escolhidas na ficha
+  const morte = testesDeMorteValidos(v.morte);
+  if (morte && f.pv <= 0) f.morte = morte;
+  const reacoes = reacoesValidas(v.reacoes);
+  if (reacoes) f.reacoes = reacoes;
   f.pendencias = pendenciasDe(v.pendencias, f);
   return f;
+}
+
+/** Testes contra a morte de quem está caído: { sucessos, falhas, estavel?, fora? } (0 a 3 cada); null se não há. */
+function testesDeMorteValidos(m) {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return null;
+  const n = (x) => Math.max(0, Math.min(3, Math.floor(Number(x)) || 0));
+  const r = { sucessos: n(m.sucessos), falhas: n(m.falhas) };
+  if (m.estavel === true) r.estavel = true;
+  if (m.fora === true) r.fora = true;
+  return r.sucessos || r.falhas || r.estavel || r.fora ? r : null;
+}
+/** Reações que a ficha usa sozinha (Escudo Arcano, Contramágica): "sempre" (padrão) ou "nunca". null se ficou tudo no padrão. */
+const REACOES = ["escudo", "contramagica"];
+function reacoesValidas(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const r = {};
+  for (const k of REACOES) if (v[k] === "nunca") r[k] = "nunca";
+  return Object.keys(r).length ? r : null;
 }
 
 /** O ataque da ficha com esse nome (lista fechada: sem cair no primeiro). Aceita parte do nome com 4+ letras. */
@@ -847,6 +870,35 @@ function escalarEncontro(inimigos, nJogadores, nivelMedio = 1, grupo = null) {
 function vezAtual(combate) {
   if (!combate || !combate.ordem?.length) return null;
   return combate.ordem[combate.vez % combate.ordem.length];
+}
+
+/**
+ * Bloco da vez (leva 28): heróis seguidos na ordem de iniciativa agem juntos, cada um com o seu turno.
+ * c.bloco = { rodada, inicio, ids, feitos }: `inicio` é a posição do primeiro na ordem; `feitos`, quem já encerrou
+ * (ou caiu, ou perdeu a vez). c.vez aponta sempre para o primeiro que ainda não encerrou (o app antigo segue um por vez).
+ */
+function blocoAtual(c) {
+  const v = vezAtual(c);
+  if (!v || v.tipo !== "pj") return null;
+  const b = c.bloco;
+  if (!b || typeof b !== "object" || b.rodada !== (Number(c.rodada) || 1) || !Array.isArray(b.ids) || !b.ids.includes(v.id)) return null;
+  if ((b.feitos || []).includes(v.id)) return null;
+  return b;
+}
+/** Quem pode agir agora (uids): os heróis do bloco que ainda não encerraram; sem bloco, só quem está na vez. */
+function membrosDaVez(c) {
+  const v = vezAtual(c);
+  if (!v || v.tipo !== "pj") return [];
+  const b = blocoAtual(c);
+  return b ? b.ids.filter((id) => !(b.feitos || []).includes(id)) : [v.id];
+}
+/** `uid` pode agir agora (está na vez ou no bloco da vez, sem ter encerrado). */
+const naVez = (c, uid) => !!uid && membrosDaVez(c).includes(uid);
+/** Chave da vez: muda quando a vez passa a outro bloco ou a um inimigo (não quando um herói do bloco encerra). */
+function chaveDaVez(c) {
+  if (!c) return "";
+  const b = blocoAtual(c);
+  return `${Number(c.rodada) || 1}:${b ? b.inicio : (Number(c.vez) || 0) % (c.ordem?.length || 1)}`;
 }
 
 function combateAcabou(combate, fichas) {
@@ -1070,24 +1122,64 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
   const anotar = (linhas) => { for (const l of linhas || []) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } }); };
   if (!c.ordem?.length) return ocorrido;
   c.vez = (Number(c.vez) || 0) % c.ordem.length;
-  if (quemAgiu && vezAtual(c)?.id === quemAgiu) avancar();
+  const rodadaAgora = () => Number(c.rodada) || 1;
+  // o que já rodou nesta rodada, por posição na ordem: "i:<k>" o começo do turno (condições), "m:<k>" o teste contra a morte
+  const marcas = () => {
+    if (!c.marcasVez || c.marcasVez.rodada !== rodadaAgora() || !Array.isArray(c.marcasVez.feitas)) c.marcasVez = { rodada: rodadaAgora(), feitas: [] };
+    return c.marcasVez.feitas;
+  };
+  const jaFez = (tipo, k) => marcas().includes(`${tipo}:${k}`) || (tipo === "i" && c.statusVez === `${c.rodada || 1}:${k}`);
+  const marcar = (tipo, k) => { marcas().push(`${tipo}:${k}`); };
+  const vivo = (id) => lista.some((ff) => ff.uid === id && ff.pv > 0);
+  /** Começo do turno do herói na posição k: o teste contra a morte (caído) e as condições (de pé). true se ele age. */
+  const comecar = (f, k) => {
+    if (!f) return false;
+    // o teste contra a morte só vale se alguém do grupo ainda está de pé (com todos caídos, o combate acaba)
+    if (!(f.pv > 0) && opcoes.testeDeMorte && !jaFez("m", k) && lista.some((ff) => ff.pv > 0)) { marcar("m", k); anotar((opcoes.testeDeMorte(f, c) || {}).linhas); }
+    if (!(f.pv > 0)) return false;
+    if (opcoes.inicioDoTurno && !jaFez("i", k)) {
+      marcar("i", k);
+      const t = opcoes.inicioDoTurno(f, "pj", c) || {};
+      anotar(t.linhas);
+      if (f.pv <= 0 || t.pula) return false;
+    }
+    return true;
+  };
+  /** O herói da vez começou: os heróis logo depois dele na ordem (na mesma rodada) agem junto, cada um no seu turno. */
+  const formarBloco = () => {
+    if (blocoAtual(c)) return;
+    const ids = [c.ordem[c.vez].id], feitos = [];
+    if (opcoes.bloco !== false) {
+      for (let k = c.vez + 1; k < c.ordem.length && c.ordem[k].tipo === "pj"; k++) {
+        const o = c.ordem[k];
+        if (ids.includes(o.id)) break;
+        ids.push(o.id);
+        if (!comecar(lista.find((ff) => ff.uid === o.id), k)) feitos.push(o.id);   // caído, fora da mesa ou perdeu a vez
+      }
+    }
+    c.bloco = { rodada: rodadaAgora(), inicio: c.vez, ids, feitos };
+  };
+  if (quemAgiu) {
+    const b = blocoAtual(c);
+    if (b && b.ids.includes(quemAgiu)) {
+      b.feitos = Array.isArray(b.feitos) ? b.feitos : [];
+      if (!b.feitos.includes(quemAgiu)) b.feitos.push(quemAgiu);
+      const resta = b.ids.find((id) => !b.feitos.includes(id) && vivo(id));
+      if (resta) {                       // os outros heróis do bloco ainda agem: os inimigos esperam
+        c.vez = c.ordem.findIndex((o, k) => k >= b.inicio && o.id === resta);
+        return ocorrido;
+      }
+      c.vez = b.inicio + b.ids.length - 1;
+      avancar();
+    } else if (vezAtual(c)?.id === quemAgiu) avancar();
+  }
   for (let seguranca = 0; seguranca < c.ordem.length * 2 + 2; seguranca++) {
     if (!c.inimigos?.some((i) => i.pv > 0)) break;
     const atual = vezAtual(c);
     if (!atual) break;
     if (atual.tipo === "pj") {
-      const f = lista.find((ff) => ff.uid === atual.id);
-      if (f && f.pv > 0 && opcoes.inicioDoTurno) {
-        // condições do personagem, uma vez por turno (a marca evita repetir se a vez não mudou)
-        const marca = `${c.rodada || 1}:${c.vez}`;
-        if (c.statusVez !== marca) {
-          c.statusVez = marca;
-          const t = opcoes.inicioDoTurno(f, "pj", c) || {};
-          anotar(t.linhas);
-          if (f.pv <= 0 || t.pula) { avancar(); continue; }
-        }
-      }
-      if (f && f.pv > 0) break;          // vez de um jogador de pé: para aqui
+      if (blocoAtual(c)) break;           // bloco já começado: um herói encerrou e outro ainda age
+      if (comecar(lista.find((ff) => ff.uid === atual.id), c.vez)) { formarBloco(); break; }   // vez de um jogador de pé: para aqui
       if (!lista.some((ff) => ff.pv > 0)) break;
       avancar();                          // jogador caído ou que saiu da mesa perde a vez
       continue;
@@ -1113,7 +1205,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       avancar();
       continue;
     }
-    let alvo, bonusCA = 0;
+    let alvo, bonusCA = 0, textoBonusCA = "";
     if (opcoes.tatica) {
       const plano = opcoes.tatica(inimigo, alvos) || {};
       for (const l of plano.linhas || []) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } });
@@ -1121,6 +1213,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       if (inimigo.pv <= 0) { avancar(); continue; }                            // caiu no caminho
       alvo = plano.alvo;
       bonusCA = Number(plano.bonusCA) || 0;
+      textoBonusCA = typeof plano.textoCA === "string" ? plano.textoCA : "";    // cobertura e altura (leva 28)
       if (!alvo) { avancar(); continue; }   // não chegou perto: só se moveu
     } else {
       alvo = alvos[Math.floor(Math.random() * alvos.length)];
@@ -1132,10 +1225,24 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const ca = alvo.ca + bonusCA + protecao + fixo;
     // leva 25: condições do inimigo e do alvo no acerto (iludido −2, abençoado +1d4, alvo oculto −4...)
     const ajusteAtq = opcoes.bonusAtaque ? opcoes.bonusAtaque(inimigo, alvo) || null : null;
+    // leva 28: a Contramágica de um herói pode desfazer a magia do inimigo antes do golpe
+    const contra = opcoes.antesDoGolpe ? opcoes.antesDoGolpe(inimigo, alvo, c) || null : null;
+    if (contra) { anotar(contra.linhas); if (contra.cancelado) { avancar(); continue; } }
     const extraAtq = Number(ajusteAtq?.valor) || 0;
     const nat = d(20);
     const total = nat + inimigo.ataque + extraAtq;
-    const acertou = nat === 20 || (nat !== 1 && total >= ca);
+    let acertou = nat === 20 || (nat !== 1 && total >= ca);
+    // leva 28: reação de quem ia ser atingido (Escudo Arcano: +5 na CA contra este golpe, se ainda adianta)
+    let caFinal = ca, textoReacao = "";
+    if (acertou && nat !== 20 && opcoes.aoSerAtingido) {
+      const r = opcoes.aoSerAtingido(inimigo, alvo, { total, ca, c }) || null;
+      if (r) {
+        anotar(r.linhas);
+        caFinal = ca + (Number(r.ca) || 0);
+        textoReacao = r.texto || "";
+        if (total < caFinal) acertou = false;
+      }
+    }
     let dano = 0, rolado = null, notaDano = "";
     if (acertou) {
       rolado = rolar(inimigo.dano, nat === 20);
@@ -1147,10 +1254,10 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       }
       alvo.pv = Math.max(0, alvo.pv - dano);
     }
-    const dados = { d20: nat, bonus: (inimigo.ataque || 0) + extraAtq, alvo: ca, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
+    const dados = { d20: nat, bonus: (inimigo.ataque || 0) + extraAtq, alvo: caFinal, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
       golpe: AN.golpeDoInimigo(inimigo), inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
-    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${ca}${bonusCA ? ` (cobertura +${bonusCA})` : ""}${textoProtecao ? ` (${textoProtecao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
+    const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${caFinal}${textoBonusCA ? ` (${textoBonusCA})` : bonusCA ? ` (cobertura +${bonusCA})` : ""}${textoProtecao ? ` (${textoProtecao})` : ""}${textoReacao ? ` (${textoReacao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
     anotar(extras);
     avancar();
@@ -1162,7 +1269,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
 module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
   mod, sinal, d, rolar, resumoDano, bonusPericia, normalizarFicha, inicio: iniciativa,
-  criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou,
+  criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou, blocoAtual, membrosDaVez, naVez, chaveDaVez,
+  testesDeMorteValidos, reacoesValidas, REACOES,
   montarRolagem, resolverRolagem, estadoDosAlvos, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,
   circuloMaximo, manaMaxima, bonusMagia, ehConjurador, efeitoDeItem, normalizarItem, juntarItens, equipamentoDerivado,

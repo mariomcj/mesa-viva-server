@@ -223,6 +223,9 @@ test("combate solo: a vez sempre volta ao jogador e o combate termina", async ()
       assert.equal(r.st, 200, JSON.stringify(r.d));
       assert.ok(r.d.rolagem, "o ataque foi perdido");
       await post("/api/rolar", { codigo }, o);
+      // leva 28: com o mapa, ainda sobra andar depois da ação; o turno espera o "Encerrar turno"
+      const depois = (await get(`/api/mesa/${codigo}`, o)).d.combate;
+      if (depois?.turno?.id === mario.id && depois.turno.acaoUsada && !depois.rolagem) await post("/api/encerrar-turno", { codigo }, o);
       const novos = (await get(`/api/mesa/${codigo}/log`, o)).d.slice(logAntes);
       assert.ok(novos.filter((e) => / ataca /.test(e.texto)).length <= 2, "goblins atacaram mais de uma vez cada");
     }
@@ -258,8 +261,12 @@ test("dois jogadores: fora da vez é recusado", async () => {
   await post("/api/agir", { codigo, texto: "Vejo um goblin e ataco" }, { token: mario.token });
   const vez = await vezDe(codigo, { token: mario.token });
   assert.equal(vez.tipo, "pj");
-  const outro = vez.id === mario.id ? lucia : mario;
-  assert.match((await post("/api/agir", { codigo, texto: "Ataco" }, { token: outro.token })).d.error, /^Vez de /);
+  // leva 28: heróis seguidos na iniciativa agem juntos; quem está fora do bloco da vez é recusado
+  const membros = (await get(`/api/mesa/${codigo}`, { token: mario.token })).d.combate.membrosVez;
+  assert.ok(membros.includes(vez.id));
+  const outro = [mario, lucia].find((j) => !membros.includes(j.id));
+  if (outro) assert.match((await post("/api/agir", { codigo, texto: "Ataco" }, { token: outro.token })).d.error, /^Vez de /);
+  else assert.deepEqual([...membros].sort(), [mario.id, lucia.id].sort());
 });
 
 // ── Temas e arco da história ──

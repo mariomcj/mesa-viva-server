@@ -248,7 +248,7 @@ test("Passo Nebuloso: ação bônus que abre o teleporte de até 6 casas à vist
   assert.equal(r.st, 200, JSON.stringify(r.d));
 });
 
-test("Porta Dimensional: gasta a ação, o turno espera o teleporte (qualquer casa livre, sem visão) e acaba depois", async () => {
+test("Porta Dimensional: gasta a ação, o turno espera o teleporte (qualquer casa livre, sem visão); dá para andar; parado, o turno passa", async () => {
   const codigo = await mesaEmJogo([mario], { "Mário": maga(["Porta Dimensional"], { inventario: [] }) });
   injetar(codigo, combateFixo({ pjs: [mario], inimigos: [gob(0)], posicoes: { [mario.id]: [4, 12], ini_0: [4, 2] },
     terreno: [{ tipo: "obstaculo", x: 0, y: 6, l: 10, a: 1, nome: "Muralha" }] }));
@@ -257,12 +257,14 @@ test("Porta Dimensional: gasta a ação, o turno espera o teleporte (qualquer ca
   let c = lerCombate(codigo);
   assert.equal(c.rodada, 1, "sem item rápido, mas com teleporte pendente: o turno não acaba");
   assert.deepEqual([c.turno.acaoUsada, c.turno.teleporte], [true, { casas: 99, visao: false }]);
-  assert.equal((await mover(codigo, mario, 4, 11)).d.error, "Você já fez sua ação: não dá mais para se mover neste turno.");
+  assert.equal((await mover(codigo, mario, 4, 11)).st, 200, "leva 28: depois da ação ainda dá para andar");
   r = await mover(codigo, mario, 8, 1, true);                       // do outro lado da muralha
   assert.equal(r.st, 200, JSON.stringify(r.d));
   c = lerCombate(codigo);
-  assert.equal(c.rodada, 2, "teleporte feito: o turno acaba sozinho");
+  assert.equal(c.rodada, 1, "teleporte feito, mas ainda sobra andar: o turno espera o Encerrar");
   assert.deepEqual(c.posicoes[mario.id], { x: 8, y: 1 });
+  assert.equal(await require("../server").encerrarTurnosParados(Date.now() + 10 * 60_000), 1);
+  assert.equal(lerCombate(codigo).rodada, 2, "parado depois da ação: o turno passa sozinho");
 });
 
 test("teleporte sem mapa: só a narração (nada fica pendente)", async () => {
