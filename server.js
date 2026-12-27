@@ -1773,6 +1773,9 @@ function travarOuRecusar(ctx, f, res) {
   return true;
 }
 
+/** A casa ({x, y}) que o app mandou, ou null se veio estranha. */
+const casaDoPedido = (k) => (k && Number.isInteger(k.x) && Number.isInteger(k.y) ? { x: k.x, y: k.y } : null);
+
 /**
  * Etapa 2 do turno: atacar com um ataque da ficha ou conjurar uma magia da ficha (lista fechada).
  * Ataque e magia de dano criam a rolagem pendente (a narração vem depois do dado); cura e utilidade
@@ -1781,7 +1784,7 @@ function travarOuRecusar(ctx, f, res) {
 app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
   const tipo = req.body?.tipo, nome = texto(req.body?.nome, 40), alvoPedido = texto(req.body?.alvo, 40);
-  const centro = req.body?.centro && Number.isInteger(req.body.centro.x) && Number.isInteger(req.body.centro.y) ? { x: req.body.centro.x, y: req.body.centro.y } : null;   // magia de área: a casa escolhida no mapa
+  const centro = casaDoPedido(req.body?.centro);   // magia de área: a casa escolhida no mapa
   if (tipo !== "ataque" && tipo !== "magia") return erro(res, 400, "Tipo de ação inválido: use \"ataque\" ou \"magia\".");
   if (!nome) return erro(res, 400, "Escolha o ataque ou a magia.");
   const ctx = carregar(codigo, req.uid);
@@ -1847,7 +1850,7 @@ app.post("/api/acao-combate", authMw, limiteIA, async (req, res) => {
     // cura ou utilidade: sem rolagem
     // Teleporte só vale com mapa; sem mapa, fica a narração do Mestre.
     const comMapa = tp && c.mapa && c.posicoes?.[f.uid];
-    const r = await conjurarSemRolagem(ctx, f, magia, alvoPedido, comMapa ? tp : null);
+    const r = await conjurarSemRolagem(ctx, f, magia, alvoPedido, comMapa ? tp : null, centro);
     if (r.erro) return erro(res, 409, r.erro);
     marcarTurno(codigo, f.uid, {
       ...(bonus ? { bonusUsada: true, bonusMagia: magia.circulo > 0 } : { acaoUsada: true, ...(magia.circulo > 0 ? { magiaNivelada: true } : {}) }),
@@ -1895,7 +1898,7 @@ async function usarTecnicaDeEfeito(ctx, f, tec, alvoPedido, res) {
  */
 app.post("/api/acao-racial", authMw, limiteIA, async (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
-  const tipo = texto(req.body?.tipo, 20), alvoPedido = texto(req.body?.alvo, 40);
+  const tipo = texto(req.body?.tipo, 20), alvoPedido = texto(req.body?.alvo, 40), centro = casaDoPedido(req.body?.centro);
   const ctx = carregar(codigo, req.uid);
   const f = ctx.fichas[req.uid];
   if (!f) return erro(res, 400, "Crie seu personagem.");
@@ -1911,7 +1914,7 @@ app.post("/api/acao-racial", authMw, limiteIA, async (req, res) => {
   if (def.bonus ? turno.bonusUsada : turno.acaoUsada) return erro(res, 409, def.bonus ? "Você já usou sua ação bônus neste turno." : "Você já fez sua ação neste turno.");
   if (!travarOuRecusar(ctx, f, res)) return;
   try {
-    const r = EF.acaoRacial(ctx, f, tipo, alvoPedido, { deslocamentoDe });
+    const r = EF.acaoRacial(ctx, f, tipo, alvoPedido, { deslocamentoDe, centro });
     if (r.erro) return erro(res, 409, r.erro);
     const nomeA = idiomaDe(req) === "en" ? def.nomeEn : def.nome;
     registrar(codigo, { tipo: "acao", autor: f.uid, nome: f.nome, texto: `Usa ${def.nome}.` });
@@ -2223,6 +2226,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   mesa.testesMorte = mesa.testesMorte !== 0;                               // leva 28: o caído rola os testes contra a morte
   mesa.acoesRaciais = EF.ACOES_RACIAIS;                                      // leva 25: botões de raça (o uso no combate fica em combate.racial)
   mesa.areas = C.AREAS;                                                      // combate tático: a forma da área de cada magia e técnica (o app desenha a prévia)
+  mesa.areasUteis = C.AREAS_UTEIS;                                           // 0.2.30: a área do Sono (o app antigo ignora e mira um inimigo)
   mesa.taticas = { acoes: TT.ACOES, bonus: TT.ACOES_BONUS, flanco: TT.BONUS_FLANCO, ajuda: TT.BONUS_AJUDA, esquiva: TT.CA_ESQUIVA,
     altura: MP.BONUS_ALTURA, fimTurnoS: FIM_TURNO_MS / 1000 };                 // leva 28: ação bônus, terreno alto e o fim do turno parado
   { const ia = AU.configDaMesa(mesa); mesa.iaAusente = ia.ativo; mesa.iaAusenteMin = ia.minutos; }   // a IA joga pelo ausente
@@ -2852,7 +2856,7 @@ function prepararMagiaDeArea(c, f, arma, area, vivos, alvoPedido, estrito, tema,
   const cd = AR.cdDaArea(arma.bonus);
   const rolagem = { id: String(agora()), jogador: f.uid, tipo: "ataque", rotulo: `${exibido} vs ${nomes.length > 3 ? `${nomes.slice(0, 3).join(", ")}…` : nomes.join(", ")}`,
     bonus: arma.bonus, cd, motivo: arma.nome, dano: arma.dano, alvo: plano.ids[0], alcance: MP.alcanceDoAtaque(arma), magia: true,
-    area: { forma: area.forma, tamanho: area.tamanho, cd, alvos: plano.ids.slice(1), todos: true, ponto: plano.ponto, de: { x: de.x, y: de.y },
+    area: { forma: area.forma, tamanho: area.tamanho, salva: AR.atributoDaSalva(area), cd, alvos: plano.ids.slice(1), todos: true, ponto: plano.ponto, de: { x: de.x, y: de.y },
       casas: AR.casasDaArea(area, de, plano.ponto, fns, c.mapa.colunas, c.mapa.linhas) } };
   const juntar = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l.at(-1)}` : l[0]);
   // fogo amigo: aliados de pé dentro da área (a aura sai de quem conjura e poupa o grupo; quem conjura nunca é pego)
@@ -2865,7 +2869,7 @@ function prepararMagiaDeArea(c, f, arma, area, vivos, alvoPedido, estrito, tema,
       avisoAliados = `Fogo amigo: ${exibido} pega também ${juntar(aliados.map((x) => x.nome))}, do grupo.`;
     }
   }
-  return { rolagem, aviso: null, avisoArea: `${exibido} pega ${juntar(nomes)}: cada um faz a salvaguarda de Destreza.`, avisoAliados };
+  return { rolagem, aviso: null, avisoArea: `${exibido} pega ${juntar(nomes)}: cada um faz a salvaguarda de ${AR.NOME_SALVA[AR.atributoDaSalva(area)]}.`, avisoAliados };
 }
 
 /**
@@ -2954,7 +2958,7 @@ async function narrarCurto(ctx, uidJogador, evento) {
  * Conjura uma magia de cura ou de utilidade (no combate como ação, ou fora dele). Gasta a mana, aplica a cura
  * e pede ao Mestre uma frase. Devolve { erro } ou { ok, cura? }.
  */
-async function conjurarSemRolagem(ctx, f, m, alvoPedido, teleporte = null) {
+async function conjurarSemRolagem(ctx, f, m, alvoPedido, teleporte = null, centro = null) {
   const codigo = ctx.codigo;
   let alvo = f, cura = null, plano = null;
   const cat = C.magiaDoCatalogo(m.nome);
@@ -2967,12 +2971,12 @@ async function conjurarSemRolagem(ctx, f, m, alvoPedido, teleporte = null) {
   }
   // leva 25: a magia de utilidade tem efeito no jogo (escudo, sono, bênção...); confere o alvo antes de gastar a mana
   if (m.tipo === "utilidade" && !teleporte && cat?.util) {
-    plano = EF.planejarUtilidade(ctx, f, cat, alvoPedido, { alvoDeCura, deslocamentoDe });
+    plano = EF.planejarUtilidade(ctx, f, cat, alvoPedido, { alvoDeCura, deslocamentoDe, centro });
     if (plano.erro) return { erro: plano.erro };
     if (plano.alvo) alvo = plano.alvo;
   }
   f.mana -= m.custo;
-  const sobre = alvo && alvo.uid !== f.uid ? ` em ${alvo.nome}` : "";
+  const sobre = plano?.ponto ? ` na casa ${MP.rotulo(plano.ponto)}` : alvo && alvo.uid !== f.uid ? ` em ${alvo.nome}` : "";
   const nomeM = noTema(ctx.mesa.tema, m.nome);
   // magia sem dado (utilidade): a ação leva o desenho do efeito; a cura leva o dela na rolagem logo abaixo
   const efeito = AN.efeitoDaMagia(m, C.magiaDoCatalogo(m.nome));

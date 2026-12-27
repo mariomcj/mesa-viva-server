@@ -106,9 +106,9 @@ test("area.js: explosão em volta do alvo, aura em volta de quem conjura, cone �
   assert.deepEqual(AR.atingidos({ forma: "explosao", tamanho: 2 }, eu, alvo, "alvo", todos, fns), ["perto", "borda"], "até 2 casas do alvo, sem ele");
   assert.deepEqual(AR.atingidos({ forma: "explosao", tamanho: 1 }, eu, alvo, "alvo", todos, fns), ["perto"]);
   assert.deepEqual(AR.atingidos({ forma: "aura", tamanho: 2 }, eu, { x: 1, y: 0 }, "x", todos, fns), ["meu"]);
-  // cone para a direita: abre uns 45° para cada lado
-  const cone = [ini("a", 2, 0), ini("b", 2, 2), ini("c", 3, 1), ini("atras", -1, 0), ini("lado", 0, 3), ini("longe", 4, 0)];
-  assert.deepEqual(AR.atingidos({ forma: "cone", tamanho: 3 }, eu, { x: 1, y: 0 }, "x", cone, fns), ["a", "b", "c"]);
+  // cone para a direita: 53° no total, como no D&D (a largura é igual à distância)
+  const cone = [ini("a", 2, 0), ini("largo", 2, 2), ini("c", 3, 1), ini("atras", -1, 0), ini("lado", 0, 3), ini("longe", 4, 0)];
+  assert.deepEqual(AR.atingidos({ forma: "cone", tamanho: 3 }, eu, { x: 1, y: 0 }, "x", cone, fns), ["a", "c"]);
   // linha: uma casa de largura, só para a frente, até o tamanho
   const linha = [ini("l1", 3, 0), ini("l2", 11, 0), ini("ao_lado", 3, 1), ini("atras", -2, 0), ini("alem", 13, 0)];
   assert.deepEqual(AR.atingidos({ forma: "linha", tamanho: 12 }, eu, { x: 1, y: 0 }, "x", linha, fns), ["l1", "l2"]);
@@ -120,7 +120,7 @@ test("area.js: explosão em volta do alvo, aura em volta de quem conjura, cone �
   // o catálogo: as 7 magias de área
   assert.deepEqual(C.MAGIAS.filter((m) => m.area).map((m) => `${m.nome}: ${m.area.forma} ${m.area.tamanho}`), [
     "Mãos Flamejantes: cone 3", "Bola de Fogo: explosao 2", "Relâmpago: linha 12", "Tempestade de Gelo: explosao 2",
-    "Cone de Frio: cone 6", "Espíritos Guardiões: aura 2", "Coluna de Chamas: explosao 1",
+    "Cone de Frio: cone 8", "Espíritos Guardiões: aura 2", "Coluna de Chamas: explosao 1",
     "Granada Alquímica: explosao 1", "Canhão Arcano: linha 8", "Tempestade de Engrenagens: aura 2"]);   // leva 25: Artífice
 });
 

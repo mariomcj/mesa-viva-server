@@ -324,6 +324,8 @@ const FRASES = [
   ["{a} se esquiva em parte da área: {n} de dano.", "{a} partly dodges the area: {n} damage."],
   // ── Combate tático (0.2.22): área numa casa, ações táticas, flanco e ajuda ──
   ["{t} pega {y}: cada um faz a salvaguarda de Destreza.", "{t} catches {y}: each one makes a Dexterity saving throw."],
+  ["{t} pega {y}: cada um faz a salvaguarda de Constituição.", "{t} catches {y}: each one makes a Constitution saving throw."],
+  ["{t} pega {y}: cada um faz a salvaguarda de Sabedoria.", "{t} catches {y}: each one makes a Wisdom saving throw."],
   ["Conjura {t} na casa {b}.", "Casts {t} on square {b}."],
   ["Fogo amigo: {t} pega também {y}, do grupo.", "Friendly fire: {t} also catches {y}, from the party."],
   ["O fogo amigo atinge {a}: {n} de dano.", "Friendly fire hits {a}: {n} damage."],

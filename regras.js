@@ -9,6 +9,7 @@ const MP = require("./mapa");
 const PG = require("./progressao");
 const EQ = require("./equipamentos");
 const AN = require("./animacoes");
+const AR = require("./area");
 const FJ = require("./forja");          // joias (forja.js não usa regras.js no carregamento)
 
 const ATRIBUTOS = ["for", "des", "con", "int", "sab", "car"];
@@ -1074,6 +1075,14 @@ function golpeDaRolagem(rol) {
 }
 
 /**
+ * Bônus de salvaguarda de um inimigo. Destreza é a da criatura (`des`); nos outros atributos, que o inimigo não tem,
+ * vale metade do ataque (cresce com o nível do encontro) e +2 nos chefes.
+ */
+function bonusSalvaInimigo(i, atributo) {
+  if (atributo === "des") return Number(i?.des) || 0;
+  return Math.floor((Number(i?.ataque) || 4) / 2) + ((Number(i?.pvMax) || 0) >= 40 ? 2 : 0);
+}
+/**
  * `opcoes` (opcional): ajustarDano(rol, alvo, dano, critico) => { dano, selo, nota, avisos, depois } muda o dano pelo elemento;
  * selo(rol, resultado, seloDoElemento) => texto curto do resultado. Sem opções, resolve como sempre.
  */
@@ -1098,7 +1107,8 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
     const r = rolar(rol.dano || "1d4", critico);
     rolado = { r, critico };
     const alvo = combate?.inimigos?.find((i) => i.id === rol.alvo && i.pv > 0) || null;
-    const salvar = (i) => (opcoes.salvaguarda ? opcoes.salvaguarda(i) : d(20)) + (Number(i.des) || 0);
+    const atrSalva = AR.atributoDaSalva(rol.area);
+    const salvar = (i) => (opcoes.salvaguarda ? opcoes.salvaguarda(i) : d(20)) + bonusSalvaInimigo(i, atrSalva);
     let principal = null;
     if (alvo) {
       let base = r.total;
@@ -1129,18 +1139,18 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
       naArea.push({ id, nome: outro.nome, dano: danoOutro, metade, salvaguarda, caiu: outro.pv <= 0 });
       if (opcoes.naArea) { const l = opcoes.naArea(rol, outro, { metade, dano: danoOutro }); if (l) (ajuste ||= { avisos: [] }).avisos = [...(ajuste.avisos || []), ...[].concat(l)]; }
     }
-    // fogo amigo (combate tático): os aliados na área salvam do mesmo jeito (d20 + Destreza), sem os bônus de elemento
+    // fogo amigo (combate tático): os aliados na área salvam do mesmo jeito (d20 + o atributo da área), sem os bônus de elemento
     for (const a of Array.isArray(rol.area.aliados) ? rol.area.aliados : []) {
       const p = opcoes.aliadoDaArea ? opcoes.aliadoDaArea(a.id) : null;
       if (!p || !(p.pv > 0)) continue;
-      const salvaguarda = (opcoes.salvaguarda ? opcoes.salvaguarda(p) : d(20)) + mod(p.atributos?.des);
+      const salvaguarda = (opcoes.salvaguarda ? opcoes.salvaguarda(p) : d(20)) + mod(p.atributos?.[atrSalva]);
       const metade = natural === 1 || salvaguarda >= forca;
       const danoAliado = metade ? Math.floor(r.total / 2) : r.total;
       p.pv = Math.max(0, p.pv - danoAliado);
       aliadosNaArea.push({ id: a.id, nome: p.nome, dano: danoAliado, metade, caiu: p.pv <= 0 });
     }
     const todos = [principal, ...naArea].filter(Boolean);
-    descricao = `${rol.rotulo}: ${conta} = ${total} — magia de área, força ${forca}${critico ? " (CRÍTICO! dano em dobro)" : ""}${natural === 1 ? " (1 natural: todos se esquivam em parte)" : ""}. Cada inimigo na área fez a salvaguarda de Destreza contra ${forca}: ${todos.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.${aliadosNaArea.length ? ` Fogo amigo, aliados na área: ${aliadosNaArea.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.` : ""}${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
+    descricao = `${rol.rotulo}: ${conta} = ${total} — magia de área, força ${forca}${critico ? " (CRÍTICO! dano em dobro)" : ""}${natural === 1 ? " (1 natural: todos se esquivam em parte)" : ""}. Cada inimigo na área fez a salvaguarda de ${AR.NOME_SALVA[atrSalva]} contra ${forca}: ${todos.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.${aliadosNaArea.length ? ` Fogo amigo, aliados na área: ${aliadosNaArea.map((a) => `${a.nome}, ${a.dano} de dano${a.metade ? " (salvaguarda: metade)" : ""}${a.caiu ? ", caiu" : ""}`).join("; ")}.` : ""}${ajuste?.nota ? ` (${ajuste.nota})` : ""}`;
     principalDaArea = principal;
   } else if (rol.tipo === "ataque") {
     if (sucesso) {
@@ -1385,7 +1395,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
 
 module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
-  mod, sinal, d, rolar, resumoDano, bonusPericia, normalizarFicha, inicio: iniciativa,
+  mod, sinal, d, rolar, resumoDano, bonusSalvaInimigo, bonusPericia, normalizarFicha, inicio: iniciativa,
   criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou, blocoAtual, membrosDaVez, naVez, chaveDaVez,
   testesDeMorteValidos, reacoesValidas, REACOES,
   montarRolagem, resolverRolagem, estadoDosAlvos, passarVez, chave, acharAtaque,

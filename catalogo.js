@@ -19,6 +19,8 @@
  */
 "use strict";
 
+const AR = require("./area");
+
 const MAGIAS = [
   // ── Mago (Inteligência) ──
   { nome: "Raio de Gelo", classes: ["Mago"], circulo: 0, tipo: "dano", efeito: "1d8", alcance: "distancia", escala: true, descricao: "Um raio gelado que fere e deixa o alvo mais lento." },
@@ -37,7 +39,7 @@ const MAGIAS = [
   { nome: "Contramágica", classes: ["Mago"], circulo: 3, tipo: "utilidade", efeito: "", alcance: "distancia", util: { especial: "contramagica", alvo: "inimigo", salva: "sab" }, resumo: "o alvo faz salvaguarda de Sabedoria: se falhar, perde a vez e as condições boas", descricao: "Desfaz uma magia que está sendo lançada." },
   { nome: "Tempestade de Gelo", classes: ["Mago"], circulo: 4, tipo: "dano", efeito: "2d8+4d6", alcance: "distancia", area: { forma: "explosao", tamanho: 2 }, descricao: "Granizo pesado despenca sobre o alvo e sobre quem está até 2 casas dele." },
   { nome: "Porta Dimensional", classes: ["Mago"], circulo: 4, tipo: "utilidade", efeito: "", alcance: "pessoal", resumo: "teleporta para qualquer casa livre do mapa", teleporte: { casas: 99, visao: false, bonus: false }, descricao: "Abre uma passagem para um lugar que se vê ou conhece: qualquer casa livre do mapa." },
-  { nome: "Cone de Frio", classes: ["Mago"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", area: { forma: "cone", tamanho: 6 }, descricao: "Um sopro de frio cortante que congela tudo à frente, até 6 casas." },
+  { nome: "Cone de Frio", classes: ["Mago"], circulo: 5, tipo: "dano", efeito: "8d8", alcance: "distancia", area: { forma: "cone", tamanho: 8, salva: "con" }, descricao: "Um sopro de frio cortante que congela tudo à frente, até 8 casas." },
   { nome: "Muralha de Pedra", classes: ["Mago"], circulo: 5, tipo: "utilidade", efeito: "", alcance: "distancia", util: { especial: "muralha", alvo: "inimigo", casas: 5, turnos: 3 }, resumo: "ergue no mapa uma parede de até 5 casas entre você e o alvo, por 3 rodadas (sem mapa: o grupo fica protegido)", descricao: "Ergue uma parede de pedra sólida." },
 
   // ── Clérigo (Sabedoria) ──
@@ -50,7 +52,7 @@ const MAGIAS = [
   { nome: "Arma Espiritual", classes: ["Clérigo"], circulo: 2, tipo: "dano", efeito: "2d8", alcance: "distancia", descricao: "Uma arma de luz que flutua e golpeia o inimigo." },
   { nome: "Oração Curativa", classes: ["Clérigo"], circulo: 2, tipo: "cura", efeito: "2d8+3", alcance: "distancia", descricao: "Uma prece curta que restaura as forças de um aliado." },
   { nome: "Restauração Menor", classes: ["Clérigo"], circulo: 2, tipo: "utilidade", efeito: "", alcance: "corpo", util: { especial: "restauracao", alvo: "aliado", cura: "1d4" }, resumo: "tira veneno, chamas, atordoamento, lentidão e prisão de um aliado e cura 1d4", descricao: "Tira um veneno, uma doença ou uma paralisia." },
-  { nome: "Espíritos Guardiões", classes: ["Clérigo"], circulo: 3, tipo: "dano", efeito: "3d8+2d6", alcance: "corpo", area: { forma: "aura", tamanho: 2 }, descricao: "Espíritos protetores ferem os inimigos até 2 casas de você." },
+  { nome: "Espíritos Guardiões", classes: ["Clérigo"], circulo: 3, tipo: "dano", efeito: "3d8+2d6", alcance: "corpo", area: { forma: "aura", tamanho: 2, salva: "sab" }, descricao: "Espíritos protetores ferem os inimigos até 2 casas de você." },
   { nome: "Revivificar", classes: ["Clérigo"], circulo: 3, tipo: "cura", efeito: "4d8+4", alcance: "corpo", descricao: "Traz de volta quem acabou de cair." },
   { nome: "Guardião da Fé", classes: ["Clérigo"], circulo: 4, tipo: "dano", efeito: "6d10", alcance: "distancia", descricao: "Um guardião espectral golpeia o inimigo." },
   { nome: "Curar Ferimentos Graves", classes: ["Clérigo"], circulo: 4, tipo: "cura", efeito: "4d8+6", alcance: "corpo", descricao: "Uma luz intensa que fecha feridas profundas." },
@@ -218,13 +220,21 @@ const tecnicasDaClasse = (classe, nivel) => TECNICAS.filter((t) => t.classe === 
 /**
  * Combate tático: a área de cada magia e técnica, pelo nome mecânico ({ forma, tamanho, alcance, magia }).
  * O app desenha a prévia; nas magias, a área mira uma casa e todos salvam; nas técnicas, o alvo leva o ataque.
+ * `salva`: o atributo da salvaguarda; `corte`: a abertura do cone (o app sem o campo faz a conta antiga, mais larga).
  */
+const doApp = (area) => ({ forma: area.forma, tamanho: area.tamanho, ...(area.forma === "cone" ? { corte: AR.CORTE_CONE } : {}) });
 const AREAS = Object.freeze(Object.fromEntries([
-  ...MAGIAS.filter((m) => m.area).map((m) => [m.nome, { forma: m.area.forma, tamanho: m.area.tamanho, alcance: m.alcance === "distancia" ? "distancia" : "corpo", magia: true }]),
+  ...MAGIAS.filter((m) => m.area).map((m) => [m.nome, { ...doApp(m.area), alcance: m.alcance === "distancia" ? "distancia" : "corpo", magia: true, salva: AR.atributoDaSalva(m.area) }]),
   ...TECNICAS.filter((t) => t.area).map((t) => [t.nome, { forma: t.area.forma, tamanho: t.area.tamanho, alcance: t.alcance === "distancia" ? "distancia" : "corpo", magia: false }]),
 ]));
+/**
+ * Áreas das magias de utilidade que miram uma casa (0.2.30: Sono). Vão num campo à parte (`mesa.areasUteis`): o app
+ * antigo continua escolhendo um inimigo como alvo. `grupo: false`: não pega aliados.
+ */
+const AREAS_UTEIS = Object.freeze(Object.fromEntries(MAGIAS.filter((m) => m.util?.especial === "sono")
+  .map((m) => [m.nome, { forma: "explosao", tamanho: m.util.raio || 2, alcance: "distancia", magia: true, salva: "", grupo: false, efeito: "sono", dados: m.util.dados }])));
 
 module.exports = {
-  AREAS, MAGIAS, TECNICAS, ARMAS, PROFICIENCIA_ARMAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse,
+  AREAS_UTEIS, AREAS, MAGIAS, TECNICAS, ARMAS, PROFICIENCIA_ARMAS, custoDe, efeitoNoNivel, magiaDoCatalogo, tecnicaDoCatalogo, magiaParaFicha, magiasDaClasse, tecnicasDaClasse,
   armaDoCatalogo, armaDoAtaque, proficienteEmArma, armasDaClasse,
 };

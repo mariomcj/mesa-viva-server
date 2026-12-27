@@ -220,7 +220,7 @@ test("Mãos Flamejantes (cone): a casa escolhida dá a direção, e só pega que
 test("o app recebe a área de cada magia e técnica e os números das ações táticas", async () => {
   const codigo = await mesaEmJogo([mario]);
   const e = await estado(codigo, mario);
-  assert.deepEqual(e.areas["Bola de Fogo"], { forma: "explosao", tamanho: 2, alcance: "distancia", magia: true });
+  assert.deepEqual(e.areas["Bola de Fogo"], { forma: "explosao", tamanho: 2, alcance: "distancia", magia: true, salva: "des" });
   assert.deepEqual(e.areas["Golpe giratório"], { forma: "aura", tamanho: 1, alcance: "corpo", magia: false });
   assert.deepEqual(e.taticas, { acoes: ["esquivar", "disparada", "desengajar", "ajudar", "levantar", "empurrar"], bonus: ["empurrar"], flanco: 2, ajuda: 2, esquiva: 4,
     altura: 2, fimTurnoS: 90 });

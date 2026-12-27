@@ -5,8 +5,8 @@
  * Formas (em casas, com a distância do mapa):
  * - explosao: em volta do alvo, até `tamanho` casas dele;
  * - aura: em volta de quem conjura, até `tamanho` casas;
- * - cone: à frente de quem conjura, na direção do alvo, abrindo uns 45° para cada lado, até `tamanho` casas
- *   (ou até o alvo, se ele estiver mais longe);
+ * - cone: à frente de quem conjura, na direção da casa escolhida, com a abertura do D&D (53° no total: a largura é
+ *   igual à distância), até `tamanho` casas. Tocar mais longe só dá a direção: o cone não estica;
  * - linha: de quem conjura, passando pelo alvo, uma casa de largura, até `tamanho` casas.
  *
  * Só inimigos são atingidos (a magia escolhe quem fere). A área não atravessa obstáculos: precisa de linha de visão
@@ -18,10 +18,17 @@
  * Combate tático (0.2.22): a MAGIA de área mira uma casa (com ou sem inimigo nela), e todos dentro fazem a salvaguarda,
  * inclusive o mais perto do centro: não há rolagem de ataque que erre a área inteira. O d20 de quem conjura vira a
  * força da magia (d20 + bônus de magia, nunca menos que a CD); cada inimigo tenta igualar com d20 + Destreza.
+ * Salvaguarda (0.2.30): cada área diz o atributo em `salva` (sem ele, Destreza). Como no D&D, o Cone de Frio pede
+ * Constituição e os Espíritos Guardiões, Sabedoria.
  * As técnicas de área (Golpe giratório, Chute Giratório) seguem como antes: ataque no alvo e salvaguarda dos outros.
  */
 
 const FORMAS = ["explosao", "aura", "cone", "linha"];
+/** Cosseno de meia abertura do cone: atan(1/2) = 26,57° para cada lado (0,894), com folga para a casa da borda. */
+const CORTE_CONE = 0.89;
+const NOME_SALVA = { des: "Destreza", con: "Constituição", sab: "Sabedoria" };
+/** Atributo da salvaguarda contra a área ("des" quando ela não diz). */
+const atributoDaSalva = (area) => (NOME_SALVA[area?.salva] ? area.salva : "des");
 
 /** A casa `k` está na área? `de`: quem conjura; `alvo`: a casa do alvo. */
 function naArea(area, de, alvo, k, distancia) {
@@ -31,7 +38,7 @@ function naArea(area, de, alvo, k, distancia) {
   const dx = alvo.x - de.x, dy = alvo.y - de.y, len = Math.hypot(dx, dy);
   const vx = k.x - de.x, vy = k.y - de.y, lv = Math.hypot(vx, vy);
   if (!len || !lv) return false;
-  if (area.forma === "cone") return distancia(de, k) <= Math.max(n, distancia(de, alvo)) && (dx * vx + dy * vy) / (len * lv) >= 0.7;
+  if (area.forma === "cone") return distancia(de, k) <= n && (dx * vx + dy * vy) / (len * lv) >= CORTE_CONE;
   if (area.forma === "linha") return (dx * vx + dy * vy) > 0 && distancia(de, k) <= n && Math.abs(dx * vy - dy * vx) / len <= 0.5;
   return false;
 }
@@ -98,4 +105,4 @@ function casasDaArea(area, de, ponto, fns, colunas, linhas) {
   return saida;
 }
 
-module.exports = { FORMAS, naArea, atingidos, cdDaArea, textoDaArea, planejarArea, casasDaArea };
+module.exports = { FORMAS, CORTE_CONE, NOME_SALVA, atributoDaSalva, naArea, atingidos, cdDaArea, textoDaArea, planejarArea, casasDaArea };

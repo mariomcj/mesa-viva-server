@@ -38,10 +38,13 @@ const TRACOS = {
   Infernal: { pt: "Resistente a fogo. Repreensão infernal: na primeira vez que alguém acerta você no combate, ele sofre 2d10 de fogo.",
     en: "Fire resistance. Hellish rebuke: the first time someone hits you in a combat, they take 2d10 fire damage." },
 };
+/** O sopro do Draconato no mapa: pega só inimigos (`grupo: false`), como sempre. */
+const AREA_SOPRO = { forma: "cone", tamanho: 3 };
 /** Ações de raça (o app mostra o botão quando a raça tem e ainda não usou no combate). */
 const ACOES_RACIAIS = {
   Orc: { id: "agressivo", nome: "Agressivo", nomeEn: "Aggressive", bonus: true, porCombate: false, alvo: false, resumo: "avança até 3 casas a mais (ação bônus)", resumoEn: "moves up to 3 more squares (bonus action)" },
-  Draconato: { id: "sopro", nome: "Sopro dracônico", nomeEn: "Draconic breath", bonus: false, porCombate: true, alvo: true, resumo: "cone de 3 casas no elemento da linhagem", resumoEn: "3-square cone in the lineage element" },
+  Draconato: { id: "sopro", nome: "Sopro dracônico", nomeEn: "Draconic breath", bonus: false, porCombate: true, alvo: true, resumo: "cone de 3 casas no elemento da linhagem", resumoEn: "3-square cone in the lineage element",
+    area: { ...AREA_SOPRO, corte: AR.CORTE_CONE, alcance: "corpo", magia: true, salva: "des", grupo: false } },
   Gnomo: { id: "ilusao", nome: "Truque de ilusão", nomeEn: "Illusion trick", bonus: true, porCombate: true, alvo: true, resumo: "um inimigo fica com −2 para acertar por 2 turnos (ação bônus)", resumoEn: "one enemy gets −2 to hit for 2 turns (bonus action)" },
 };
 /** Dados do sopro pelo nível: 2d6, 3d6 no 6, 4d6 no 11, 5d6 no 16. */
@@ -58,7 +61,7 @@ function atributoDaCd(f) {
 /** CD das salvaguardas contra os efeitos de um personagem: 8 + proficiência + atributo. */
 const cdDe = (f) => 8 + (Number(f?.proficiencia) || 2) + R.mod(f?.atributos?.[atributoDaCd(f)]);
 /** Bônus de salvaguarda de um inimigo: metade do ataque (cresce com o nível do encontro) e +2 nos chefes. */
-const bonusSalvaInimigo = (i) => Math.floor((Number(i?.ataque) || 4) / 2) + (chefe(i) ? 2 : 0);
+const bonusSalvaInimigo = (i) => R.bonusSalvaInimigo(i, "");
 /** Salvaguarda de um inimigo contra `cd`: { passou, total, texto }. */
 function salvaInimigo(i, cd, rng = Math.random) {
   const nat = R.d(20, rng), b = bonusSalvaInimigo(i), total = nat + b;
@@ -332,10 +335,15 @@ function depoisDoTurno(c) {
 }
 
 // ── Magias e técnicas de efeito ──
+// O mapa do combate como a conta de área (area.js) pede
+const comPosicao = (c, inimigos) => inimigos.map((i) => ({ id: i.id, pos: c.posicoes?.[i.id] }));
+const fnsDoMapa = (c) => ({ dentro: (x, y) => MP.dentro(c.mapa, x, y), distancia: MP.distancia, visao: (a, b) => MP.linhaDeVisao(c.mapa, a, b), alcanceMax: MP.ALCANCE_DISTANCIA });
+
 /**
  * O efeito de uma magia de utilidade ou técnica de efeito (`def`: do catálogo, com `util`), em duas partes:
  * confere tudo antes (alvo, alcance, uso por combate) e só muda o jogo em `aplicar()`, depois que o servidor
- * gastou a mana. `deps`: { alvoDeCura(ctx, f, alvoPedido, alcance) => { alvo } | { erro }, deslocamentoDe(c, f) }.
+ * gastou a mana. `deps`: { alvoDeCura(ctx, f, alvoPedido, alcance) => { alvo } | { erro }, deslocamentoDe(c, f), centro }.
+ * `deps.centro` ({x, y}): a casa escolhida no mapa para a magia que mira uma área (Sono, 0.2.30).
  * Devolve { erro } ou { alvo, aplicar() => { linhas, mudadas: [fichas], combate: bool, cura? } }.
  * Fora de combate, o que pede inimigo fica só na narração (como antes).
  */
@@ -352,8 +360,14 @@ function planejarUtilidade(ctx, f, def, alvoPedido, deps = {}) {
   const el = u.elemento === "raio" && PG.efeitos(f).danoElemento?.fogo ? "fogo" : u.elemento || "";   // Alquimista: infusão de fogo
 
   // ── alvo ──
-  let inimigo = null, aliado = f;
-  if (u.alvo === "inimigo") {
+  let inimigo = null, aliado = f, naZona = null, ponto = null;
+  if (u.especial === "sono" && c?.mapa && deps.centro && pos(f.uid)) {
+    const plano = AR.planejarArea({ forma: "explosao", tamanho: u.raio || 2 }, "distancia", pos(f.uid), deps.centro, null, comPosicao(c, vivos), fnsDoMapa(c));
+    if (plano.erro) return { erro: plano.erro };
+    ponto = plano.ponto;
+    naZona = plano.ids;
+    inimigo = vivos.find((i) => i.id === plano.ids[0]);
+  } else if (u.alvo === "inimigo") {
     if (!c) return nada;
     inimigo = alvoPedido ? vivos.find((i) => i.id === alvoPedido || R.chave(i.nome) === R.chave(alvoPedido)) : null;
     if (alvoPedido && !inimigo && fichas.some((x) => x.uid === alvoPedido || R.chave(x.nome) === R.chave(alvoPedido))) return { erro: "Essa magia é para um inimigo." };
@@ -411,7 +425,9 @@ function planejarUtilidade(ctx, f, def, alvoPedido, deps = {}) {
       }
       case "sono": {
         let reserva = R.rolar(u.dados || "5d8").total;
-        const perto = vivos.filter((i) => i === inimigo || !c.mapa || (pos(i.id) && pos(inimigo.id) && MP.distancia(pos(i.id), pos(inimigo.id)) <= (u.raio || 2)));
+        // com mapa, a mesma conta da prévia: a névoa não passa de um muro
+        naZona ||= c.mapa && pos(inimigo.id) ? AR.atingidos({ forma: "explosao", tamanho: u.raio || 2 }, pos(inimigo.id), pos(inimigo.id), null, comPosicao(c, vivos), fnsDoMapa(c)) : null;
+        const perto = vivos.filter((i) => i === inimigo || !c.mapa || naZona?.includes(i.id));
         const ordem = perto.sort((a, b) => a.pv - b.pv);
         const dormem = [];
         for (const i of ordem) {
@@ -481,14 +497,15 @@ function planejarUtilidade(ctx, f, def, alvoPedido, deps = {}) {
     }
     return { linhas, mudadas: [...mudadas], combate, ...(cura != null ? { cura } : {}) };
   };
-  return { alvo: inimigo || aliado, aplicar };
+  return { alvo: inimigo || aliado, ...(ponto ? { ponto } : {}), aplicar };
 }
 
 // ── Ações de raça ──
 /**
  * Confere e faz a ação de raça `tipo` ("agressivo" | "sopro" | "ilusao") no combate `c`.
  * Devolve { erro } ou { bonus, linhas, rolagem?: dados para o diário, mudadas }.
- * `deps.deslocamentoDe(c, f)`. O servidor confere a vez, a ação e grava.
+ * `deps`: { deslocamentoDe(c, f), centro? }: `centro` ({x, y}) é a casa que dá a direção do sopro (0.2.30; sem ela,
+ * vale a casa do alvo). O servidor confere a vez, a ação e grava.
  */
 function acaoRacial(ctx, f, tipo, alvoPedido, deps = {}, rng = Math.random) {
   const c = ctx.mesa.combate;
@@ -510,7 +527,14 @@ function acaoRacial(ctx, f, tipo, alvoPedido, deps = {}, rng = Math.random) {
     MH.aplicarStatus(f, "focado", 1);
     return { bonus: true, linhas: [`${f.nome} parte para cima com fúria (+2 para acertar neste turno).`], mudadas: [f] };
   }
-  const alvo = escolherAlvo();
+  // sopro com a direção escolhida no mapa: quem o cone pega, do mais perto ao mais longe
+  let ids = null;
+  if (tipo === "sopro" && deps.centro && c.mapa && pos(f.uid)) {
+    const plano = AR.planejarArea(AREA_SOPRO, "corpo", pos(f.uid), deps.centro, null, comPosicao(c, vivos), fnsDoMapa(c));
+    if (plano.erro) return { erro: plano.erro };
+    ids = plano.ids;
+  }
+  const alvo = ids ? vivos.find((i) => i.id === ids[0]) : escolherAlvo();
   if (!alvo) return { erro: "Não há inimigos de pé." };
   if (tipo === "ilusao") {
     if (c.mapa && pos(f.uid) && pos(alvo.id) && MP.distancia(pos(f.uid), pos(alvo.id)) > MP.ALCANCE_DISTANCIA) return { erro: `${alvo.nome} está longe demais.` };
@@ -519,13 +543,12 @@ function acaoRacial(ctx, f, tipo, alvoPedido, deps = {}, rng = Math.random) {
     return { bonus: true, linhas: [`${f.nome} cria uma ilusão que confunde ${alvo.nome}.`, ...(l ? [l] : [])], mudadas: [] };
   }
   // sopro: cone de 3 casas na direção do alvo (sem mapa: só o alvo); salvaguarda de Destreza leva metade
-  if (c.mapa && pos(f.uid) && pos(alvo.id) && MP.distancia(pos(f.uid), pos(alvo.id)) > 3) return { erro: `${alvo.nome} está fora do sopro (cone de 3 casas).` };
+  if (!ids && c.mapa && pos(f.uid) && pos(alvo.id) && MP.distancia(pos(f.uid), pos(alvo.id)) > AREA_SOPRO.tamanho) return { erro: `${alvo.nome} está fora do sopro (cone de 3 casas).` };
   const elemento = R.LINHAGENS.includes(f.linhagem) ? f.linhagem : "fogo";
   const cd = 8 + (Number(f.proficiencia) || 2) + R.mod(f.atributos?.con);
-  const ids = c.mapa && pos(f.uid) && pos(alvo.id)
-    ? [alvo.id, ...AR.atingidos({ forma: "cone", tamanho: 3 }, pos(f.uid), pos(alvo.id), alvo.id, vivos.map((i) => ({ id: i.id, pos: pos(i.id) })),
-      { distancia: MP.distancia, visao: (a, b) => MP.linhaDeVisao(c.mapa, a, b) })]
-    : [alvo.id];
+  const comMapa = c.mapa && pos(f.uid) && pos(alvo.id);
+  ids ||= comMapa ? [alvo.id, ...AR.atingidos(AREA_SOPRO, pos(f.uid), pos(alvo.id), alvo.id, comPosicao(c, vivos), fnsDoMapa(c))] : [alvo.id];
+  const zona = comMapa ? AR.casasDaArea(AREA_SOPRO, pos(f.uid), deps.centro || pos(alvo.id), fnsDoMapa(c), c.mapa.colunas, c.mapa.linhas) : [];
   const rolado = R.rolar(dadosDoSopro(f.nivel || 1), false, rng);
   usos.sopro = true;
   const partes = [];
@@ -545,7 +568,7 @@ function acaoRacial(ctx, f, tipo, alvoPedido, deps = {}, rng = Math.random) {
     bonus: false, mudadas: [],
     linhas: [],
     rolagem: { texto: `${f.nome} solta o sopro dracônico (${elemento}, CD ${cd}): ${partes.join("; ")}`, ok: true,
-      dados: { dano: R.resumoDano(rolado, rolado.total), golpe: { tipo: "magia", elemento, forma: "cone" }, area } },
+      dados: { dano: R.resumoDano(rolado, rolado.total), golpe: { tipo: "magia", elemento, forma: "cone" }, area, ...(zona.length ? { zona: { forma: "cone", casas: zona } } : {}) } },
   };
 }
 
