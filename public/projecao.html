@@ -288,6 +288,27 @@
   #botoes button:disabled { opacity: .55; cursor: default; }
   #somAviso { position: absolute; left: var(--m); bottom: calc(var(--u) * 2); z-index: 30; padding: calc(var(--u) * .5) calc(var(--u) * 1.1); border-radius: 99px;
     background: rgba(25,32,37,.85); border: 1px solid var(--linha); color: var(--texto); font-size: calc(var(--u) * 1.2); opacity: .8; pointer-events: none; }
+  /* Mapa 3D (vista inclinada): ocupa a área do tabuleiro; a vista de cima continua por baixo, escondida */
+  #arena3d { position: absolute; inset: 0; display: none; } #arena.em3d #arena3d { display: block; } #arena.em3d #tabuleiro { visibility: hidden; }
+  #palco.mapaGrande #arena.em3d { left: 0; right: 0; top: 0; bottom: 0; }
+  .m3Tela, .m3Vinheta, .m3Rotulos { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+  .m3Vinheta { opacity: 0; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 42%, rgba(5,8,10,.75) 88%, rgba(4,6,8,.56) 100%); -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 60%, transparent 100%); mask-image: radial-gradient(ellipse at 50% 50%, #000 60%, transparent 100%); }
+  .m3Rotulos { overflow: hidden; }
+  .m3Rot { position: absolute; left: 0; top: 0; width: 8em; margin-left: -4em; margin-top: -1.9em; text-align: center; font-weight: 700; line-height: 1.05; text-shadow: 0 1px 3px #000, 0 0 6px #000; will-change: transform; transition: opacity .5s; }
+  .m3Rot span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m3Rot i { display: block; height: .34em; min-height: 4px; margin: .16em 1.9em 0; background: rgba(0,0,0,.72); border-radius: 99px; overflow: hidden; }
+  .m3Rot b { display: block; height: 100%; background: var(--bom); transition: width .5s; } .m3Rot.ini b { background: var(--ruim); }
+  .m3Rot.vez span { color: var(--ambar); }
+  .m3Num { position: absolute; left: 0; top: 0; font-weight: 800; font-size: calc(var(--u) * 2.8); line-height: 1; white-space: nowrap; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
+  .m3Num span { display: block; transform: translate(-50%,-100%); animation: m3Sobe 1.6s ease-out forwards; }
+  .m3Num.dano { color: #ff8b7a; } .m3Num.cura { color: #8be0a0; } .m3Num.erro { color: #cfd6da; font-size: calc(var(--u) * 1.9); } .m3Num.critico { color: var(--ambar); font-size: calc(var(--u) * 3.6); }
+  @keyframes m3Sobe { 0% { opacity: 0; transform: translate(-50%,-40%) scale(.7); } 15% { opacity: 1; transform: translate(-50%,-100%) scale(1.12); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-230%) scale(1); } }
+  #rolagem { transition: opacity .25s; } #rolagem.some { opacity: 0; }
+  #rolagem.legenda3d, #palco.batalha #rolagem.legenda3d { background: none; justify-content: center; align-items: flex-end; padding-bottom: calc(var(--u) * 7); }
+  #palco.batalha:not(.mapaGrande) #rolagem.legenda3d { padding-right: calc(var(--lat) + var(--m) * 2); }
+  #rolagem.legenda3d .rCaixa, #palco.batalha #rolagem.legenda3d .rCaixa { width: auto; max-width: 70vw; padding: calc(var(--u) * .8) calc(var(--u) * 1.8); } #rolagem.legenda3d .rTitulo { margin: 0; }
+  #aviso3d { position: absolute; left: 50%; top: calc(var(--u) * 6); transform: translateX(-50%); z-index: 19; max-width: 70vw; padding: calc(var(--u) * .6) calc(var(--u) * 1.4); border-radius: calc(var(--u) * .8); background: rgba(25,32,37,.95); border: 1px solid var(--linha); font-size: calc(var(--u) * 1.3); text-align: center; }
+
   /* Mapa deitado: só o tabuleiro, do tamanho da tela (o mapa em pé gira para a TV deitada na mesa) */
   #placaVez { display: none; }
   #palco.mapaGrande #topo, #palco.mapaGrande #ordem, #palco.mapaGrande #coluna, #palco.mapaGrande #grupo, #palco.mapaGrande #baixo { display: none; }
@@ -462,7 +483,7 @@
     <div id="cantoMesa"><span id="ponto"></span><span id="tMesa"></span> <b id="codMesa"></b></div>
   </div>
   <div id="ordem" hidden></div>
-  <div id="arena" hidden><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
+  <div id="arena" hidden><div id="arena3d"></div><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
   <div id="barraVez" role="timer" aria-live="off"><div class="bvResta"></div><div class="bvRetrato"></div><div class="bvNome"></div><div class="bvTempo"></div></div>
   <div id="retratoVez" aria-hidden="true"></div>
@@ -483,8 +504,9 @@
   <div id="semRede" role="status" hidden></div>
   <div id="clarao"></div>
   <div id="somAviso" hidden></div>
+  <div id="aviso3d" role="status" hidden></div>
   <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
@@ -517,6 +539,10 @@
   var GUARDA_CHAT = { acoes: 'mesaviva.projecao.chatAcoes', narr: 'mesaviva.projecao.chatNarr' };
   var chatLigado = { acoes: true, narr: true };   // os dois lados começam ligados; a escolha fica guardada na TV
   try { Object.keys(GUARDA_CHAT).forEach(function (k) { chatLigado[k] = localStorage.getItem(GUARDA_CHAT[k]) !== '0'; }); } catch (e) {}
+  // mapa 3D (public/mapa3d/): só carrega quando alguém liga; a vista de cima é o padrão
+  var GUARDA_3D = 'mesaviva.projecao.vista3d', GUARDA_AMB3D = 'mesaviva.projecao.ambiente3d';
+  var vista3d = false, ambiente3d = true, M3 = null, m3Pronto = false, m3Script = null, avisoTimer = null;
+  try { vista3d = localStorage.getItem(GUARDA_3D) === '1'; ambiente3d = localStorage.getItem(GUARDA_AMB3D) !== '0'; } catch (e) {}
   var relogio = 0;              // diferença entre o relógio do servidor e o desta tela (ms)
   var timerBarraVez = null;
   try { mapaGrande = localStorage.getItem(GUARDA_MAPA) === '1'; } catch (e) {}
@@ -545,6 +571,7 @@
     textoMapaGrande();
     textoSom();
     textoChats();
+    texto3d();
     if (typeof textoMenu === 'function') textoMenu();
   }
   function textoChats() {
@@ -718,7 +745,7 @@
     if (novas.length) ultimoLog = novas[novas.length - 1].id;
     var eventos = [];
     novas.forEach(function (l) { var ev = interpretar(l, e, antes); if (ev) eventos.push(ev); });
-    var ehRolagem = function (x) { return x.tipo === 'rolagem' || x.tipo === 'efeito'; };
+    var ehRolagem = function (x) { return x.tipo === 'rolagem' || x.tipo === 'efeito' || (x.tipo === 'ataque' && em3d()); };   // no 3D a vida só cai depois do golpe do inimigo
     var segurar = rolagemAtiva || eventos.some(ehRolagem) || fila.some(function (x) { return ehRolagem(x) || x.tipo === 'estado'; });
     if (!segurar) {
       // nada rolando: a mesa muda já e os avisos entram em seguida
@@ -749,6 +776,7 @@
     arrumarMapaGrande(emBatalha);
     desenharEspera(e);
     desenharTabuleiro(e, emBatalha);
+    arrumar3d(emBatalha);
     desenharOrdem(e);
     desenharBarraVez(e);
     desenharRetratoVez(e);
@@ -896,6 +924,7 @@
     if (!palco.classList.contains('mapaGrande') && innerWidth > innerHeight && arena.clientHeight) {
       var u = Math.min(22, Math.max(8, innerWidth * 0.0105)), precisa = arena.clientHeight * m.colunas / m.linhas;
       palco.style.setProperty('--lat', Math.round(Math.max(innerWidth * 0.34, Math.min(innerWidth * 0.5, innerWidth - precisa - u * 2.4 * 3))) + 'px');
+      if (em3d()) palco.style.setProperty('--lat', Math.round(innerWidth * 0.34) + 'px');      // o 3D aproveita a largura toda
     } else palco.style.removeProperty('--lat');
     var L = arena.clientWidth, A = arena.clientHeight; if (!L || !A) return;
     // mapa deitado: o mapa em pé gira 90° para ocupar a tela deitada (as peças e os números continuam de pé)
@@ -912,7 +941,7 @@
     tab.style.setProperty('--contra', girar ? '-90deg' : '0deg');
     $('#grade').style.backgroundSize = lado + 'px ' + lado + 'px';
     tab.style.fontSize = Math.max(9, lado * 0.34) + 'px';
-    medirChats(L, girar ? lado * m.linhas : lado * m.colunas);
+    if (em3d()) margens3d(); else medirChats(L, girar ? lado * m.linhas : lado * m.colunas);
   }
   /** O chat de cada lado fica na sobra entre o mapa e a beirada; sem sobra bastante, passa por cima do mapa sem fundo. */
   function medirChats(larguraArena, larguraMapa) {
@@ -984,6 +1013,130 @@
     });
     Object.keys(pecas).forEach(function (id) { if (!vistos[id]) { pecas[id].remove(); delete pecas[id]; } });
   }
+
+  // ── Mapa 3D: a vista inclinada, com personagens, cenário e ambiente (public/mapa3d/mapa3d.js) ──
+  function em3d() { return m3Pronto && !!M3 && $('#arena').classList.contains('em3d'); }
+  function texto3d() {
+    var a = $('#vista3dBt'), b = $('#efeitos3dBt');
+    a.textContent = vista3d ? tr('Mapa 3D ligado', '3D map on') : tr('Mapa 3D desligado', '3D map off');
+    a.title = tr('Troca entre a vista de cima e o mapa 3D com os personagens (tecla V)', 'Switches between the top view and the 3D map with the characters (key V)');
+    a.setAttribute('aria-pressed', vista3d ? 'true' : 'false');
+    b.textContent = ambiente3d ? tr('Névoa e luz ligadas', 'Fog and light on') : tr('Névoa e luz desligadas', 'Fog and light off');
+    b.title = tr('Névoa, sombras, chuva, fumaça e chamas do mapa 3D (tecla L). O limite do fogo e do gelo no chão continua marcado.', 'Fog, shadows, rain, smoke and flames of the 3D map (key L). The edge of fire and ice on the floor stays marked.');
+    b.setAttribute('aria-pressed', ambiente3d ? 'true' : 'false');
+  }
+  function aviso3d(texto, ms) {
+    var a = $('#aviso3d'); clearTimeout(avisoTimer); a.hidden = !texto; a.textContent = texto || '';
+    if (texto && ms) avisoTimer = setTimeout(function () { a.hidden = true; }, ms);
+  }
+  /** Liga, desliga e alimenta o mapa 3D a cada estado desenhado. */
+  function arrumar3d(emBatalha) {
+    $('#vista3dBt').hidden = !emBatalha; $('#efeitos3dBt').hidden = !emBatalha || !vista3d;
+    if (!emBatalha || !vista3d) {
+      var estava = $('#arena').classList.contains('em3d');
+      $('#arena').classList.remove('em3d'); if (!vista3d || !M3 || !m3Pronto) aviso3d('');
+      if (M3) { if (vista3d) M3.visivel(false); else { M3.soltar(); M3 = null; m3Pronto = false; } }
+      if (estava) ajustarTabuleiro();
+      return;
+    }
+    if (M3) { M3.visivel(true); M3.estado(dados3d(mostrado)); if (m3Pronto && !$('#arena').classList.contains('em3d')) mostrar3d(); return; }
+    ligar3d();
+  }
+  function mostrar3d() { aviso3d(''); $('#arena').classList.add('em3d'); ajustarTabuleiro(); }
+  function ligar3d() {
+    if (M3) return;
+    if (!window.Mapa3D) {
+      if (m3Script) return;
+      aviso3d(tr('Carregando o mapa 3D…', 'Loading the 3D map…'));
+      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js';
+      m3Script.onload = function () { m3Script = null; if (window.Mapa3D) arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); else falhar3d('carga'); };
+      m3Script.onerror = function () { m3Script = null; falhar3d('carga'); };
+      document.head.appendChild(m3Script);
+      return;
+    }
+    if (!window.Mapa3D.pode()) { falhar3d('semWebgl'); return; }
+    var eu = null;
+    try {
+      eu = window.Mapa3D.criar($('#arena3d'), {
+        calmo: reduzirMovimento(), efeitos: ambiente3d,
+        aoAndar: function (f) { if (eu === M3 && !m3Pronto) aviso3d(tr('Carregando o mapa 3D… ', 'Loading the 3D map… ') + Math.round(f * 100) + '%'); },
+        aoPronto: function () { if (eu !== M3) return; m3Pronto = true; if (vista3d && mostrado && mostrado.combate && mostrado.combate.mapa) mostrar3d(); else aviso3d(''); },
+        aoFalhar: function (motivo) { if (eu === M3) falhar3d(motivo); },
+      });
+    } catch (x) { if (window.console) console.error(x); falhar3d('semWebgl'); return; }
+    M3 = eu; m3Pronto = false;
+    $('#arena3d').style.display = 'block'; $('#arena3d').style.visibility = 'hidden';                 // com tamanho, mas sem aparecer, até ficar pronto
+    M3.estado(dados3d(mostrado)); M3.medir();
+    $('#arena3d').style.display = ''; $('#arena3d').style.visibility = '';
+  }
+  /** O 3D não abriu ou a tela não dá conta: volta para a vista de cima, que nunca saiu do lugar. */
+  function falhar3d(motivo) {
+    var velho = M3; M3 = null; m3Pronto = false; vista3d = false;
+    if (motivo !== 'carga') { try { localStorage.setItem(GUARDA_3D, '0'); } catch (e) {} }
+    $('#arena').classList.remove('em3d'); if (velho) { try { velho.soltar(); } catch (e) {} }
+    texto3d(); $('#efeitos3dBt').hidden = true; ajustarTabuleiro();
+    aviso3d(motivo === 'lento' ? tr('Esta tela ficou lenta com o mapa 3D. Voltei para a vista de cima.', 'This screen got slow with the 3D map. Back to the top view.')
+      : motivo === 'semWebgl' ? tr('Este navegador não abre o mapa 3D. A vista de cima continua funcionando.', 'This browser cannot open the 3D map. The top view still works.')
+        : tr('Não consegui abrir o mapa 3D agora. Voltei para a vista de cima.', 'Could not open the 3D map now. Back to the top view.'), 9000);
+  }
+  function alternar3d() {
+    vista3d = !vista3d;
+    try { localStorage.setItem(GUARDA_3D, vista3d ? '1' : '0'); } catch (e) {}
+    texto3d(); arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); mostrarBotoesUmPouco();
+  }
+  function alternarAmbiente3d() {
+    ambiente3d = !ambiente3d;
+    try { localStorage.setItem(GUARDA_AMB3D, ambiente3d ? '1' : '0'); } catch (e) {}
+    texto3d(); if (M3) M3.efeitos(ambiente3d); mostrarBotoesUmPouco();
+  }
+  function mostrarBotoesUmPouco() {
+    $('#botoes').classList.add('mostra'); clearTimeout(alternarMapaGrande.timer);
+    alternarMapaGrande.timer = setTimeout(function () { $('#botoes').classList.remove('mostra'); }, 2500);
+  }
+  /** O estado da mesa no formato do mapa 3D: os mesmos que têm peça na vista de cima. */
+  function dados3d(e) {
+    var c = e.combate, m = c.mapa, cen = m.cenario || {}, vez = c.ordem.length ? c.ordem[c.vez % c.ordem.length] : null, figuras = [];
+    c.ordem.forEach(function (o) {
+      var pos = c.posicoes[o.id], ini = o.tipo === 'ini', d = pos && (ini ? acharPorId(c.inimigos, o.id) : acharPorUid(e.fichas, o.id));
+      if (d) figuras.push({ id: o.id, lado: ini ? 'ini' : 'pj', nome: d.nome, x: pos.x, y: pos.y, pv: d.pv, pvMax: d.pvMax, status: (d.status || []).map(function (s) { return s && s.tipo || s; }), imagem: (ini ? d.icone : d.imagem) || '', figura: d.figura || null });
+    });
+    return { chave: mapaAssinatura, mapa: { colunas: m.colunas, linhas: m.linhas, descricao: m.descricao, terreno: m.terreno, lugar: cen.lugar }, clima: cen.clima, superficies: m.superficies || [], rodada: c.rodada, vez: vez ? vez.id : '', pausado: c.pausado, figuras: figuras };
+  }
+  /** O tabuleiro 3D cabe no espaço que os painéis deixam livre. */
+  function margens3d() {
+    var grande = $('#palco').classList.contains('mapaGrande'), u = Math.min(22, Math.max(8, innerWidth * 0.0105)), r = { t: u * 1.5, r: 0, b: 0, l: 0 };
+    if (grande) {
+      var chat = u * Math.min(26, Math.max(CHAT_MIN_U, innerWidth / u * 0.19));
+      $('#palco').style.setProperty('--chatL', Math.round(chat) + 'px');
+      [$('#chatAcoes'), $('#chatNarr')].forEach(function (c) { c.classList.add('sobre'); });
+      r = { t: u * 5, b: u * 6, l: chatLigado.acoes && innerWidth > innerHeight ? chat + u * 1.5 : 0, r: chatLigado.narr && innerWidth > innerHeight ? chat + u * 1.5 : 0 };
+    }
+    M3.margens(r); M3.medir();
+  }
+  /** Espera a promessa, mas nunca mais que [ms]: a fila da TV não pode parar. */
+  function comLimite(p, ms, f) {
+    var foi = false, vai = function () { if (foi) return; foi = true; f(); };
+    setTimeout(vai, ms); if (p && p.then) p.then(vai, vai); else vai();
+  }
+  /** O golpe no mapa 3D: anda até o alvo, ataca com a arma da ficha e só então o resultado aparece. */
+  function golpe3d(ev, g, d) {
+    var c = anterior && anterior.combate, mesmo = !!c && !!c.mapa && !!mostrado.combate && c.id === mostrado.combate.id, forma = g && AM ? AM.formaDe(g) : '';
+    var alvo = mostrado.combate && mostrado.combate.posicoes[ev.para], ate = mesmo && c.posicoes[ev.de], ehInimigo = mostrado.combate && !!acharPorId(mostrado.combate.inimigos, ev.de);
+    var junto = ate && alvo && Math.max(Math.abs(ate.x - alvo.x), Math.abs(ate.y - alvo.y)) <= 2;
+    return M3.golpe({ de: ev.de, para: ev.para, forma: forma, elemento: g && AM ? AM.elementoDe(g) : '', cor: g && AM ? AM.corCss(g) : '', acertou: !!ev.acertou, critico: !!ev.critico && !!ev.acertou,
+      destino: ate && (ehInimigo || junto) ? ate : null, zona: d && d.zona || null, atingidos: (d && d.area || []).map(function (x) { return x.id; }),
+      chao: mesmo && d && d.zona ? { superficies: c.mapa.superficies || [], rodada: c.rodada } : null,
+      aoAcertar: function () {
+        if (SOM && g) som(SOM.somDoImpacto(!!ev.acertou, g.elemento || '', forma)); else som(ev.acertou ? 'golpe' : 'esquiva');
+        if (ev.critico && ev.acertou) { clarao('critico'); flutuar(ev.para, tr('CRÍTICO!', 'CRITICAL!'), 'critico'); }
+        else if (!ev.acertou) flutuar(ev.para, tr('errou', 'miss'), 'erro');
+      } });
+  }
+  function efeito3d(ef) {
+    var de = idDoNome(ef.quem, anterior || mostrado, mostrado), para = idDoNome(ef.emQuem, anterior || mostrado, mostrado) || de, c = anterior && anterior.combate;
+    return M3.efeito({ tipo: ef.tipo, de: de, para: para, destino: ef.tipo === 'teleporte' && c && c.posicoes[para] || null });
+  }
+
   function acharPorId(lista, id) { for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return lista[i]; return null; }
   function acharPorUid(lista, uid) { for (var i = 0; i < lista.length; i++) if (lista[i].uid === uid) return lista[i]; return null; }
   function iniciais(nome) { var p = String(nome || '?').trim().split(/\s+/); return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
@@ -1494,6 +1647,12 @@
       else if (ev.tipo === 'teste') { som(ev.nat === 20 ? 'critico' : ev.nat === 1 ? 'falhaCritica' : ev.acertou ? 'sucesso' : 'falha'); dado(ev); evento(ev.bom ? 'bom' : 'ruim', ev.nome, ev.rotulo + ': ' + ev.total, ev.res || (ev.bom ? tr('sucesso', 'success') : tr('falha', 'failure'))); espera = 1700; }
       else if (ev.tipo === 'ataque') {
         if (ev.dado) dado(ev);
+        if (em3d() && fila.filter(function (x) { return x.tipo === 'ataque' || ehAnimada(x); }).length < 8) {
+          evento(ev.bom === true ? 'bom' : ev.bom === false ? 'ruim' : '', '', ev.texto.replace(/ \(chance \d+%\)/, ''), ev.dado ? ev.res : '');
+          var g3 = geracaoFila;
+          comLimite(golpe3d(ev), 7000, function () { if (g3 !== geracaoFila) return; filaRodando = false; rodarFila(); });
+          return;
+        }
         som(ev.acertou ? 'golpe' : 'esquiva');                            // o inimigo ataca: o golpe que chega ou passa
         golpe(ev);
         evento(ev.bom === true ? 'bom' : ev.bom === false ? 'ruim' : '', '', ev.texto.replace(/ \(chance \d+%\)/, ''), ev.dado ? ev.res : '');
@@ -1501,7 +1660,7 @@
       }
       else if (ev.tipo === 'estado') { aplicar(ev.e, false); espera = 150; }
       else if (ev.tipo === 'efeito') {
-        if (comCena() && fila.filter(ehAnimada).length < 6) {
+        if ((comCena() || em3d()) && fila.filter(ehAnimada).length < 6) {
           var ge = geracaoFila;
           mostrarEfeito(ev, function () { if (ge !== geracaoFila) return; filaRodando = false; rodarFila(); });
           return;
@@ -1518,7 +1677,7 @@
           return;
         }
         // muitas rolagens acumuladas (a tela ficou sem rede): as mais antigas passam sem animar
-        if (ev.golpe) golpe(ev.golpe);
+        if (ev.golpe && !em3d()) golpe(ev.golpe);
         linhaDaRolagem(ev);
         espera = 250;
       }
@@ -1670,6 +1829,13 @@
     };
     /** O golpe desenhado entre o d20 e o dano (forma e elemento vêm do servidor): o tabuleiro bate junto. */
     var faseGolpe = function () {
+      if (em3d()) {                                                      // no mapa 3D quem mostra o golpe é o personagem: a caixa dos dados sai da frente
+        if (SOM) som(SOM.somDoAtaque(d.golpe.tipo, AM ? AM.formaDe(d.golpe) : ''));
+        var quem = ev.golpe || { de: idDoNome(String(l.nome || l.texto || ''), anterior || mostrado, mostrado), para: d.area && d.area[0] ? d.area[0].id : '', acertou: true, critico: false };
+        fundo.classList.add('some');
+        comLimite(golpe3d(quem, d.golpe, d), 7500, function () { if (feito) return; fundo.classList.remove('some'); depois(120, faseDano); });
+        return;
+      }
       var acertou = passou(d), critico = acertou && (d.d20 === 20 || !!(dano && dano.critico));
       var nomes = AM.nomes(tituloRolagem(l)), forma = AM.formaDe(d.golpe);
       var duracao = critico ? AM.DURACAO_CRITICO : AM.DURACAO, impactou = false;
@@ -1694,18 +1860,20 @@
           conta20.classList.add('on'); selo20.classList.add('on');
           anuncio.textContent = tituloRolagem(l, true) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
           if (d.zona) zonaNoMapa(d.zona);                          // magia de área: as casas atingidas piscam no mapa
-          if (comCena() && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
+          if ((comCena() || em3d()) && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
           if (SOM && d.golpe && typeof d.golpe === 'object') som(SOM.somDoImpacto(passou(d), d.golpe.elemento || '', AM ? AM.formaDe(d.golpe) : ''));
           if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
           depois(t.l20, faseDano);
         });
-      } else faseDano();
+      } else if (em3d() && d.zona && d.golpe && typeof d.golpe === 'object') { zonaNoMapa(d.zona); depois(350, faseGolpe); }   // sopro: sem d20, a área primeiro
+      else faseDano();
     };
     // cura (poção, magia): primeiro a cena do efeito, depois os dados
-    if (comCena() && d.efeito && d.efeito.tipo) {
+    if ((comCena() || em3d()) && d.efeito && d.efeito.tipo) {
       var ef = efeitoDe(d.efeito);
       if (SOM) som(SOM.somDoEfeito(ef.tipo));
-      tocarCena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' },
+      if (em3d()) { fundo.classList.add('some'); comLimite(efeito3d(ef), 5000, function () { if (feito) return; fundo.classList.remove('some'); depois(100, comecar); }); }
+      else       tocarCena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' },
         AM.DURACAO_EFEITO, null, null, comecar);
     } else comecar();
     setTimeout(acabar, 18000);                                            // rede de segurança
@@ -1719,8 +1887,10 @@
     var fundo = el('div'); fundo.id = 'rolagem';
     var caixa = el('div', 'rCaixa rEfeito'); fundo.appendChild(caixa);
     caixa.appendChild(el('div', 'rTitulo titulo', tituloEfeito(l)));
-    var cena = AM.cena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' });
-    caixa.appendChild(cena.canvas);
+    var tres = em3d();                                                    // no mapa 3D, só a legenda: a magia acontece no personagem
+    if (tres) fundo.className = 'legenda3d';
+    var cena = tres ? { canvas: null, parar: function () {} } : AM.cena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' });
+    if (cena.canvas) caixa.appendChild(cena.canvas);
     $('#palco').appendChild(fundo);
     var acabar = function () {
       if (feito) return;
@@ -1730,6 +1900,7 @@
       if (ev.linha) { try { evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || ''); } catch (x) {} }
       fim();
     };
+    if (tres) { if (SOM) som(SOM.somDoEfeito(ef.tipo)); comLimite(efeito3d(ef), 5000, function () { setTimeout(acabar, 250); }); return; }
     // no tabuleiro, a peça de quem recebe brilha quando o efeito chega
     setTimeout(function () { var id = idDoNome(ef.emQuem, anterior || mostrado, mostrado); if (!feito && id) pulsar(pecas[id], 'brilho', 820); }, AM.DURACAO_EFEITO * (ef.emSi ? 0.15 : 0.42));
     if (SOM) som(SOM.somDoEfeito(ef.tipo));
@@ -1744,6 +1915,7 @@
   }
   function girado() { return ($('#tabuleiro').style.transform || '').indexOf('rotate') >= 0; }
   function flutuar(id, texto, classe) {
+    if (em3d() && M3.numero(id, texto, classe)) return;
     var c = centro(id);
     if (!c) return;
     var f = el('div', 'flutua ' + classe); f.appendChild(el('span', '', texto));
@@ -1778,6 +1950,7 @@
   function zonaNoMapa(z) {
     var m = mostrado && mostrado.combate && mostrado.combate.mapa;
     if (!z || !z.casas || !z.casas.length || !m || $('#arena').hidden) return;
+    if (em3d()) { M3.zona(z); return; }
     z.casas.forEach(function (k) {
       var q = el('div', 'zona');
       q.style.left = (k.x / m.colunas * 100) + '%'; q.style.top = (k.y / m.linhas * 100) + '%';
@@ -1872,13 +2045,15 @@
   }
   $('#menuBt').addEventListener('click', function () { alternarMenu(); });
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
+  $('#vista3dBt').addEventListener('click', alternar3d);
+  $('#efeitos3dBt').addEventListener('click', alternarAmbiente3d);
   $('#chatAcoesBt').addEventListener('click', function () { alternarChat('acoes'); });
   $('#chatNarrBt').addEventListener('click', function () { alternarChat('narr'); });
   $('#somEfeitos').addEventListener('click', function () { alternarSom('efeitos'); });
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
   if (SOM) SOM.aoMudar(textoSom);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; B = mostrar/ocultar os botões; P = prêmios da luta
+  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; V = mapa 3D e L = névoa e luz do 3D; B = mostrar/ocultar os botões; P = prêmios da luta
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
@@ -1887,6 +2062,8 @@
     if (k === 'enter' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { ev.preventDefault(); setaNoMenu(k); return; }
     if ((k === 'goback' || k === 'browserback') && $('#botoes').classList.contains('aberto')) { ev.preventDefault(); alternarMenu(false); return; }
     if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
+    else if (k === 'v' && !$('#vista3dBt').hidden) { ev.preventDefault(); alternar3d(); }
+    else if (k === 'l' && !$('#efeitos3dBt').hidden) { ev.preventDefault(); alternarAmbiente3d(); }
     else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }
     else if (k === 'e') { ev.preventDefault(); alternarSom('efeitos'); }
     else if (k === 's') { ev.preventDefault(); alternarSom('musica'); }

@@ -15,6 +15,8 @@ const crypto = require("crypto");
 const PG = require("./progressao");
 const AMB = require("./ambiente-musica");   // a música do combate pelo lugar da luta
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
+const F3 = require("./figura3d");   // mapa 3D: corpo, armas, lugar e hora
+const RG = require("./regras");
 let qrcode = null;
 try { qrcode = require("qrcode-generator"); } catch (e) { /* sem o pacote, a tela mostra só o código */ }
 
@@ -57,8 +59,10 @@ function svgDoQr(conteudo) {
 /** Ficha como a tela precisa: só o que aparece para todos. */
 function fichaPublica(f, online) {
   return { uid: f.uid, nome: f.nome, classe: f.classe, raca: f.raca, nivel: f.nivel, pv: f.pv, pvMax: f.pvMax, mana: f.mana, manaMax: f.manaMax,
-    ca: (Number(f.ca) || 10) + (PG.efeitos(f).ca || 0), imagem: f.imagem || "", status: Array.isArray(f.status) ? f.status : [], online: !!online };
+    ca: (Number(f.ca) || 10) + (PG.efeitos(f).ca || 0), imagem: f.imagem || "", status: Array.isArray(f.status) ? f.status : [], online: !!online, figura: figuraSegura(() => F3.figuraDoHeroi(f, RG.armasPorConjunto(f))) };
 }
+/** Mapa 3D: o corpo de cada um. Um dado estranho nunca derruba a projeção (sem figura, a TV mostra o retrato). */
+function figuraSegura(f) { try { return f(); } catch (e) { return { raca: null }; } }
 
 /** Combate como a tela precisa (o mesmo que o app recebe, sem campos internos). */
 function combatePublico(c) {
@@ -66,7 +70,7 @@ function combatePublico(c) {
   return {
     id: c.id || "", rodada: c.rodada || 1, vez: c.vez || 0, pausado: !!c.pausado,
     ordem: (c.ordem || []).map((o) => ({ id: o.id, tipo: o.tipo, nome: o.nome, ini: o.ini })),
-    inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, pv: i.pv, pvMax: i.pvMax, ca: i.ca, alcance: i.alcance, fugiu: !!i.fugiu, icone: i.icone || "",
+    inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, pv: i.pv, pvMax: i.pvMax, ca: i.ca, alcance: i.alcance, fugiu: !!i.fugiu, icone: i.icone || "", figura: figuraSegura(() => F3.figuraDoInimigo(i)),
       status: Array.isArray(i.status) ? i.status : [], fraquezas: i.fraquezas || [], resistencias: i.resistencias || [], imunidades: i.imunidades || [] })),
     mapa: c.mapa ? { colunas: c.mapa.colunas, linhas: c.mapa.linhas, descricao: c.mapa.descricao || "", imagem: c.mapa.imagem || "", terreno: c.mapa.terreno || [],
       ...(Array.isArray(c.mapa.superficies) && c.mapa.superficies.length ? { superficies: c.mapa.superficies } : {}) } : null,   // leva 28: fogo e gelo no chão
@@ -221,6 +225,8 @@ function instalar(d) {
     // mesa em inglês: a tela mostra textoEn/resEn (o texto continua em português, que é o que ela lê)
     const EN = require("./ingles");
     if (mesa.idioma === "en") for (const e of log) EN.entradaEmIngles(e);
+    const luta = json(mesa.combate), combate = comTempoDaVez(combatePublico(luta), luta, mesa);
+    if (combate && combate.mapa) combate.mapa.cenario = F3.cenario3d(combate.mapa, combate.ambiente, mundo.periodo, mundo.clima);   // mapa 3D: lugar, hora e tempo
     return {
       pareada: true, agora: t,
       mesa: {
@@ -236,7 +242,7 @@ function instalar(d) {
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
       fichas,
-      combate: comTempoDaVez(combatePublico(json(mesa.combate)), json(mesa.combate), mesa),
+      combate,
       log,
     };
   }

@@ -210,7 +210,8 @@ test("projeção: id do QR, digitado ou lido, e o QR em SVG", () => {
   assert.ok(svg.includes("<path d=\"M"));
   // a ficha e o combate que a tela recebe não levam nada além do que todos veem
   const f = PJ.fichaPublica(R.normalizarFicha(base({ anotacoes: "segredo meu", conceito: "história longa" }), "u1"), true);
-  assert.deepEqual(Object.keys(f).sort(), ["ca", "classe", "imagem", "mana", "manaMax", "nivel", "nome", "online", "pv", "pvMax", "raca", "status", "uid"]);
+  assert.deepEqual(Object.keys(f).sort(), ["ca", "classe", "figura", "imagem", "mana", "manaMax", "nivel", "nome", "online", "pv", "pvMax", "raca", "status", "uid"]);
+  assert.ok(!/segredo|história/.test(JSON.stringify(f)), "o texto da ficha não vai; a figura do mapa 3D leva só raça, classe, arma e aparência");
   const c = PJ.combatePublico({ id: "x", rodada: 2, vez: 1, ordem: [{ id: "u1", tipo: "pj", nome: "Brakk", ini: 12 }], suspiro: { u1: true }, statusVez: "2:1",
     inimigos: [{ id: "ini_0", nome: "Lobo", pv: 3, pvMax: 9, ca: 12, ataque: 5, dano: "1d6", des: 2 }], posicoes: { u1: { x: 1, y: 2 } }, mapa: { colunas: 10, linhas: 14, terreno: [] } });
   assert.equal("suspiro" in c, false);

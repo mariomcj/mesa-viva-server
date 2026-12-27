@@ -21,3 +21,8 @@ site-landing/dist/
 # Vídeos do combate e cartões dos prêmios gerados em produção
 videos/
 cartoes/
+
+
+# Corpos das outras raças no mapa 3D: a licença (QAL) deixa usar no jogo, mas não redistribuir os arquivos soltos.
+# Vão direto para o servidor (ver mapa3d/LEIA-ME.md). Sem eles o mapa 3D usa corpos humanos e retratos.
+public/mapa3d/racas/

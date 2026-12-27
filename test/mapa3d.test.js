@@ -1,0 +1,86 @@
+/**
+ * Mapa 3D da TV: o corpo de cada um, o lugar e a hora (figura3d.js), o que vai no estado e a página.
+ */
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const F = require("../figura3d");
+const C = require("../catalogo");
+const R = require("../regras");
+const P = require("../projecao");
+
+const raiz = path.join(__dirname, "..");
+const heroi = (x, armas) => F.figuraDoHeroi({ classe: "Guerreiro", raca: "Humano", ...x }, armas);
+const arma = (nome) => ({ arma: { nome } });
+
+test("todas as armas do catálogo têm desenho", () => {
+  const nomes = (Array.isArray(C.ARMAS) ? C.ARMAS : Object.values(C.ARMAS)).map((a) => a.nome);
+  assert.ok(nomes.length > 20);
+  assert.deepEqual(nomes.filter((n) => !F.ARMA[n]), []);
+});
+
+test("herói: raça, classe, sexo e as armas dos dois conjuntos", () => {
+  assert.deepEqual(heroi({ raca: "Anão", classe: "Clérigo", sexo: "Feminino" }, { corpo: [arma("Maça")], distancia: [arma("Besta leve")] }),
+    { raca: "anao", sexo: "F", classe: "clerigo", corpo: "maca", distancia: "besta" });
+  assert.equal(heroi({}, { corpo: [arma("Adaga"), arma("Adaga")] }).corpo, "adagas");
+  assert.equal(heroi({}, { corpo: [arma("Espada curta"), arma("Adaga")] }).corpo, "espadas");
+  assert.equal(heroi({}, { distancia: [arma("Arco longo")] }).prefere, "distancia");
+  assert.equal(heroi({ classe: "Mago" }, {}).corpo, "cajado");
+  assert.equal(heroi({ equipados: { maos: "Escudo", cabeca: "Elmo de ferro" } }).escudo, true);
+  assert.equal(heroi({ raca: "Raça nova" }).raca, "humano", "raça desconhecida não quebra");
+});
+
+test("aparência: só palavras reconhecidas do conceito, nunca o texto", () => {
+  assert.deepEqual(F.aparencia("Uma ruiva de cabelo longo, filha do ferreiro"), { corCabelo: "#b8401f", cabelo: "longo" });
+  assert.deepEqual(F.aparencia("Careca e barbudo, de pele negra"), { cabelo: "careca", barba: "longa", pele: 3 });
+  assert.deepEqual(F.aparencia("Guarda um segredo terrível"), {});
+  assert.deepEqual(F.aparencia(null), {});
+  assert.ok(!JSON.stringify(heroi({ conceito: "Segredo: matou o rei. Loira." })).includes("Segredo"));
+});
+
+test("inimigos: corpo pelo nome; criatura sem modelo vira retrato", () => {
+  const raca = (nome) => F.figuraDoInimigo({ nome }).raca;
+  assert.equal(raca("Goblin 2"), "goblin");
+  assert.equal(raca("Ogro"), "troll");
+  assert.equal(raca("Drow assassina"), "elfo");
+  assert.equal(raca("Guarda da cidade"), "humano");
+  for (const n of ["Lobo atroz", "Cavaleiro esqueleto", "Dragão vermelho", "Drone de vigilância", "Aranha gigante", "Coisa sem nome", ""]) assert.equal(raca(n), null, n);
+  assert.equal(F.figuraDoInimigo({ nome: "Zumbi" }).zumbi, true);
+  assert.ok(F.figuraDoInimigo({ nome: "Dragão vermelho" }).escala > 1);
+  assert.equal(F.figuraDoInimigo({ nome: "Arqueiro", alcance: "distancia" }).prefere, "distancia");
+});
+
+test("lugar e hora do mapa", () => {
+  const c = (descricao, periodo, clima) => { const r = F.cenario3d({ descricao }, "", periodo, clima); return `${r.lugar}/${r.clima}`; };
+  assert.equal(c("Clareira na floresta", "tarde", ""), "floresta/dia");
+  assert.equal(c("Clareira na floresta", "madrugada", ""), "floresta/noite");
+  assert.equal(c("Clareira na floresta", "noite", "Chuva forte"), "floresta/chuva");
+  assert.equal(c("Cripta antiga", "manha", ""), "masmorra/escuro");
+  assert.equal(c("Salão da taverna", "noite", ""), "taverna/penumbra");
+  assert.equal(c("Rua estreita da vila", "tarde", ""), "cidade/dia");
+  assert.ok(F.cenario3d(null, "", "", "").lugar);
+});
+
+test("estado da projeção: a figura vai junto e nada privado escapa", () => {
+  const f = P.fichaPublica(R.normalizarFicha({ nome: "Ana", raca: "Elfo", classe: "Mago", conceito: "Ruiva que esconde uma dívida" }, "u1"), true);
+  assert.equal(f.figura.raca, "elfo");
+  assert.ok(!JSON.stringify(f).includes("dívida"));
+  const c = P.combatePublico({ id: "c", ordem: [], inimigos: [{ id: "i1", nome: "Lobo", pv: 5, pvMax: 5 }], mapa: { colunas: 8, linhas: 8 } });
+  assert.deepEqual(c.inimigos[0].figura, { raca: null });
+});
+
+test("a página tem os dois botões, a vista de cima é o padrão e o 3D só carrega quando ligam", () => {
+  const html = fs.readFileSync(path.join(raiz, "public", "projecao.html"), "utf8");
+  for (const s of ['id="arena3d"', 'id="tabuleiro"', 'id="vista3dBt"', 'id="efeitos3dBt"', "var vista3d = false, ambiente3d = true"]) assert.ok(html.includes(s), s);
+  assert.ok(!/<script[^>]+mapa3d/.test(html), "sem <script> fixo: quem não usa não baixa");
+});
+
+test("arquivos do mapa 3D: gerado, com licença, e sem as raças no repositório", () => {
+  const dir = path.join(raiz, "public", "mapa3d"), js = fs.readFileSync(path.join(dir, "mapa3d.js"), "utf8");
+  assert.ok(js.includes("Mapa3D"));
+  assert.ok(!/\?\.[A-Za-z_$[(]|\?\?/.test(js), "sintaxe antiga, para o navegador das TVs");
+  assert.ok(fs.existsSync(path.join(dir, "LICENSE-three.txt")));
+  assert.ok(fs.readFileSync(path.join(raiz, ".gitignore"), "utf8").includes("public/mapa3d/racas/"));
+});
