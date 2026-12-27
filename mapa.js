@@ -9,6 +9,8 @@
  */
 "use strict";
 
+const AMB = require("./ambiente-musica");
+
 const COLUNAS_PADRAO = 10;
 const LINHAS_PADRAO = 14;
 const LIMITE_COLUNAS = [8, 12];
@@ -471,6 +473,7 @@ function prepararCombate(c, bruto, { cena = "", rng = Math.random, inimigosIA = 
   });
   c.posicoes = posicionarNovos(c.mapa, {}, novos);
   garantirConexao(c.mapa, c.posicoes);
+  c.ambiente = AMB.ambienteDoCombate(c.mapa, cena);   // a música do combate (floresta, taverna, masmorra ou geral)
   return c;
 }
 

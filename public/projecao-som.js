@@ -48,15 +48,22 @@
     } catch (e) {}
   }
 
-  // ── Música de combate ──
+  // ── Música de combate: uma faixa por lugar da luta (combate.ambiente, do servidor) ──
+  var FAIXAS = { geral: 'combate_geral.ogg', floresta: 'combate_floresta.ogg', taverna: 'combate_taverna.ogg', masmorra: 'combate_masmorra.ogg' };
+  var faixaQuer = 'geral', faixaEl = '';
   function ajustarMusica() {
     var tocar = musicaQuer && cfg.musica && ativado;
     if (!tocar) { if (musicaEl && !musicaEl.paused) { musicaEl.pause(); musicaEl.currentTime = 0; } return; }
-    if (!musicaEl) { musicaEl = new Audio('/sons/musica_combate.ogg'); musicaEl.loop = true; musicaEl.preload = 'auto'; }
+    if (musicaEl && faixaEl !== faixaQuer) { musicaEl.pause(); musicaEl = null; }   // outro lugar: outra faixa, do começo
+    if (!musicaEl) { musicaEl = new Audio('/sons/' + FAIXAS[faixaQuer]); musicaEl.loop = true; musicaEl.preload = 'auto'; faixaEl = faixaQuer; }
     musicaEl.volume = BASE_MUSICA * (falando ? ABAFADO : 1);
     if (musicaEl.paused) { var p = musicaEl.play(); if (p && p.catch) p.catch(function () {}); }
   }
-  function musica(ligar) { musicaQuer = !!ligar; ajustarMusica(); }
+  function musica(ligar, ambiente) {
+    musicaQuer = !!ligar;
+    if (ligar) faixaQuer = FAIXAS[ambiente] ? ambiente : 'geral';
+    ajustarMusica();
+  }
 
   // ── Narração ──
   var MASCULINAS = /(daniel|felipe|ricardo|antonio|antônio|thiago|fabio|fábio|humberto|male|duarte|eduardo|francisco|nicolau|donato|julio|júlio|guy|davis|andrew|brian|christopher|eric|roger|steffan)/i;
@@ -158,7 +165,7 @@
     disponivel: function (tipo) { return tipo !== 'narracao' || temVoz; },
     ativado: function () { return ativado; },
     aoMudar: function (f) { ouvintes.push(f); },
-    somDoAtaque: somDoAtaque, somDoImpacto: somDoImpacto, somDoEfeito: somDoEfeito,
+    somDoAtaque: somDoAtaque, somDoImpacto: somDoImpacto, somDoEfeito: somDoEfeito, FAIXAS: FAIXAS,
     ARQUIVOS: ARQUIVOS, pedacos: pedacos,
   };
 })();

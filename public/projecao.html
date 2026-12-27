@@ -744,7 +744,7 @@
     desenharFundo(e);
     var emBatalha = !!(e.combate && e.combate.mapa);
     $('#palco').classList.toggle('batalha', !!e.combate);
-    if (SOM) SOM.musica(!!e.combate && !e.combate.pausado);
+    if (SOM) SOM.musica(!!e.combate && !e.combate.pausado, e.combate && e.combate.ambiente);
     arrumarColuna(!!e.combate);
     arrumarMapaGrande(emBatalha);
     desenharEspera(e);

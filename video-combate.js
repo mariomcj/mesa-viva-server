@@ -22,6 +22,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const AMB = require("./ambiente-musica");   // a faixa do lugar da luta
 const { spawn, spawnSync } = require("child_process");
 
 const L = 720, A = 1280, FPS = 24;
@@ -705,6 +706,7 @@ function instalar(d) {
           mapa: { colunas: c.mapa.colunas, linhas: c.mapa.linhas, imagem: c.mapa.imagem || "", descricao: c.mapa.descricao || "" },
           inimigos: (c.inimigos || []).map((i) => ({ id: i.id, nome: i.nome, icone: i.icone || "" })),
           pjs, vitoria: !!vitoria, logDe: inicio - 1, logAte: fim, tema: mesa.tema || "", idioma: mesa.idioma === "en" ? "en" : "pt", cena: mesa.cena || "",
+          ambiente: c.ambiente ? AMB.ambienteValido(c.ambiente) : AMB.ambienteDoCombate(c.mapa, mesa.cena || ""),   // a música do vídeo é a da luta
         };
         if (plano(codigo, c.id, dados).passos.length < MIN_PASSOS) return;      // luta curta demais: não guarda
         db.prepare("INSERT INTO videos_combate (id, codigo, combate, estado, criadoEm, atualizadoEm, dados, chave, creditos) VALUES (?, ?, ?, 'recusado', ?, ?, ?, ?, ?)")
@@ -938,7 +940,7 @@ Responda SOMENTE com um objeto JSON: {"titulo": "...", "cenas": [{"legenda": "..
       const duracao = await naFila(() => render({
         bin, fonte, pasta, saida: path.join(pastaVideos, arquivo), en,
         titulo: roteiro.titulo, subtitulo: tema.nome, mapa: dados.mapa, mapaImg,
-        pecas, roteiro: roteiroMapa, cenas, musica: path.join(d.pastaPublica, "sons", "musica_combate.ogg"),
+        pecas, roteiro: roteiroMapa, cenas, musica: path.join(d.pastaPublica, "sons", `combate_${AMB.ambienteValido(dados.ambiente || AMB.ambienteDoCombate(dados.mapa, dados.cena))}.ogg`),
         fim: dados.vitoria ? (en ? "VICTORY!" : "VITÓRIA!") : (en ? "DEFEAT" : "DERROTA"),
       }));
       db.prepare("UPDATE videos_combate SET estado = 'pronto', titulo = ?, arquivo = ?, duracao = ?, atualizadoEm = ? WHERE id = ?").run(roteiro.titulo, arquivo, duracao, agora(), id);

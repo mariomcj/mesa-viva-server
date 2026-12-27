@@ -55,7 +55,7 @@ const base = {
   mapa: { colunas: 10, linhas: 14 }, mapaImg: imagem("mapa", "0x3a4a2a", "600x840"),
   pecas: [{ id: "u1", nome: "Ana", pj: true, img: imagem("retrato", "0x8866aa", "256x256") }, { id: "u2", nome: "Bruno", pj: true, img: null },
     { id: "g1", nome: "Goblin 1", img: null }, { id: "g2", nome: "Goblin 2", img: null }],
-  roteiro: plano, musica: path.join(__dirname, "..", "public", "sons", "musica_combate.ogg"), fim: "VITÓRIA!",
+  roteiro: plano, musica: path.join(__dirname, "..", "public", "sons", "combate_geral.ogg"), fim: "VITÓRIA!",
 };
 const cenas = ["0x553322", "0x223355", "0x335522", "0x552233"].map((cor, i) => ({ img: imagem(`cena${i}`, cor, "576x1024"), legenda: `Cena ${i + 1} da conferência, com acentuação: ção, ã, é.` }));
 const clips = [clipeFalso("anim0", 6, true, "720x1280"), clipeFalso("anim1", 6, false, "1280x720"), clipeFalso("anim2", 4, true, "720x1280"), null];

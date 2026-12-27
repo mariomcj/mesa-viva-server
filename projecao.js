@@ -13,6 +13,7 @@
 
 const crypto = require("crypto");
 const PG = require("./progressao");
+const AMB = require("./ambiente-musica");   // a música do combate pelo lugar da luta
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
 let qrcode = null;
 try { qrcode = require("qrcode-generator"); } catch (e) { /* sem o pacote, a tela mostra só o código */ }
@@ -70,6 +71,7 @@ function combatePublico(c) {
     mapa: c.mapa ? { colunas: c.mapa.colunas, linhas: c.mapa.linhas, descricao: c.mapa.descricao || "", imagem: c.mapa.imagem || "", terreno: c.mapa.terreno || [],
       ...(Array.isArray(c.mapa.superficies) && c.mapa.superficies.length ? { superficies: c.mapa.superficies } : {}) } : null,   // leva 28: fogo e gelo no chão
     posicoes: c.posicoes || {},
+    ambiente: c.ambiente ? AMB.ambienteValido(c.ambiente) : AMB.ambienteDoCombate(c.mapa),   // a música da luta (combate de antes: pelo mapa)
   };
 }
 

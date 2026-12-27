@@ -37,7 +37,7 @@ function carregar({ guardado = null, comVoz = true } = {}) {
 
 test("projeção com som: cada efeito tem o arquivo em public/sons, com a mesma escolha de som do app", () => {
   const { S } = carregar();
-  for (const arq of [...Object.values(S.ARQUIVOS), "musica_combate.ogg"]) assert.ok(fs.existsSync(path.join(PUBLIC, "sons", arq)), arq);
+  for (const arq of [...Object.values(S.ARQUIVOS), ...Object.values(S.FAIXAS)]) assert.ok(fs.existsSync(path.join(PUBLIC, "sons", arq)), arq);
   assert.equal(S.somDoAtaque("corpo", "lamina"), "ataqueCorpo");
   assert.equal(S.somDoAtaque("distancia", "tiro"), "ataqueTiro");
   assert.equal(S.somDoAtaque("magia", "bola"), "ataqueMagia");
@@ -59,7 +59,7 @@ test("projeção com som: nada toca antes do clique; depois, música, efeitos e 
   S.musica(true); S.efeito("golpe"); S.narrar("O lobo uiva.", "pt");
   assert.deepEqual([tocados, falas], [[], []], "antes do primeiro clique, silêncio");
   clicar();
-  assert.deepEqual(tocados, ["musica_combate.ogg@0.22"], "o clique libera a música que já devia tocar");
+  assert.deepEqual(tocados, ["combate_geral.ogg@0.22"], "o clique libera a música que já devia tocar");
   S.efeito("golpe"); S.efeito("rolagem");
   assert.deepEqual(tocados.slice(1), ["golpe.wav@0.80", "rolagem.wav@0.85"]);
   S.narrar("O *lobo* uiva. Os goblins correm!", "pt");
@@ -82,4 +82,15 @@ test("projeção com som: a escolha guardada vale ao abrir; sem voz no navegador
   assert.equal(b.S.ligado("narracao"), false);
   assert.equal(b.S.alternar("narracao"), false);
   assert.equal(b.S.disponivel("efeitos"), true);
+});
+
+test("projeção com som: a música do combate é a do lugar da luta, e troca quando o lugar muda", () => {
+  const { S, tocados, clicar } = carregar();
+  clicar();
+  S.musica(true, "floresta");
+  S.musica(true, "floresta");
+  S.musica(true, "masmorra");
+  S.musica(false, "masmorra");
+  S.musica(true, "lugar-estranho");
+  assert.deepEqual(tocados, ["combate_floresta.ogg@0.22", "combate_masmorra.ogg@0.22", "combate_geral.ogg@0.22"]);
 });

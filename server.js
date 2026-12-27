@@ -23,6 +23,7 @@ const M = require("./mestre");
 const AV = require("./aventuras");
 const T = require("./temas");
 const MP = require("./mapa");
+const AMB = require("./ambiente-musica");   // a música do combate pelo lugar da luta
 const AU = require("./ausente");   // a IA joga pelo ausente no combate
 const RE = require("./reacoes");   // ataque de oportunidade (leva 26)
 const MO = require("./morte");     // leva 28: testes contra a morte
@@ -332,6 +333,8 @@ function carregar(codigo, uid, { sistema = false } = {}) {
   const m = db.prepare("SELECT * FROM mesas WHERE codigo = ?").get(codigo);
   if (!m || (!sistema && !ehMembro(codigo, uid))) return null;   // sistema: o servidor age sozinho (os inimigos, leva 27)
   m.combate = json(m.combate);
+  // combate começado antes da música por ambiente: o lugar sai do mapa (só na memória)
+  if (m.combate && typeof m.combate === "object" && !m.combate.ambiente) m.combate.ambiente = AMB.ambienteDoCombate(m.combate.mapa);
   m.rolagem = json(m.rolagem);
   m.processando = json(m.processando);
   m.arco = json(m.arco);
