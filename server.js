@@ -3307,7 +3307,7 @@ async function avancarCombate(ctx, quemAgiu) {
     ctx.mesa.combate = null;
     MH.aoFimDoCombate(ctx);
     VET.aoFimDoCombate(ctx, combate);                                // quem se rendeu vira prisioneiro
-    try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // pergunta ao dono: gerar o vídeo?
+    try { VC?.aoFimDoCombate(ctx, combate, vivos.length > 0); } catch (e) { console.error(`[video] ${e.message}`); }   // guarda a luta para o vídeo
     const premiados = PR?.aoFimDoCombate(ctx, combate, vivos.length > 0);   // prêmios da batalha: os títulos no diário e o cartão (sem IA)
     if (vivos.length) {
       registrar(codigo, { tipo: "sys", texto: "Combate encerrado. Vitória do grupo!" });
@@ -3378,11 +3378,11 @@ PJ = require("./projecao").instalar({ app, db, authMw, mesaDoMembro, erro, json,
   janelaOnlineMs: ONLINE_WINDOW_MS, travaMs: TRAVA_MS });
 // ── Créditos: o líder da mesa paga as chamadas à IA; pedidos de compra e créditos manuais pelo painel ──
 CRA = CR.instalar({ app, db, authMw, adminMw, erro, codigoValido, ehMembro, M, registrar });
-// ── Vídeo do combate: ao fim da luta, o dono decide se gera (gasta créditos); fica em Ajustes → Vídeos ──
-VC = require("./video-combate").instalar({ app, db, authMw, mesaDoMembro, erro, json, agora, broadcast, registrar, M, T,
-  CR: { config: () => CRA.config(), bloqueio: (...a) => CRA.bloqueio(...a), estimativa: CR.estimativa }, contextoMw: CR.contextoMw,
-  chaveIA: () => OPENROUTER_KEY, baseUrl: () => SERVER_BASE_URL, pastaPublica: require("path").join(__dirname, "public"),
-  pastaVideos: process.env.VIDEO_PASTA || require("path").join(__dirname, "videos"), idiomaDe, traduzir: EN.traduzir });
+// ── Vídeo do combate, sem IA: o dono gera em Ajustes → Vídeos (o celular grava a animação 3D e o servidor junta o som) ──
+VC = require("./video-combate").instalar({ app, db, authMw, mesaDoMembro, erro, json, agora, broadcast, registrar, T,
+  baseUrl: () => SERVER_BASE_URL, pastaPublica: require("path").join(__dirname, "public"),
+  pastaVideos: process.env.VIDEO_PASTA || require("path").join(__dirname, "videos"), traduzir: EN.traduzir, corpoDoFilme: corpoDoVideo,
+  figuraDaFicha: (f) => require("./projecao").figuraDaFicha(f), mundo: (mesa) => { const m = { mundo: mesa.mundo }; MH.mesaPublica(m); return m; } });
 // ── Prêmios da batalha: um título para cada jogador no fim da luta e o cartão com os retratos (ffmpeg, sem IA) ──
 PR = require("./premios").instalar({ app, db, json, agora, registrar, broadcast, baseUrl: () => SERVER_BASE_URL,
   pastaCartoes: process.env.CARTOES_PASTA || require("path").join(__dirname, "cartoes"),

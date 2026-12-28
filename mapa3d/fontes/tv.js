@@ -220,7 +220,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     else if (nivel === 2) { nitidez = .6; render.shadowMap.autoUpdate = false; if (mapa) for (const f of mapa.chamas) if (f.l) { f.l.visible = false; f.l = null; } }
     else if (nivel === 3) nitidez = .45; else { aoFalhar('lento'); return; } medir(); revestir();
   }
-  let antes = 0, tempo = 0, pedido = 0;
+  let antes = 0, tempo = 0, pedido = 0, diretor = null;
   function quadro(agora) {
     pedido = 0; if (morto) return; if (!visivel || document.hidden || !pronto || !mapa) { antes = 0; if (visivel) pedido = requestAnimationFrame(quadro); return; }
     pedido = requestAnimationFrame(quadro); if (leve && !olhar && !toque?.mexendo && antes && agora - antes < 26) return;      // no celular, 30 quadros por segundo bastam quando nada acontece (poupa bateria)
@@ -235,7 +235,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     fx.atualizar(dt); medir();
     const m = calmo && leve ? 1 : 1 - Math.exp(-dt * 4.5), mostra = olhar && !calmo; zoomQuer = mostra ? Math.max(1.45, Math.min(mao.zoom, 2.2)) : mao.zoom;
     if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
-    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); mirarCamera(cam.zoom, c);
+    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
     const daVez = gente.get(vez), guia = daVez?.heroi && !daVez.p.caido ? daVez : [...gente.values()].find((e) => e.heroi && !e.p.caido);
     clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); chao.atualizar(dt, calmo);
     for (let i = marcas.length - 1; i >= 0; i--) { const q = marcas[i]; q.t += dt; q.o.material.opacity = Math.min(1, q.t / .15, Math.max(0, (q.dur - q.t) / .35)) * (.42 + (calmo ? 0 : Math.sin(q.t * 7) * .1)); if (q.t >= q.dur) { cena.remove(q.o); q.o.dispose(); q.o.material.dispose(); marcas.splice(i, 1); } }
@@ -267,6 +267,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     // só com o toque ligado (app)
     camera: (o) => toque?.camera(o), marcas: (l, p) => toque?.marcas(l, p), destaques: (o) => toque?.destaques(o),
     soltar() { if (morto) return; morto = true; cancelAnimationFrame(pedido); fx.limpar(); toque?.soltar(); obs?.disconnect(); for (const e of [...gente.values()]) sumir(e); mapa?.soltar(); render.dispose(); render.forceContextLoss?.(); tela.remove(); vinheta.remove(); rotulos.remove(); },
+    // só na gravação do vídeo (filme.html): a página dá cada quadro, com o tempo que quiser, e põe a câmera onde quiser
+    gravar(dt) { tempo += dt; passo(dt); }, diretor(f) { diretor = f; }, cena: { gente, camera, get mapa() { return mapa; } },
     // para os testes
     teste: { toque, mao, gente, cena, camera, render, chao, fx, cam, passo, get mapa() { return mapa; }, get nivel() { return nivel; } } };
 }

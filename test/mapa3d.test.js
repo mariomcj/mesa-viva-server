@@ -123,6 +123,24 @@ test("app: a mesa ganha os corpos e o cenário, sem mexer no resto; sem mapa, na
   assert.deepEqual(P.figuraDaFicha(null), { raca: null }, "ficha estranha não derruba a resposta");
 });
 
+test("página que grava o vídeo do combate: do servidor, sem código vindo do roteiro, com os avisos que o app espera", () => {
+  const html = fs.readFileSync(path.join(raiz, "public", "mapa3d", "filme.html"), "utf8"), app = html.replace(/<!--[\s\S]*?-->/g, "");
+  assert.ok(!/https?:\/\//.test(app), "nenhum endereço de fora");
+  assert.ok(!/innerHTML|eval\(|document\.write/.test(app), "nome de personagem nunca vira código");
+  for (const t of ["pagina", "andou", "gravando", "enviando", "enviado", "falhou"]) assert.ok(html.includes(`t: '${t}'`), t);
+  for (const m of ["semCodec", "semWebgl", "carga", "lento", "rede", "envio"]) assert.ok(html.includes(`'${m}'`), m);
+  const js = fs.readFileSync(path.join(raiz, "public", "mapa3d", "mapa3d.js"), "utf8");
+  for (const s of ["gravar", "diretor"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
+  // cada som que a página pode pedir existe na pasta (o servidor pula, calado, o que falta)
+  const V3 = require("../video-3d"), sons = path.join(raiz, "public", "sons");
+  for (const s of ["combate_entrada", "queda", "vitoria", "derrota"]) assert.ok(fs.existsSync(path.join(sons, s + ".wav")), s);
+  const nomes = fs.readdirSync(path.join(sons, "golpes")).filter((f) => f.endsWith(".mp3")).map((f) => f.slice(0, -4));
+  const texto = Buffer.from(JSON.stringify({ v: 1, formato: "h264", quadros: 300, sons: nomes.map((n) => [1, n, 1]) })), n = Buffer.alloc(4);
+  n.writeUInt32LE(texto.length);
+  const lido = V3.lerFilme(Buffer.concat([Buffer.from("MV3D"), n, texto, Buffer.from([0, 0, 0, 1]), Buffer.alloc(3000)]));
+  assert.equal(lido.sons.length, nomes.length, "todos os nomes de som passam na conferência");
+});
+
 test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não chama nada de fora", () => {
   const html = fs.readFileSync(path.join(raiz, "public", "mapa3d", "app.html"), "utf8");
   for (const s of ["leve: true", "aoTocar:", "window.MesaViva.postMessage", "window.MV = {", "s.src = 'mapa3d.js?v=", "touch-action: none"]) assert.ok(html.includes(s), s);
@@ -135,7 +153,7 @@ test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não cha
   for (const s of ["pointerdown", "destaques", "aoTocar", "aoSair"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
   // versão no endereço: sem isto, quem já abriu o 3D ficaria com o arquivo antigo por horas depois de uma publicação
   const versao = require("node:crypto").createHash("sha256").update(js.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
-  for (const p of ["mapa3d/app.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
+  for (const p of ["mapa3d/app.html", "mapa3d/previa.html", "mapa3d/filme.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
 });
 
 test("modelos: o endereço dos .bin leva a versão do conteúdo (o Cloudflare guarda por horas)", () => {

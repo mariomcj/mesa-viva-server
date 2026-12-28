@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- Vídeo do combate: grava a animação 3D da luta, quadro a quadro, no celular do dono da mesa (sem IA).
+     O app abre esta página e manda { t: 'gravar', roteiro, envio } por MV.receber(json); ela responde pela ponte
+     MesaViva.postMessage(json): pagina, andou, gravando, enviando, enviado, falhou. O roteiro vem do servidor (video-3d.js). -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Mesa Viva · vídeo do combate</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07090b; }
+  /* o 3D desenha no tamanho do vídeo, fora da vista; na tela aparece o quadro pronto */
+  #mapa { position: fixed; left: 0; top: 0; width: 720px; height: 1280px; opacity: 0; pointer-events: none; }
+  .m3Vinheta, .m3Rotulos { display: none; }
+  .m3Tela { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #quadro { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<div id="mapa" aria-hidden="true"></div>
+<canvas id="quadro" width="720" height="1280" aria-hidden="true"></canvas>
+<script>
+  window.manda = function (o) { try { if (window.MesaViva) window.MesaViva.postMessage(JSON.stringify(o)); } catch (e) {} };
+  // sem o codificador de vídeo (WebView antiga), nem começa: o app oferece o vídeo visto de cima
+  window.podeGravar = typeof VideoEncoder === 'function' && typeof VideoFrame === 'function' && typeof MessageChannel === 'function';
+  if (!window.podeGravar) window.manda({ t: 'falhou', motivo: 'semCodec' });
+  // um ponto do vídeo é um ponto do desenho: a tela do celular tem até três vezes mais, e gravaria três vezes mais devagar
+  try { Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true }); } catch (e) {}
+</script>
+<script src="/projecao-golpe.js"></script>
+<script src="/projecao-som.js"></script>
+<script>
+(function () {
+  'use strict';
+  const FPS = 30, W = 720, H = 1280, MAX_QUADROS = 95 * FPS, MAX_BYTES = 25 * 1024 * 1024;
+  const AM = window.AnimacaoMesa, SOM = window.ProjecaoSom, PI = Math.PI;
+  let acabou = false, comecou = false, visivel = true, acordar = null;
+
+  function falhou(motivo, detalhe) { if (acabou) return; acabou = true; manda({ t: 'falhou', motivo: motivo, detalhe: String(detalhe || '').slice(0, 300) }); }
+  class Parada extends Error { constructor(motivo, detalhe) { super(motivo); this.motivo = motivo; this.detalhe = detalhe; } }
+  /** Uma volta no navegador (as promessas do motor andam), sem o atraso do setTimeout. */
+  const canal = window.podeGravar ? new MessageChannel() : null, esperando = []; if (canal) canal.port1.onmessage = () => { const f = esperando.shift(); if (f) f(); };
+  const volta = () => new Promise((r) => { esperando.push(r); canal.port2.postMessage(0); });
+  /** Com o app em segundo plano a gravação espera: o aparelho corta o desenho. */
+  const aVista = async () => { while (!visivel || document.hidden) await new Promise((r) => { acordar = r; setTimeout(r, 1000); }); };
+
+  // ── o codificador: H.264 se o aparelho tiver; senão, VP8. Cada um faz um teste curto antes de valer. ──
+  function codificar(codec, taxa, aoErro) {
+    const partes = [], h264 = codec.indexOf('avc1') === 0; let bytes = 0, erro = null;
+    const enc = new VideoEncoder({
+      output: (k) => {
+        const b = new Uint8Array(k.byteLength); k.copyTo(b);
+        if (!h264) { const c = new DataView(new ArrayBuffer(12)); c.setUint32(0, b.length, true); c.setUint32(4, partes.length / 2, true); partes.push(new Uint8Array(c.buffer)); bytes += 12; }
+        partes.push(b); bytes += b.length;
+      },
+      error: (e) => { erro = e; if (aoErro) aoErro(e); },
+    });
+    enc.configure(Object.assign({ codec: codec, width: W, height: H, bitrate: taxa, framerate: FPS }, h264 ? { avc: { format: 'annexb' } } : {}));
+    let n = 0;
+    return {
+      formato: h264 ? 'h264' : 'ivf', get bytes() { return bytes; }, get quadros() { return n; }, get erro() { return erro; },
+      async por(tela) {
+        const f = new VideoFrame(tela, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+        try { enc.encode(f, { keyFrame: n % 60 === 0 }); } finally { f.close(); } n++;
+        for (let i = 0; enc.encodeQueueSize > 4 && !erro; i++) { if (i < 50) await volta(); else await new Promise((r) => setTimeout(r, 4)); if (i > 3000) throw new Parada('codec', 'o codificador parou'); }
+        if (erro) throw new Parada('codec', erro);
+      },
+      async fechar() {
+        await enc.flush(); enc.close(); if (erro) throw new Parada('codec', erro);
+        if (h264) return partes;
+        const c = new DataView(new ArrayBuffer(32)); 'DKIF'.split('').forEach((l, i) => c.setUint8(i, l.charCodeAt(0))); c.setUint16(6, 32, true); 'VP80'.split('').forEach((l, i) => c.setUint8(8 + i, l.charCodeAt(0)));
+        c.setUint16(12, W, true); c.setUint16(14, H, true); c.setUint32(16, FPS, true); c.setUint32(20, 1, true); c.setUint32(24, partes.length / 2, true);
+        return [new Uint8Array(c.buffer)].concat(partes);
+      },
+      largar() { try { enc.close(); } catch (e) {} },
+    };
+  }
+  async function escolherCodec(tela) {
+    for (const codec of ['avc1.42001f', 'avc1.42e01f', 'avc1.4d001f', 'vp8']) {
+      let c = null;
+      try {
+        const s = await VideoEncoder.isConfigSupported({ codec: codec, width: W, height: H, bitrate: 3e6, framerate: FPS }); if (!s.supported) continue;
+        c = codificar(codec, 3e6); for (let i = 0; i < 4; i++) await c.por(tela);
+        const prazo = new Promise((r, ruim) => setTimeout(() => ruim(new Error('prazo')), 5000)); const partes = await Promise.race([c.fechar(), prazo]);
+        if (partes.length >= 4 && c.bytes > 200 && (codec === 'vp8' || (partes[0][0] === 0 && partes[0][1] === 0))) return codec;
+      } catch (e) { if (c) c.largar(); }
+    }
+    return null;
+  }
+
+  // ── a gravação ──
+  async function gravar(R, envio) {
+    const en = R.idioma === 'en', quadro = document.getElementById('quadro'), g = quadro.getContext('2d', { alpha: false });
+    g.fillStyle = '#07090b'; g.fillRect(0, 0, W, H);
+    const codec = await escolherCodec(quadro); if (!codec) throw new Parada('semCodec');
+    if (!window.Mapa3D) throw new Parada('carga'); if (!window.Mapa3D.pode()) throw new Parada('semWebgl');
+
+    // ── a cena ──
+    const porId = new Map(R.gente.map((p) => [p.id, p]));
+    let pos = Object.assign({}, R.inicio.pos), pv = Object.assign({}, R.inicio.pv), sup = R.inicio.sup || [], rod = R.inicio.rod || 1, vez = '';
+    const estado = () => ({ chave: 'filme', mapa: R.mapa, clima: R.clima, superficies: sup, rodada: rod, vez: vez, pausado: false,
+      figuras: Object.keys(pos).filter((id) => porId.has(id)).map((id) => { const p = porId.get(id); return { id: id, lado: p.lado, nome: p.nome, x: pos[id][0], y: pos[id][1], pv: pv[id] == null ? 1 : pv[id], pvMax: p.pvMax, status: [], imagem: p.imagem || '', figura: p.figura || null }; }) });
+    let M = null;
+    await new Promise((ok, ruim) => {
+      const prazo = setTimeout(() => ruim(new Parada('carga', 'demorou')), 90000);
+      M = window.Mapa3D.criar(document.getElementById('mapa'), { leve: true, calmo: false, efeitos: true,
+        aoAndar: (f) => manda({ t: 'andou', quanto: Math.round(f * 100) }), aoPronto: () => { clearTimeout(prazo); ok(); },
+        aoFalhar: (m) => { clearTimeout(prazo); if (m === 'lento') return; const e = new Parada(m); parou = parou || e; ruim(e); } });
+      M.estado(estado()); M.medir();
+    });
+    M.visivel(false);                                                   // daqui em diante quem dá os quadros é esta página
+    const cam = M.cena.camera, gente = M.cena.gente, FOV = cam.fov, V = cam.position.constructor, tela3d = document.querySelector('.m3Tela');
+    const viva = (id) => { const e = id && gente.get(id); return e && !e.p.caido ? e : null; }, pe = (id) => gente.get(id).g.position;
+
+    // ── a câmera de perto: afasta até caber quem importa, do lado com menos gente e pedras na frente ──
+    let foco = null, sumidos = [];
+    const casa = (p) => { const m = M.cena.mapa; return [Math.floor(p.x + m.W / 2), Math.floor(p.z + m.H / 2)]; };
+    function plano(ids, o) {
+      ids = ids.filter((id, i) => gente.has(id) && ids.indexOf(id) === i); if (!ids.length) return null;
+      let t = 0, r = 0, ang = o.ang, base = o.rumo || null; const inc = o.inc, par = o.so || (ids.length === 2 && !o.todos) ? ids : null;
+      const centro = () => { const c = new V(); for (const id of ids) c.add(pe(id)); c.multiplyScalar(1 / ids.length); c.y += o.olho || .65; if (o.avante) c.addScaledVector(rumo(), -o.avante); return c; };
+      const rumo = () => { if (base) return base; const d = ids.length > 1 ? pe(ids[0]).clone().sub(pe(ids[1])).setY(0) : new V(0, 0, 1); return (base = d.lengthSq() < .01 ? new V(0, 0, 1) : d.normalize()); };
+      const lugar = (c, a, dist) => { const d = rumo(), m = M.cena.mapa, dir = new V(d.x * Math.cos(a) - d.z * Math.sin(a), 0, d.x * Math.sin(a) + d.z * Math.cos(a)), p = c.clone().addScaledVector(dir, dist * Math.cos(inc)); p.y = c.y + dist * Math.sin(inc);
+        p.x = Math.max(-m.W / 2 + .35, Math.min(m.W / 2 - .35, p.x)); p.z = Math.max(-m.H / 2 + .35, Math.min(m.H / 2 - .35, p.z)); return p; };
+      const cabe = (c, a, dist) => { cam.position.copy(lugar(c, a, dist)); cam.lookAt(c); cam.updateMatrixWorld();
+        for (const id of ids) for (const y of [0, gente.get(id).alt + .15]) for (const x of [-.45, .45]) { const v = pe(id).clone(); v.y += y; v.x += x; v.project(cam); if (v.z > 1 || Math.abs(v.x) > (o.folga || .86) || Math.abs(v.y) > .7) return false; } return true; };
+      const medir = (c, a) => { let d = o.perto || 1.8; while (d < 18 && !cabe(c, a, d)) d += .2; return d; };
+      const naFrente = (p, quem) => { const l = []; for (const e of gente.values()) { if (ids.includes(e.id) || e.p.caido) continue; for (const id of quem) { const d = pe(id).clone().sub(p).setY(0), L = d.length(), q = e.g.position.clone().sub(p).setY(0), s = q.dot(d) / (L || 1); if (s < L + .2 && (s < .9 || q.addScaledVector(d, -s / (L || 1)).length() < .7)) { l.push(e); break; } } } return l; };
+      const tapado = (p) => { const m = M.cena.mapa; let n = 0; for (const id of par || ids.slice(0, 4)) for (const lado of [-.55, 0, .55]) { const alvo = pe(id).clone(), d = alvo.clone().sub(p); alvo.x += -d.z / (d.length() || 1) * lado; alvo.z += d.x / (d.length() || 1) * lado; for (let k = 0; k < 14; k++) { const q = p.clone().lerp(alvo, k / 14), c = casa(q); if (q.y < 1.7 && c[0] >= 0 && c[1] >= 0 && c[0] < m.C && c[1] < m.L && m.tipo(c[0], c[1]) === 'obstaculo') { n += lado ? .5 : 1; break; } } } return n; };
+      return { por() {
+        const c = centro();
+        if (!r) { let melhor = null; for (const a of o.todos ? [o.ang, o.ang + PI, -o.ang, PI - o.ang] : [o.ang, -o.ang, o.ang + .45, -o.ang - .45, PI - o.ang, PI + o.ang]) { const d = medir(c, a), p = lugar(c, a, d), nota = d + tapado(p) * 4 + (par ? naFrente(p, par).length * 1.2 : 0); if (!melhor || nota < melhor.nota) melhor = { nota: nota, a: a, d: d }; } ang = melhor.a; r = melhor.d; }
+        t += vel / FPS; const a = ang + (o.gira || .1) * t * (ang < 0 ? -1 : 1), d = medir(c, a); r += (d - r) * .1; const p = lugar(c, a, r); cam.position.copy(p); cam.lookAt(c); cam.updateMatrixWorld();
+        if (par) for (const e of naFrente(p, par)) if (!(o.so || []).includes(e.id)) { e.g.visible = false; sumidos.push(e); }                // quem está na frente da lente sai do quadro
+      }, so: o.so || par };
+    }
+    M.diretor(() => { if (!foco) return; cam.clearViewOffset(); cam.fov = 52; cam.updateProjectionMatrix(); foco.por(); });
+
+    // ── cada quadro ──
+    let n = 0, vel = 1, legenda = '', grande = null, nums = [], fade = 1, parou = null, ini = performance.now(), dito = 0;
+    const prev = Math.max(20, R.segundos || 40), sons = [], som = (nome, vol, t) => { if (nome) sons.push([+Math.max(0, t == null ? n / FPS : t).toFixed(3), nome, vol]); };
+    let sorte = {}; const versao = (nome) => { let v = 1 + Math.floor(Math.random() * 3); if (v === sorte[nome]) v = v % 3 + 1; sorte[nome] = v; return nome + '_' + v; };
+    // o arquivo inteiro cabe no envio: o vídeo longo leva menos detalhe por segundo
+    const enc = codificar(codec, Math.round(Math.min(4.5e6, 21 * 1024 * 1024 * 8 / (prev * 1.25))), (e) => { parou = parou || new Parada('codec', e); });
+    const pt = (v) => { const p = v.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z]; };
+    const LETRA = '"Alegreya Sans", Roboto, system-ui, sans-serif';
+    function escrever(s, x, y, tam, cor, o) { o = o || {}; g.font = (o.peso || 700) + ' ' + tam + 'px ' + (o.fonte || LETRA); if (o.cabe) while (g.measureText(s).width > o.cabe && tam > 16) { tam -= 2; g.font = (o.peso || 700) + ' ' + tam + 'px ' + (o.fonte || LETRA); } g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = o.borda || 5; g.strokeText(s, x, y); g.fillStyle = cor; g.fillText(s, x, y); }
+    function linhas(s, tam, larg) { g.font = '700 ' + tam + 'px ' + LETRA; const l = []; let a = ''; for (const p of String(s).split(' ')) { if (a && g.measureText(a + ' ' + p).width > larg) { l.push(a); a = p; } else a = a ? a + ' ' + p : p; } if (a) l.push(a); return l.slice(0, 3); }
+
+    async function um() {
+      if (parou) throw parou; if (n >= MAX_QUADROS) return;
+      if (!visivel || document.hidden) { const a = performance.now(); await aVista(); ini += performance.now() - a; }
+      for (const e of sumidos.splice(0)) e.g.visible = true;
+      if (cam.fov !== FOV) { cam.fov = FOV; cam.updateProjectionMatrix(); }
+      M.gravar(vel / FPS);
+      // copia logo depois do desenho: na volta seguinte o navegador já pode ter limpado o 3D
+      g.globalAlpha = 1; g.fillStyle = '#07090b'; g.fillRect(0, 0, W, H); g.drawImage(tela3d, 0, 0, W, H);
+      g.textAlign = 'center'; g.lineJoin = 'round';
+      if (!grande || grande.nomes) {
+        const l = []; for (const e of gente.values()) { if (e.p.caido || !e.g.visible || (foco && foco.so && !foco.so.includes(e.id))) continue; const v = e.g.position.clone(); v.y += e.alt + .18; const q = pt(v); if (q[2] < 1) l.push([e, q[0], q[1]]); }
+        const postos = []; for (const [e, x, y0] of l.sort((a, b) => b[2] - a[2])) {
+          let y = y0; for (let k = 0; k < 4; k++) { const b = postos.find((o) => Math.abs(o[0] - x) < 96 && Math.abs(o[1] - y) < 32); if (!b) break; y = b[1] - 33; } postos.push([x, y]);
+          escrever(e.nome, x, y, foco ? 28 : 24, e.id === vez ? '#ffc552' : e.heroi ? '#fff' : '#ffd9d2', { cabe: 190, borda: 4 }); const m = porId.get(e.id); g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(x - 31, y + 6, 62, 7); g.fillStyle = e.heroi ? '#7cc48f' : '#ec7f6f'; g.fillRect(x - 30, y + 7, 60 * Math.max(0, Math.min(1, (pv[e.id] || 0) / (m ? m.pvMax : 1))), 5);
+        }
+      }
+      nums = nums.filter((o) => (o.t += 1 / FPS) < 1.15);
+      for (const o of nums) { const e = gente.get(o.id); if (!e) continue; const v = e.g.position.clone(); v.y += e.alt * .8 + .3 + o.t * .7; const q = pt(v); if (q[2] > 1) continue; q[1] = Math.max(q[1], grande ? 262 : 60); g.globalAlpha = Math.min(1, (1.15 - o.t) * 3); escrever(o.s, q[0], q[1], o.tam, o.cor, { peso: 800, borda: 9 }); g.globalAlpha = 1; }
+      const gr = g.createLinearGradient(0, H - 240, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.82)'); g.fillStyle = gr; g.fillRect(0, H - 240, W, 240);
+      if (legenda) { const l = linhas(legenda, 32, W - 70); l.forEach((s, i) => escrever(s, W / 2, H - 84 - (l.length - 1 - i) * 40, 32, '#fff', { borda: 6 })); }
+      if (grande) {
+        grande.t += 1 / FPS; const k = Math.min(1, grande.t * 5); if (grande.fundo) { g.fillStyle = 'rgba(0,0,0,' + (.45 * k) + ')'; g.fillRect(0, 0, W, H); }
+        g.save(); g.translate(W / 2, grande.y); const z = grande.pulo ? 1 + .5 * (1 - k) : 1; g.scale(z, z); g.globalAlpha = k; escrever(grande.s, 0, 0, grande.tam, '#ffc552', { peso: 900, fonte: 'Georgia, "Noto Serif", serif', cabe: W - 60, borda: 14 }); if (grande.b) escrever(grande.b, 0, 62, 30, '#fff', { cabe: W - 60, borda: 6 }); g.restore(); g.globalAlpha = 1;
+      }
+      if (fade > 0) { g.fillStyle = 'rgba(0,0,0,' + fade + ')'; g.fillRect(0, 0, W, H); }
+      await enc.por(quadro); n++; for (let i = 0; i < 4; i++) await volta();
+      if (enc.bytes > MAX_BYTES) throw new Parada('grande');
+      const agora = performance.now();
+      if (agora - dito > 400) {
+        dito = agora; const f = Math.min(.98, n / FPS / prev), porQuadro = (agora - ini) / n, resta = Math.max(1, Math.round((prev * FPS - n) * porQuadro / 1000)); manda({ t: 'gravando', quanto: Math.round(f * 100), resta: resta });
+        if (n > 45 && porQuadro > 700) throw new Parada('lento', Math.round(porQuadro) + ' ms por quadro');
+        await new Promise((r) => setTimeout(r, 0));                       // deixa a tela mostrar o quadro
+      }
+    }
+    const roda = async (s, cada) => { const N = Math.round(s * FPS); for (let i = 0; i < N; i++) { if (cada) cada(i / N); await um(); } };
+    // quem ainda vai sair do lugar também conta: a andada entra numa fila e só começa no quadro seguinte
+    const andando = () => [...gente.values()].some((e) => e.p.andando || (!e.p.caido && pos[e.id] && (e.x !== pos[e.id][0] || e.y !== pos[e.id][1])));
+
+    // ── um golpe ──
+    let ultimo = '';
+    async function golpe(o) {
+      if (o.de) ultimo = o.de;
+      const G = o.golpe, forma = G ? AM.formaDe(G) : '', perto = !!o.destaque; let fim = false, bateu = null, falta = 0, saiu = false, corte = null, voo = 0; vez = o.de || '';
+      const saida = G ? SOM.saida(G, forma) : 'golpe_lamina', antes = 1 - SOM.atraso(saida, forma, 1000, true) / 1000;     // quanto o som começa antes do golpe
+      if (perto) {
+        vel = 2.2; for (let i = 0; i < 110 && andando(); i++) await um();   // primeiro chega, depois a câmera desce
+        nums = [];
+        const alvos = [o.para].concat(Object.keys(o.danos)).filter((id) => id && gente.has(id)), dois = [o.de, alvos[0]].filter((id) => id && gente.has(id));
+        const area = alvos.length > 1 && !!o.zona, rumo = dois.length > 1 ? pe(dois[0]).clone().sub(pe(dois[1])).setY(0) : null;
+        if (rumo && rumo.length() > 2.5) {                               // de longe: primeiro quem ataca, e a câmera corta para o alvo junto com o tiro
+          rumo.normalize(); const envolvidos = [o.de].concat(alvos);
+          foco = plano([o.de], { ang: .55, gira: .1, inc: .3, folga: .7, perto: 2.6, avante: .7, rumo: rumo.clone(), so: envolvidos });
+          corte = () => { foco = plano(area ? alvos : [alvos[0]], { ang: .6, gira: .16, inc: area ? .4 : .24, folga: area ? .84 : .62, perto: 2.4, todos: area, rumo: rumo.clone(), so: envolvidos }); };
+        } else foco = plano(area ? [o.de].concat(alvos).filter((id) => gente.has(id)) : dois, { ang: o.zona ? .5 : .8, gira: .13, inc: o.zona ? .36 : .22, folga: .82, todos: area });
+      }
+      legenda = o.legenda || ''; vel = perto ? 1.1 : R.velocidade; const lento = perto && foco;
+      const acertou = () => {
+        if (bateu !== null) return; bateu = 0; if (corte) { corte(); corte = null; } const nomes = G ? SOM.chegada(G, forma, o.acertou, o.critico) : [o.acertou ? 'acerto_corte' : 'errou'];
+        nomes.forEach((s) => som(versao(s), s === 'critico' ? 1.3 : 1.15));
+        Object.keys(o.danos).forEach((id, i) => nums.push({ id: id, s: String(o.danos[id]), t: 0, cor: o.critico && !i ? '#ffc552' : '#ff7a66', tam: lento ? (o.critico && !i ? 74 : 58) : 44 }));
+        if (!o.acertou && o.para) nums.push({ id: o.para, s: en ? 'miss' : 'errou', t: 0, cor: '#cfd6da', tam: 34 });
+        for (const id in o.pv) pv[id] = o.pv[id];
+        if ((o.derruba || []).length) som('queda', .9, n / FPS + .25);
+        if (perto) { const s = o.critico ? (en ? 'CRITICAL!' : 'CRÍTICO!') : o.destaque === 'final' ? (en ? 'FINAL BLOW!' : 'GOLPE FINAL!') : ''; if (s) grande = { s: s, t: 0, pulo: true, y: 170, tam: 80, nomes: true }; }
+        M.estado(estado());
+      };
+      M.golpe({ de: o.de, para: o.para, forma: forma, elemento: G ? AM.elementoDe(G) : '', cor: G ? AM.corCss(G) : '', acertou: !!o.acertou, critico: !!o.critico, destino: null, zona: o.zona || null, atingidos: Object.keys(o.danos).filter((id) => id !== o.para),
+        chao: o.zona && o.sup ? { superficies: o.sup, rodada: rod } : null, aoSair: (ms) => { falta = Math.max(.001, ms / 1000); }, aoAcertar: acertou }).then(() => { fim = true; }, (e) => { console.error(e); fim = true; });
+      for (let i = 0; i < 420 && !fim; i++) {
+        if (falta > 0) { falta -= vel / FPS; if (lento && falta < .2) vel = .35; if (falta <= 0 && !saiu) { saiu = true; som(versao(saida), 1, n / FPS - antes); } }
+        else if (corte && saiu && ++voo === 5) { corte(); corte = null; }
+        else if (lento && saiu && bateu === null) vel = Math.min(.8, vel + .05);                              // a flecha e a magia voam mais depressa que a pancada
+        if (bateu !== null && lento) { bateu += 1 / FPS; vel = bateu < .55 ? .22 : Math.min(1.25, vel + .09); }
+        await um();
+      }
+      acertou();
+      if (lento) { vel = 1.25; await roda((o.derruba || []).length ? (o.destaque === 'final' ? 1.3 : .9) : .45); }        // a queda aparece inteira antes do corte
+      else if ((o.derruba || []).length) await roda(.35);
+      foco = null; grande = null; legenda = ''; vel = R.velocidade;
+    }
+    /** Quem foge ou se rende: some do mapa com a legenda, sem cair. */
+    async function saida(o) { legenda = o.legenda || ''; vel = Math.min(2, R.velocidade); await roda(.6); delete pos[o.de]; M.estado(estado()); await roda(.5); legenda = ''; vel = R.velocidade; }
+    async function efeito(o) {
+      let fim = false; vez = o.de || ''; legenda = o.legenda || ''; vel = Math.min(2, R.velocidade); const tipo = AM.tipoDoEfeito(o.efeito); som(versao(SOM.doEfeito(tipo)), 1);
+      M.efeito({ tipo: tipo, de: o.de, para: o.para, destino: tipo === 'teleporte' && o.destino ? { x: o.destino[0], y: o.destino[1] } : null }).then(() => { fim = true; }, () => { fim = true; });
+      if (o.cura) nums.push({ id: o.para, s: '+' + o.cura, t: -.35, cor: '#8be0a0', tam: 44 });
+      for (let i = 0; i < 160 && !fim; i++) { if (i === 10) { for (const id in o.pv) pv[id] = o.pv[id]; M.estado(estado()); } await um(); }
+      for (const id in o.pv) pv[id] = o.pv[id]; if (tipo === 'teleporte' && o.destino) pos[o.para] = o.destino; legenda = ''; vel = R.velocidade;
+    }
+
+    // ── abertura, luta e fim ──
+    const todos = [...gente.keys()].filter((id) => viva(id));
+    foco = plano(todos, { todos: true, ang: .55, gira: .13, inc: .5, folga: .95 }); som('combate_entrada', .8); grande = { s: R.titulo, b: R.subtitulo, t: 0, tam: 72, fundo: true, y: 250 }; vel = 1;
+    await roda(2.4, (f) => { fade = Math.max(0, 1 - f * 3); }); fade = 0; grande = null; foco = null; vel = R.velocidade; await roda(.4);
+    for (const p of R.passos) {
+      for (const o of p.eventos) if (o.efeito === 'teleporte') { o.destino = p.pos[o.para]; await efeito(o); o.feito = true; }
+      pos = Object.assign({}, p.pos); if (p.rod) rod = p.rod; M.estado(estado());
+      if (!p.eventos.some((o) => !o.feito)) { await roda(.25); for (let i = 0; i < 45 && andando(); i++) await um(); }
+      for (const o of p.eventos) { if (o.feito || n >= MAX_QUADROS) continue; o.sup = p.sup; if (o.tipo === 'golpe') await golpe(o); else if (o.tipo === 'saida') await saida(o); else await efeito(o); }
+      pv = Object.assign({}, p.pv); sup = p.sup || []; M.estado(estado());
+    }
+    vez = ''; M.estado(estado()); await roda(.3);
+    let ganhou = [...gente.values()].filter((e) => !e.p.caido && (R.vitoria ? e.heroi : !e.heroi)).map((e) => e.id);
+    // espalhados pelo mapa, ninguém apareceria de perto: fica quem deu o último golpe e quem está ao lado
+    if (ganhou.length > 1) { const c = ganhou.includes(ultimo) ? ultimo : ganhou[0], perto = ganhou.filter((id) => pe(id).distanceTo(pe(c)) < 3.6); if (ganhou.some((a) => ganhou.some((b) => pe(a).distanceTo(pe(b)) > 5))) ganhou = perto; }
+    foco = plano(ganhou.length ? ganhou : [...gente.keys()], { todos: true, ang: 2.2, gira: .2, inc: ganhou.length > 1 ? .42 : .2, folga: ganhou.length > 1 ? .88 : .6, perto: 3.6 }); som(R.vitoria ? 'vitoria' : 'derrota', 1); grande = { s: R.fim, b: R.resumo, t: 0, tam: 84, fundo: true, y: 250 }; vel = 1;
+    await roda(3, (f) => { fade = Math.max(0, f * 4 - 3); });
+
+    manda({ t: 'gravando', quanto: 100, resta: 0 });
+    const partes = await enc.fechar(); if (parou) throw parou;
+    const ms = Math.round((performance.now() - ini) / n); M.soltar();
+    await enviar(envio, enc.formato, n, sons, partes); acabou = true; manda({ t: 'enviado', segundos: +(n / FPS).toFixed(1), ms: ms, formato: enc.formato });
+  }
+
+  // ── o envio: a lista de sons e as imagens, num arquivo só ──
+  async function enviar(envio, formato, quadros, sons, partes) {
+    const texto = new TextEncoder().encode(JSON.stringify({ v: 1, formato: formato, quadros: quadros, sons: sons.slice(0, 160) })), cab = new Uint8Array(8);
+    'MV3D'.split('').forEach((l, i) => { cab[i] = l.charCodeAt(0); }); new DataView(cab.buffer).setUint32(4, texto.length, true);
+    const corpo = new Blob([cab, texto].concat(partes), { type: 'application/octet-stream' });
+    for (let vez = 1; ; vez++) {
+      const r = await new Promise((ok) => {
+        const x = new XMLHttpRequest(); x.open('POST', envio); x.timeout = 10 * 60000; x.setRequestHeader('Content-Type', 'application/octet-stream');
+        x.upload.onprogress = (e) => { if (e.lengthComputable) manda({ t: 'enviando', quanto: Math.round(e.loaded / e.total * 100) }); };
+        x.onload = () => ok({ st: x.status, txt: x.responseText }); x.onerror = x.ontimeout = () => ok({ st: 0, txt: '' }); x.send(corpo);
+      });
+      if (r.st === 200 || (r.st === 409 && vez > 1)) return;              // 409 depois de cair a rede: a primeira vez tinha chegado
+      if (r.st && r.st < 500) { let m = ''; try { m = JSON.parse(r.txt).error; } catch (e) {} throw new Parada('envio', m); }
+      if (vez >= 4) throw new Parada('rede');
+      await new Promise((ok) => setTimeout(ok, vez * 3000));
+    }
+  }
+
+  const FAZ = {
+    gravar: (o) => { if (comecou || acabou) return; comecou = true; gravar(o.roteiro, o.envio).catch((e) => { console.error(e); falhou(e.motivo || 'erro', e.detalhe || (e.motivo ? '' : e.message)); }); },
+    visivel: (o) => { visivel = !!o.sim; if (visivel && acordar) { const f = acordar; acordar = null; f(); } },
+  };
+  window.MV = { receber: (texto) => { const o = JSON.parse(texto); if (Object.prototype.hasOwnProperty.call(FAZ, o.t)) FAZ[o.t](o); } };
+  if (!window.podeGravar) return;
+  const s = document.createElement('script'); s.src = 'mapa3d.js?v=a9ddcf6e';
+  s.onload = () => manda({ t: 'pagina' }); s.onerror = () => falhou('carga');
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
