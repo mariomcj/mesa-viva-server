@@ -137,3 +137,13 @@ test("tema sem mapa e MAPA_DO_MUNDO=0: nada muda para a mesa", async () => {
   db.prepare("UPDATE mesas SET tema = 'faroeste' WHERE codigo = ?").run(codigo);
   assert.equal((await api("GET", `/api/mesa/${codigo}`)).viagem, null);
 });
+
+test("a TV mostra o mapa só fora do combate, com botão no menu, e o endereço do arquivo leva a versão do conteúdo", () => {
+  const PUB = require("path").join(__dirname, "..", "public"), ler = (f) => require("fs").readFileSync(require("path").join(PUB, f), "utf8").replace(/\r\n/g, "\n");
+  const js = ler("projecao-mundo.js"), html = ler("projecao.html");
+  const versao = require("node:crypto").createHash("sha256").update(js).digest("hex").slice(0, 8);
+  assert.ok(html.includes(`/projecao-mundo.js?v=${versao}"`), `use ?v=${versao}`);
+  assert.ok(html.includes('id="mundo"') && html.includes('id="mundoBt"'));
+  assert.match(html, /e\.mesa\.fase === 'jogo' && !e\.combate && window\.MundoTV/);
+  assert.doesNotThrow(() => new Function(js));
+});

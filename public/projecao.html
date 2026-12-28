@@ -145,6 +145,15 @@
   #situacao.pisca { animation: pisca 1.4s ease-in-out infinite; }
   @keyframes pisca { 50% { opacity: .45; } }
 
+  /* ── Mapa do mundo (fora do combate): entre o topo e a narração; --alturaBaixo é medida em arrumarMundo() ── */
+  #mundo { position: absolute; left: calc(var(--u) * 2.4); right: calc(var(--u) * 31); top: calc(var(--u) * 10); bottom: calc(var(--alturaBaixo, 30vh) + var(--u) * 3.4); overflow: hidden;
+    border-radius: calc(var(--u) * 1.2); border: 2px solid var(--linha); background: #20343c; box-shadow: 0 10px 40px rgba(0,0,0,.45); opacity: 0; transition: opacity .8s ease; }
+  #mundo.mostra { opacity: 1; }
+  #mundo canvas { display: block; width: 100%; height: 100%; }
+  #mundo.semImagem canvas { visibility: hidden; }
+  #mundo .mundoNome { position: absolute; left: calc(var(--u) * 1.2); top: calc(var(--u) * .9); padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: rgba(17,21,24,.82); color: var(--ambar); font-size: calc(var(--u) * 1.3); }
+  #palco.grupoDuplo #mundo { right: calc(var(--u) * 48); }
+
   /* ── Tabuleiro ── */
   #arena { position: absolute; left: var(--m); right: calc(var(--lat) + var(--m) * 2); top: calc(var(--u) * 9.6); bottom: calc(var(--u) * 2); display: flex; align-items: center; justify-content: center; }
   #tabuleiro { flex: none; transition: transform .6s ease; position: relative; background: #1a2026 center/cover no-repeat; border: 2px solid var(--linha); border-radius: calc(var(--u) * .6); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 4) rgba(0,0,0,.6); overflow: hidden; }
@@ -456,6 +465,7 @@
     #palco.batalha #grupo { grid-template-columns: 1fr 1fr; }
     #palco.batalha #rolagem { justify-content: center; padding-right: calc(var(--u) * 2.4); background: rgba(0,0,0,.42); } #palco.batalha #rolagem .rCaixa { width: min(88vw, calc(var(--u) * 52)); }
     #palco.mapaGrande #arena { bottom: calc(var(--u) * 1); }
+    #palco #mundo { right: calc(var(--u) * 2.4); bottom: 58vh; }
   }
 </style>
 </head>
@@ -482,6 +492,7 @@
     <div><h1 class="titulo" id="cena"></h1><div id="chips"></div></div>
     <div id="cantoMesa"><span id="ponto"></span><span id="tMesa"></span> <b id="codMesa"></b></div>
   </div>
+  <div id="mundo" role="img" hidden></div>
   <div id="ordem" hidden></div>
   <div id="arena" hidden><div id="arena3d"></div><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
@@ -506,11 +517,12 @@
   <div id="somAviso" hidden></div>
   <div id="aviso3d" role="status" hidden></div>
   <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mundoBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
 <script src="/projecao-som.js?v=24f9ada3"></script>
+<script src="/projecao-mundo.js?v=33084d03"></script>
 <script>
 (function () {
   'use strict';
@@ -781,6 +793,7 @@
     if (SOM) SOM.musica(!!e.combate && !e.combate.pausado, e.combate && e.combate.ambiente);
     arrumarColuna(!!e.combate);
     arrumarMapaGrande(emBatalha);
+    arrumarMundo(e, primeira);
     desenharEspera(e);
     desenharTabuleiro(e, emBatalha);
     arrumar3d(emBatalha);
@@ -819,6 +832,43 @@
     var col = $('#coluna'), palco = $('#palco'), grupo = $('#grupo'), baixo = $('#baixo');
     if (combate && grupo.parentNode !== col) { col.appendChild(grupo); col.appendChild(baixo); }
     if (!combate && grupo.parentNode === col) { palco.insertBefore(grupo, col.nextSibling); palco.insertBefore(baixo, grupo.nextSibling); }
+  }
+  /** Mapa do mundo: só na aventura e fora do combate. Desligado no menu, ele ainda aparece por uns segundos quando o grupo viaja. */
+  var GUARDA_MUNDO = 'mesaviva.projecao.mundo', mundoLigado = true, mundoTv = null, mundoTimer = null, mundoBreve = false;
+  try { mundoLigado = localStorage.getItem(GUARDA_MUNDO) !== '0'; } catch (e) {}
+  function arrumarMundo(e, primeira) {
+    var v = e.mesa.fase === 'jogo' && !e.combate && window.MundoTV ? e.mesa.viagem || null : null;
+    $('#mundoBt').hidden = !v;
+    if (v) {
+      if (!mundoTv) {
+        mundoTv = new MundoTV($('#mundo'));
+        var medir = function () { $('#palco').style.setProperty('--alturaBaixo', $('#baixo').offsetHeight + 'px'); };
+        if (window.ResizeObserver) new ResizeObserver(medir).observe($('#baixo'));
+        medir();
+      }
+      if (mundoTv.estado(v) && !primeira && !mundoLigado) {
+        mundoBreve = true; clearTimeout(mundoTimer);
+        mundoTimer = setTimeout(function () { mundoBreve = false; mostrarMundo(); }, 12000);
+      }
+    }
+    textoMundo(); mostrarMundo();
+  }
+  function mostrarMundo() {
+    var c = $('#mundo'), sim = !$('#mundoBt').hidden && (mundoLigado || mundoBreve);
+    if (!mundoTv) return;
+    if (sim) { c.hidden = false; mundoTv.visivel(true); requestAnimationFrame(function () { c.classList.add('mostra'); }); }
+    else { c.classList.remove('mostra'); c.hidden = true; mundoTv.visivel(false); }
+  }
+  function textoMundo() {
+    var b = $('#mundoBt');
+    b.textContent = mundoLigado ? tr('Mapa do mundo ligado', 'World map on') : tr('Mapa do mundo desligado', 'World map off');
+    b.title = tr('Mostra onde o grupo está entre as lutas (tecla M). Desligado, ele aparece só quando o grupo viaja.', 'Shows where the party is between fights (key M). When off, it appears only when the party travels.');
+    b.setAttribute('aria-pressed', mundoLigado ? 'true' : 'false');
+  }
+  function alternarMundo() {
+    mundoLigado = !mundoLigado; mundoBreve = false;
+    try { localStorage.setItem(GUARDA_MUNDO, mundoLigado ? '1' : '0'); } catch (e) {}
+    textoMundo(); mostrarMundo(); mostrarBotoesUmPouco();
   }
   /** Mapa deitado: o botão só aparece com tabuleiro; a escolha fica guardada para os próximos combates. */
   function arrumarMapaGrande(emBatalha) {
@@ -2052,6 +2102,7 @@
   }
   $('#menuBt').addEventListener('click', function () { alternarMenu(); });
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
+  $('#mundoBt').addEventListener('click', alternarMundo);
   $('#vista3dBt').addEventListener('click', alternar3d);
   $('#efeitos3dBt').addEventListener('click', alternarAmbiente3d);
   $('#chatAcoesBt').addEventListener('click', function () { alternarChat('acoes'); });
@@ -2060,7 +2111,7 @@
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
   if (SOM) SOM.aoMudar(textoSom);
-  // teclado e controle remoto: M = mapa deitado, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; V = mapa 3D e L = névoa e luz do 3D; B = mostrar/ocultar os botões; P = prêmios da luta
+  // teclado e controle remoto: M = mapa deitado no combate e mapa do mundo fora dele, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; V = mapa 3D e L = névoa e luz do 3D; B = mostrar/ocultar os botões; P = prêmios da luta
   document.addEventListener('keydown', function (ev) {
     if (ev.ctrlKey || ev.altKey || ev.metaKey || $('#palco').hidden) return;
     var k = (ev.key || '').toLowerCase();
@@ -2069,6 +2120,7 @@
     if (k === 'enter' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { ev.preventDefault(); setaNoMenu(k); return; }
     if ((k === 'goback' || k === 'browserback') && $('#botoes').classList.contains('aberto')) { ev.preventDefault(); alternarMenu(false); return; }
     if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
+    else if (k === 'm' && !$('#mundoBt').hidden) { ev.preventDefault(); alternarMundo(); }
     else if (k === 'v' && !$('#vista3dBt').hidden) { ev.preventDefault(); alternar3d(); }
     else if (k === 'l' && !$('#efeitos3dBt').hidden) { ev.preventDefault(); alternarAmbiente3d(); }
     else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }
