@@ -69,6 +69,7 @@ function adminMw(req, res, next) {
 // ── Database ──
 const db = new Database(DB_PATH);
 const IC = require("./icones");
+const ENC = require("./encontros");
 /** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
 const ICONES = IC.criarIcones({
   db,
@@ -84,11 +85,33 @@ const ICONES = IC.criarIcones({
     broadcast(codigo, "atualizar", {});
   },
 });
-// Fora do combate, o Mestre sabe quais tipos de inimigo já têm ícone pronto neste tema
-M.acrescentarAoContexto((mesa) => {
+// Fora do combate, o Mestre recebe os tipos sorteados para a próxima luta (sem as espécies das últimas) e o que não repetir
+M.acrescentarAoContexto((mesa, fichas, recentes) => {
   const c = mesa?.combate;
-  return c && c !== "null" ? "" : require("./icones-biblioteca").dicaDeTipos(mesa?.tema);
+  if (c && c !== "null") return "";
+  if (process.env.MESTRE_VARIEDADE === "0") return require("./icones-biblioteca").dicaDeTipos(mesa?.tema);
+  const npcs = Object.keys(json(mesa?.mundo)?.npcs || {}), grupo = (fichas || []).filter(Boolean);
+  const narr = (recentes || []).filter((r) => r.tipo === "narr");
+  return ENC.blocoDeInimigos({ tema: T.temaPorId(mesa?.tema).id, nivel: nivelDoGrupo(grupo), cena: mesa?.cena, lutas: lutasDaMesa(mesa), semente: mesa?.codigo })
+    + (narr.length ? ENC.blocoAntiRepeticao({ recentes: narr, nomes: [...grupo.map((f) => f.nome), ...npcs, mesa?.cena || ""], semente: mesa?.codigo, total: Number(mesa?._narracoesNoAto) || 0 }) : "");
 });
+const nivelDoGrupo = (fichas) => Math.max(1, Math.round(fichas.reduce((s, f) => s + (Number(f?.nivel) || 1), 0) / Math.max(1, fichas.length)));
+/** Lutas da mesa ([{ n, tipos }], da mais antiga para a mais nova). Mesa de antes desta memória: as criaturas do bestiário dela. */
+function lutasDaMesa(mesa) {
+  const l = json(mesa?.lutas);
+  if (Array.isArray(l)) return l;
+  const vistas = Object.values(json(mesa?.bestiario) || {}).filter((e) => e?.nome).slice(-6).map((e) => String(e.nome));
+  return vistas.length ? [{ n: 0, tipos: vistas }] : [];
+}
+/** Guarda as espécies da luta (as últimas 12). Reforços entram na mesma luta. */
+function anotarLuta(codigo, inimigos, { reforco = false } = {}) {
+  const m = db.prepare("SELECT lutas, bestiario FROM mesas WHERE codigo = ?").get(codigo);
+  if (!m) return;
+  const l = lutasDaMesa(m), tipos = [...new Set((inimigos || []).map((i) => texto(IC.tipoDoInimigo(i), 40).toLowerCase()).filter(Boolean))];
+  if (reforco && l.length) l[l.length - 1].tipos = [...new Set([...l[l.length - 1].tipos, ...tipos])].slice(0, 12);
+  else l.push({ n: (Number(l[l.length - 1]?.n) || 0) + 1, tipos: tipos.slice(0, 12) });
+  salvarMesa(codigo, { lutas: l.slice(-12) });
+}
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -138,6 +161,7 @@ db.exec(`
 try { db.exec("ALTER TABLE membros ADD COLUMN ultimaAtividade INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN ultimaNarrativa INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN fundo TEXT DEFAULT ''"); } catch (e) {}
+try { db.exec("ALTER TABLE mesas ADD COLUMN lutas TEXT"); } catch (e) {}   // espécies das últimas lutas (encontros.js)
 try { db.exec("CREATE TABLE IF NOT EXISTS reacoes (codigo TEXT NOT NULL, logId INTEGER NOT NULL, uid TEXT NOT NULL, tipo TEXT NOT NULL, PRIMARY KEY (codigo, logId, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS sessoes (codigo TEXT NOT NULL, uid TEXT NOT NULL, resumo TEXT DEFAULT '', criadaEm INTEGER DEFAULT (strftime('%s','now')*1000), PRIMARY KEY (codigo, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS usuarios (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL, criadoEm INTEGER NOT NULL)"); } catch (e) {}
@@ -348,12 +372,17 @@ function carregar(codigo, uid, { sistema = false } = {}) {
   const fichas = {};
   for (const f of db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo)) fichas[f.uid] = R.normalizarFicha(json(f.dados), f.uid);
   // os avisos de créditos são para os jogadores: o Mestre não os lê
-  const recentes = db.prepare("SELECT * FROM log WHERE codigo = ? AND (dados IS NULL OR dados NOT LIKE '%\"avisoCreditos\"%') ORDER BY id DESC LIMIT 14").all(codigo).reverse();
+  const semAviso = `codigo = ? AND (dados IS NULL OR dados NOT LIKE '%"avisoCreditos"%')`;
+  const recentes = process.env.MESTRE_VARIEDADE === "0"
+    ? db.prepare(`SELECT * FROM log WHERE ${semAviso} ORDER BY id DESC LIMIT 14`).all(codigo).reverse()
+    // as narrações e ações têm lugar garantido: antes, as rolagens de uma luta tiravam da vista o que o próprio Mestre disse
+    : ENC.historico([...db.prepare(`SELECT * FROM log WHERE ${semAviso} AND tipo IN ('narr', 'acao') ORDER BY id DESC LIMIT 40`).all(codigo),
+      ...db.prepare(`SELECT * FROM log WHERE ${semAviso} AND tipo NOT IN ('narr', 'acao') ORDER BY id DESC LIMIT 10`).all(codigo)].sort((a, b) => a.id - b.id));
   return { codigo, uid, mesa: m, fichas, recentes };
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -2422,6 +2451,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
       delete combate.turnos;
       turnoDe(combate);
       campos.combate = combate;
+      try { anotarLuta(codigo, combate.inimigos); } catch (e) { console.error("[lutas]", e.message); }
       NV.aoEncontrar(codigo, combate.inimigos);
       combateNovo = true;
       registrar(codigo, { tipo: "sys", texto: "Combate! Iniciativa: " + combate.ordem.map((o) => `${o.nome} ${o.ini}`).join(" · ") });
@@ -2430,6 +2460,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     const novos = acrescentarReforcos(combate, inimigosIA);
     if (novos.length) {
       campos.combate = combate;
+      try { anotarLuta(codigo, novos, { reforco: true }); } catch (e) { console.error("[lutas]", e.message); }
       registrar(codigo, { tipo: "sys", texto: `Reforços: ${novos.map((i) => i.nome).join(", ")} ${novos.length > 1 ? "entram" : "entra"} no combate.` });
     }
   }
@@ -3138,10 +3169,14 @@ const QUALIDADE_ARCO = process.env.QUALIDADE_ARCO === "rapido" ? "rapido" : "cap
  */
 async function gerarArco(mesa, fichas) {
   const tema = T.temaPorId(mesa.tema);
+  // as últimas aventuras do mesmo tema, de qualquer mesa: a nova tem de ser outra. Só título e tipo de vilão, nada dos jogadores
+  const recentes = db.prepare("SELECT arco FROM mesas WHERE tema = ? AND codigo <> ? AND arco IS NOT NULL ORDER BY inicio DESC LIMIT 8").all(tema.id, mesa.codigo || "").map((l) => json(l.arco)).filter((a) => a?.titulo);
+  const evitar = recentes.slice(0, 5).map((a) => texto(a.titulo, 60));
   // Aventura escolhida pelo grupo: o gancho dela entra no lugar da semente sorteada
   const aventura = AV.aventuraDoTema(mesa.aventura, tema.id) ? AV.aventuraPorId(mesa.aventura) : null;
-  const semente = aventura ? AV.sementeDaAventura(aventura) : T.sortearSemente(tema), tempero = T.sortearTempero();
-  const prompt = M.promptArco({ tema, duracao: mesa.duracao, fichas, tom: mesa.tom, vetos: mesa.vetos, desejos: mesa.desejos, semente, tempero, idioma: mesa.idioma });
+  const semente = aventura ? AV.sementeDaAventura(aventura) : T.sortearSemente(tema, recentes.map((a) => a.semente)), tempero = T.sortearTempero();
+  const criaturas = ENC.candidatos({ tema: tema.id, nivel: 1, lutas: lutasDaMesa(mesa), semente: `${mesa.codigo}|${Date.now()}` }).map((c) => c.tipo);
+  const prompt = M.promptArco({ tema, duracao: mesa.duracao, fichas, tom: mesa.tom, vetos: mesa.vetos, desejos: mesa.desejos, semente, tempero, idioma: mesa.idioma, criaturas, evitar });
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
     try {
       const arco = M.normalizarArco(await M.perguntar(OPENROUTER_KEY, prompt, QUALIDADE_ARCO, 3000, 1.0));
@@ -3291,7 +3326,7 @@ async function avancarCombate(ctx, quemAgiu) {
     if (linhasDaFase.length && OPENROUTER_KEY) {
       const prox = R.vezAtual(combate);
       try {
-        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), [])}\n\nTurno dos inimigos. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${linhasDaFase.join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${nomesDaVez(combate)}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
+        const r = await M.perguntar(OPENROUTER_KEY, `${M.contexto({ ...m, combate }, Object.values(ctx.fichas), ctx.recentes.filter((l) => l.tipo === "narr").slice(-4))}\n\nTurno dos inimigos. As falas do Mestre acima já foram ouvidas: não repita as imagens, os verbos nem o começo delas. Narre o que aconteceu, com base exatamente nestes resultados (movimentos no mapa e ataques) já resolvidos pelo código:\n${linhasDaFase.join("\n")}${prox && prox.tipo === "pj" ? `\nDepois disso é a vez de ${nomesDaVez(combate)}.` : ""}\nNão peça testes. Deixe "teste", "combate" e "efeitos" vazios.`, m.qualidade || "rapido", 3000, 0.4);
         if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
         aplicarArco(codigo, r, ctx.fichas);
       } catch (e) {

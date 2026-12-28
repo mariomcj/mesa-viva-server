@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const R = require("./regras");
 const C = require("./catalogo");
+const { semRepetir } = require("./encontros");
 
 const inteiro = (v, min, max, padrao = min) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : padrao; };
 const curto = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -46,6 +47,7 @@ function normalizarMundo(bruto) {
     periodo: PERIODOS.includes(b.periodo) ? b.periodo : "",
     narr: inteiro(b.narr, 0, 9999, 0),                 // narrações desde o último encontro de estrada
     encontro: curto(b.encontro, 200),                  // semente à espera de ser usada pelo Mestre
+    ...(Array.isArray(b.encontros) && b.encontros.length ? { encontros: b.encontros.filter((i) => Number.isInteger(i) && i >= 0 && i < ENCONTROS.length).slice(-ENCONTROS.length) } : {}),   // os que já saíram nesta mesa
   };
 }
 
@@ -445,7 +447,10 @@ function instalar(d) {
       else mundo.narr += 1;
       const cenaMudou = !!r.cena && texto(r.cena, 60) !== ctx.mesa.cena;
       const semCombate = !e.combate && !(Array.isArray(r.combate?.inimigos) && r.combate.inimigos.length);
-      if (process.env.ENCONTROS_DE_ESTRADA !== "0" && cenaMudou && semCombate && !fim && mundo.narr >= INTERVALO_DE_ENCONTROS) mundo.encontro = sortearEncontro();
+      if (process.env.ENCONTROS_DE_ESTRADA !== "0" && cenaMudou && semCombate && !fim && mundo.narr >= INTERVALO_DE_ENCONTROS) {
+        const s = semRepetir(ENCONTROS.length, mundo.encontros);         // só repete quando os outros já saíram
+        mundo.encontro = ENCONTROS[s.i]; mundo.encontros = s.usados;
+      }
     }
     if (JSON.stringify(mundo) !== antes) { salvarMesa(codigo, { mundo }); ctx.mesa.mundo = mundo; }
   }

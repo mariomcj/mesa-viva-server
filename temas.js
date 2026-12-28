@@ -622,7 +622,11 @@ function nomesParaMestre(tema, mecanicos) {
   return `Na ficha, ${[...pares, mana].filter(Boolean).join("; ")}.`;
 }
 
-function sortearSemente(tema) { return sortear(temaPorId(tema?.id || tema).sementes); }
+/** Elemento do começo da aventura. `usadas`: as das aventuras mais recentes, que só voltam quando as outras acabam. */
+function sortearSemente(tema, usadas = []) {
+  const s = temaPorId(tema?.id || tema).sementes, livres = s.filter((x) => !usadas.includes(x));
+  return sortear(livres.length ? livres : s);
+}
 function sortearTempero() { return sortear(TEMPEROS); }
 
 module.exports = {

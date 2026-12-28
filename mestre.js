@@ -80,8 +80,8 @@ RUIM: "A porta range e um universo de cheiros e sons envolve vocês como um abra
 BOM:  "A porta range. A taverna está cheia e cheira a carne assada. No canto, uma mulher de capa azul acena para vocês."
 RUIM (inventa e repete): "Você saca a dinamite da mochila e explode a porta. A taverna cheia, com cheiro de carne assada, treme."
 BOM (limite de ação): "Você apalpa a mochila: não há dinamite nenhuma ali. A porta continua trancada."
-RUIM: "Você ataca o goblin com toda a sua fúria heroica, o metal canta no ar como uma sinfonia de aço e destino."
-BOM:  "O machado desce no ombro do goblin. Ele recua, gritando, e derruba a tocha no chão."`;
+RUIM: "Você ataca o inimigo com toda a sua fúria heroica, o metal canta no ar como uma sinfonia de aço e destino."
+BOM:  "O machado desce no ombro do grandalhão. Ele recua, gritando, e derruba a tocha no chão."`;
 
 const FORMATO = `Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois. NUNCA use [[ROLAGEM]] ou marcações — use o campo "teste" abaixo.
 
@@ -97,7 +97,8 @@ MAPA DE BATALHA (vai junto com "combate" quando a luta começa; os jogadores vee
 - Durante um combate já em andamento, só mande "combate" para REFORÇOS: inimigos NOVOS que entram agora (nomes diferentes dos que já lutam), com "x" e "y" de onde chegam, sem "mapa".
 
 DIFICULDADE E VARIEDADE DOS INIMIGOS (calibre pelo número de PERSONAGENS do "Grupo" no contexto):
-- NUNCA reaproveite os inimigos do Exemplo 2 (os "Goblins") nem seus números — eles só mostram o FORMATO. Gere inimigos próprios do tema atual, com nomes variados.
+- NUNCA reaproveite o lugar, os inimigos nem os números do Exemplo 2: ele só mostra o FORMATO. Use os tipos que o contexto sugere para a próxima luta e o que o arco pedir, com nomes variados.
+- Não repita a espécie das últimas lutas, nem o mesmo tipo de cena (emboscada na trilha, por exemplo). Se o vilão usa sempre os mesmos capangas, mude quem vem com eles, a tática e o lugar.
 - Quantidade: um combate comum tem cerca de 1 inimigo por personagem; um combate difícil, ~1,5× (arredonde) ou um inimigo de ELITE (líder) entre os comuns. Nunca mais de 13 inimigos de uma vez.
 - Tamanho do grupo: grupo MAIOR → mais inimigos (não mais fortes); grupo MENOR → inimigos individuais mais resistentes (mais PV e CA). Some os PV dos inimigos perto de 8 × (nº de personagens) × nível médio do grupo.
 - Faça cada combate um pouco desafiador: o grupo deve gastar recursos e perder alguma vida, mas conseguir vencer em 2 a 4 rodadas.
@@ -112,7 +113,7 @@ ITENS: "itens" é uma lista de mudanças no inventário: {"alvo":"id do personag
 
 ELEMENTOS DA CENA: "elementos" lista o que está visível e pode ser usado na cena atual (até 8, curtos: "lareira acesa", "barril de óleo", "corda no poço"). Mande quando a cena muda ou quando algo importante aparece ou some; senão, null.
 
-Os exemplos abaixo usam fantasia clássica só para mostrar o FORMATO. No seu tema, use os lugares, os nomes e os inimigos do tema e do arco (um "goblin" pode virar um capanga, um morto faminto, um drone de segurança), com números de nível 1 parecidos.
+Os exemplos abaixo usam fantasia clássica só para mostrar o FORMATO. No seu tema, use os lugares, os nomes e os inimigos do tema e do arco, nunca os dos exemplos, com números de nível 1 parecidos.
 
 EXEMPLOS REAIS DE RESPOSTA:
 
@@ -125,15 +126,15 @@ Exemplo 1 (exploração, sem combate):
   "teste": null, "combate": null, "efeitos": [], "itens": [], "novo_dia": false, "ato": null, "ajuste_arco": null, "fim": false
 }
 
-Exemplo 2 (combate com 3 goblins, um deles arqueiro, e o mapa; os ids dos personagens aqui são de exemplo — use os ids reais do contexto):
+Exemplo 2 (combate com 3 inimigos, um deles atira de longe, e o mapa; troque NOME e ESPÉCIE pelos do seu tema; os ids dos personagens aqui são de exemplo — use os ids reais do contexto):
 {
-  "narracao": "Dois goblins saltam do outro lado do riacho, de espada curta na mão. Um terceiro sobe numa rocha e encaixa uma flecha.",
+  "narracao": "Dois vultos saltam do outro lado do riacho, de lâmina na mão. Um terceiro sobe numa rocha e mira em vocês.",
   "cena": "Trilha da Pedreira",
   "elementos": ["riacho raso", "rocha com musgo", "tronco caído", "mato alto"],
-  "resumo": "O grupo seguiu os rastros dos goblins mata adentro e foi emboscado junto ao riacho.",
+  "resumo": "O grupo seguiu os rastros mata adentro e foi emboscado junto ao riacho.",
   "teste": null,
   "combate": {
-    "inimigos": [{"nome":"Goblin 1","tipo":"goblin","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":3,"y":2},{"nome":"Goblin 2","tipo":"goblin","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":6,"y":2},{"nome":"Goblin Arqueiro","tipo":"goblin","pv":6,"ca":12,"ataque":4,"dano":"1d6+1","des":3,"alcance":"distancia","x":5,"y":0}],
+    "inimigos": [{"nome":"NOME 1","tipo":"ESPÉCIE A","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":3,"y":2},{"nome":"NOME 2","tipo":"ESPÉCIE A","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo","x":6,"y":2},{"nome":"NOME 3","tipo":"ESPÉCIE B","pv":6,"ca":12,"ataque":4,"dano":"1d6+1","des":3,"alcance":"distancia","x":5,"y":0}],
     "mapa": {"descricao":"Trilha estreita na mata, cortada por um riacho raso, com rochas de musgo e um tronco caído","colunas":10,"linhas":14,"terreno":[{"tipo":"agua","x":0,"y":6,"l":10,"a":1,"nome":"Riacho raso"},{"tipo":"obstaculo","x":2,"y":4,"l":2,"a":1,"nome":"Rocha com musgo"},{"tipo":"cobertura","x":6,"y":9,"l":2,"a":1,"nome":"Tronco caído"},{"tipo":"dificil","x":7,"y":3,"l":2,"a":2,"nome":"Mato alto"}]},
     "posicoes": {"a1b2c3d4":{"x":4,"y":12},"e5f6g7h8":{"x":6,"y":13}}
   },
@@ -142,18 +143,18 @@ Exemplo 2 (combate com 3 goblins, um deles arqueiro, e o mapa; os ids dos person
 
 Exemplo 3 (diálogo com NPC + teste de perícia):
 {
-  "narracao": "Odila cruza os braços. — Não pago pelo que não for entregue. Tragam uma prova de que os goblins estão na mina.",
+  "narracao": "Odila cruza os braços. — Não pago pelo que não for entregue. Tragam uma prova de quem está na mina.",
   "cena": null, "elementos": null,
-  "resumo": "Odila propôs um acordo: provas dos goblins na mina em troca de 50 peças de ouro por cabeça.",
+  "resumo": "Odila propôs um acordo: provas de quem tomou a mina em troca de 50 peças de ouro por cabeça.",
   "teste": {"tipo":"pericia","pericia":"Intuição","cd":13,"motivo":"Perceber se Odila esconde algo"},
   "combate": null, "efeitos": [], "itens": [], "novo_dia": false, "ato": null, "ajuste_arco": null, "fim": false
 }
 
 Exemplo 4 (saque depois da luta e uma noite de descanso; ids de exemplo):
 {
-  "narracao": "No bolso do goblin vocês acham duas poções e uma corda. Vocês acampam junto ao riacho e dormem até o sol nascer. De manhã, pegadas pequenas e frescas rodeiam a fogueira e seguem rumo à mina.",
+  "narracao": "No bolso do líder vocês acham duas poções e uma corda. Vocês acampam junto ao riacho e dormem até o sol nascer. De manhã, pegadas pequenas e frescas rodeiam a fogueira e seguem rumo à mina.",
   "cena": "Acampamento no Riacho", "elementos": ["fogueira apagada", "riacho raso", "pegadas frescas rumo à mina"],
-  "resumo": "O grupo venceu a emboscada, saqueou os goblins e descansou à beira do riacho.",
+  "resumo": "O grupo venceu a emboscada, saqueou os vencidos e descansou à beira do riacho.",
   "teste": null, "combate": null, "efeitos": [],
   "itens": [{"alvo":"a1b2c3d4","ganha":{"nome":"Poção de cura","qtd":2,"tipo":"pocao","efeito":"cura 2d4+2","descricao":"Frasco vermelho"}},{"alvo":"e5f6g7h8","ganha":{"nome":"Corda","qtd":1,"tipo":"equipamento","efeito":"","descricao":"15 metros"}}],
   "novo_dia": true, "ato": null, "ajuste_arco": null, "fim": false
@@ -161,16 +162,16 @@ Exemplo 4 (saque depois da luta e uma noite de descanso; ids de exemplo):
 
 Exemplo 5 (tentou usar o que não tem: não acontece, sem teste e sem efeito):
 {
-  "narracao": "Você revira a mochila, mas não há óleo nenhum ali. O goblin aproveita e recua para trás da rocha.",
-  "cena": null, "elementos": null, "resumo": "O grupo luta contra os goblins na trilha.",
+  "narracao": "Você revira a mochila, mas não há óleo nenhum ali. O inimigo aproveita e recua para trás da rocha.",
+  "cena": null, "elementos": null, "resumo": "O grupo luta na trilha.",
   "teste": null, "combate": null, "efeitos": [], "itens": [], "novo_dia": false, "ato": null, "ajuste_arco": null, "fim": false
 }
 
 Exemplo 6 (o objetivo do ato 1 foi cumprido: a história vira para o ato 2, e uma escolha do grupo muda o que vem depois):
 {
-  "narracao": "A grade da jaula cede e os mineiros saem trêmulos. O mais velho agarra o braço de vocês. — Não foram os goblins. Foi a luz verde lá embaixo. Ela fala.",
+  "narracao": "A grade da jaula cede e os mineiros saem trêmulos. O mais velho agarra o braço de vocês. — Não foram os bandidos. Foi a luz verde lá embaixo. Ela fala.",
   "cena": "Galerias da Mina", "elementos": ["jaula aberta", "trilhos de vagonete", "brilho verde ao fundo"],
-  "resumo": "O grupo libertou os mineiros. Eles contam que um cristal verde nas profundezas comanda os goblins.",
+  "resumo": "O grupo libertou os mineiros. Eles contam que um cristal verde nas profundezas comanda os bandidos.",
   "teste": null, "combate": null, "efeitos": [], "itens": [], "novo_dia": false,
   "ato": 2,
   "ajuste_arco": "Os mineiros libertados seguem o grupo e podem ajudar ou atrapalhar no confronto final.",
@@ -183,7 +184,7 @@ Exemplo 6 (o objetivo do ato 1 foi cumprido: a história vira para o ato 2, e um
   "elementos": null ou ["o que está visível e pode ser usado na cena, até 8, curtos"],
   "resumo": "resumo atualizado da história em até 5 frases",
   "teste": null ou {"tipo":"pericia","pericia":"nome exato da perícia","cd":13,"motivo":"curto"} ou {"tipo":"salvaguarda","atributo":"for|des|con|int|sab|car","cd":13,"motivo":"curto"} ou {"tipo":"ataque","ataque":"nome exato de um ataque da ficha de quem age","alvo":"id do inimigo"},
-  "combate": null ou {"inimigos":[{"nome":"Goblin 1","tipo":"espécie da criatura em 1 ou 2 palavras, minúsculas, sem número (goblin, lobo, bandido)","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo|distancia","x":5,"y":2}],"mapa":{"descricao":"str","colunas":10,"linhas":14,"terreno":[{"tipo":"obstaculo|cobertura|dificil|agua|abismo|alto","x":3,"y":5,"l":2,"a":1,"nome":"str"}]},"posicoes":{"id do personagem":{"x":4,"y":12}}},
+  "combate": null ou {"inimigos":[{"nome":"str","tipo":"espécie da criatura em 1 a 3 palavras, minúsculas, sem número","pv":7,"ca":13,"ataque":4,"dano":"1d6+2","des":2,"alcance":"corpo|distancia","x":5,"y":2}],"mapa":{"descricao":"str","colunas":10,"linhas":14,"terreno":[{"tipo":"obstaculo|cobertura|dificil|agua|abismo|alto","x":3,"y":5,"l":2,"a":1,"nome":"str"}]},"posicoes":{"id do personagem":{"x":4,"y":12}}},
   "efeitos": [] ou [{"alvo":"id do personagem","cura":"1d8+3"} ou {"alvo":"id","dano":"2d6"}] — dano e cura que vêm da história (armadilha, veneno, um curandeiro NPC), nunca de item ou magia que o personagem não tem; no combate, o alvo do dano pode ser o id de um inimigo (lustre que cai, barril que explode), e o código diz se ele cai,
   "itens": [] ou [{"alvo":"id","ganha":{"nome":"str","qtd":1,"tipo":"pocao|rapido|equipamento|municao|outro","efeito":"cura NdM+K ou vazio","descricao":"str"}} ou {"alvo":"id","perde":{"nome":"str","qtd":1}} ou {"alvo":"id de quem usa","usa":{"nome":"item de cura da ficha","em":"id de quem recebe"}}],
   "novo_dia": false, ou true quando a história passa uma noite ou um dia (só fora de combate),
@@ -463,7 +464,7 @@ function arcoPublico(mesa) {
 }
 
 /** Prompt que pede à IA o arco de uma aventura nova. */
-function promptArco({ tema, duracao, fichas, tom, vetos, desejos, semente, tempero, idioma }) {
+function promptArco({ tema, duracao, fichas, tom, vetos, desejos, semente, tempero, idioma, criaturas = [], evitar = [] }) {
   const t = T.temaPorId(tema?.id || tema);
   const d = DURACAO_TEXTO[T.duracaoValida(duracao)];
   const grupo = (fichas || []).map((f) => {
@@ -502,7 +503,7 @@ COMO MONTAR O ARCO:
 VARIEDADE E ORIGINALIDADE:
 - Fuja do óbvio: nada de "um velho misterioso contrata vocês numa taverna" (a não ser que o tema peça muito), nada de vilão que é mau só por ser.
 - Crie nomes próprios originais, sonoros e fáceis de dizer em voz alta (o jogo é narrado por voz).
-- Propriedade intelectual: se o tema é inspirado numa obra protegida, use mundo, nomes, lugares e personagens ORIGINAIS que lembrem o clima dela — nunca personagens, lugares, feitiços, objetos ou termos próprios da obra. Figuras de domínio público citadas no tema podem aparecer.
+${criaturas.length ? `- Criaturas para os combates das cenas: use de 2 a 4 destas, em lugares diferentes, em vez das mais batidas: ${criaturas.join(", ")}.\n` : ""}${evitar.length ? `- Aventuras que já existem neste tema (faça outra bem diferente: outro tipo de vilão, de lugar e de problema, sem reaproveitar nomes): ${evitar.join(" | ")}.\n` : ""}- Propriedade intelectual: se o tema é inspirado numa obra protegida, use mundo, nomes, lugares e personagens ORIGINAIS que lembrem o clima dela — nunca personagens, lugares, feitiços, objetos ou termos próprios da obra. Figuras de domínio público citadas no tema podem aparecer.
 - Escreva em português do Brasil.
 
 Responda SOMENTE com JSON neste formato:
@@ -572,11 +573,11 @@ function medir(tipo, modelo, uso) {
 // Outros módulos (votação…) acrescentam blocos curtos ao contexto, sem trocar o do melhorias.js
 const extrasDoContexto = [];
 function acrescentarAoContexto(f) { if (typeof f === "function") extrasDoContexto.push(f); }
-function blocoExtra(mesa, fichas) {
+function blocoExtra(mesa, fichas, recentes) {
   let saida = "";
   for (const f of [extraDoContexto, ...extrasDoContexto]) {
     if (!f) continue;
-    try { saida += f(mesa, fichas) || ""; } catch (e) { console.error("[contexto]", e.message); }
+    try { saida += f(mesa, fichas, recentes) || ""; } catch (e) { console.error("[contexto]", e.message); }
   }
   return saida;
 }
@@ -618,7 +619,7 @@ ${c ? `\nEM COMBATE (rodada ${c.rodada}). Inimigos vivos:\n${ini}${situacao}` : 
 ÚLTIMOS ACONTECIMENTOS:
 ${log || "(nenhum ainda)"}
 
-${opcoes.semFormato ? "" : FORMATO}${blocoExtra(mesa, fichas)}${blocoIdioma(mesa.idioma)}`;
+${opcoes.semFormato ? "" : FORMATO}${blocoExtra(mesa, fichas, recentes)}${blocoIdioma(mesa.idioma)}`;
 }
 
 class ErroMestre extends Error {

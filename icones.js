@@ -3,7 +3,7 @@
  *
  * - Inimigos: um ícone por tipo de criatura em cada tema ("classico:goblin"). Quando um combate começa sem o ícone,
  *   ele é gerado em segundo plano (o app mostra as iniciais até chegar). Limite por dia (ICONES_POR_DIA, padrão 40);
- *   ICONES_INIMIGOS=0 desliga. Uma biblioteca dos tipos mais comuns é feita de uma vez por tool/gerar-icones.js.
+ *   ICONES_INIMIGOS=0 desliga. Se já existe o ícone de uma criatura com a mesma aparência, ele serve e nada é gerado. Uma biblioteca dos tipos mais comuns é feita de uma vez por tool/gerar-icones.js.
  * - Itens: feitos de uma vez pelo mesmo script (2 versões para escolher) e servidos em /icones/itens/<nome>.png.
  *
  * A imagem da IA (1024 × 1024, ~1,5 MB) é reduzida para 192 × 192 (imagem-pequena.js) antes de ir para o app.
@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const { reduzirPng } = require("./imagem-pequena");
+const { figuraDoInimigo } = require("./figura3d");
 
 const LADO = 192;
 
@@ -27,6 +28,12 @@ function tipoDoInimigo(i) {
   return String(i?.nome || "Inimigo").replace(/\s+(\d+|[A-Z])$/, "").trim() || "Inimigo";
 }
 const chaveDoInimigo = (temaId, i) => `${temaId || "classico"}:${slug(tipoDoInimigo(i)) || "inimigo"}`;
+
+/** O que a criatura parece ("c:lobo", "h:humano:mago"): tipos com a mesma aparência podem dividir o ícone. "" sem figura. */
+function aparenciaDe(tipo) {
+  const f = figuraDoInimigo({ tipo, nome: tipo });
+  return f?.criatura ? `c:${f.criatura}` : f?.raca ? `h:${f.raca}:${f.classe || ""}` : "";
+}
 
 function promptDoInimigo(tema, i) {
   const tipo = tipoDoInimigo(i);
@@ -115,6 +122,26 @@ function criarIcones(d) {
     db.prepare("INSERT INTO icones (chave, url, nome, t) VALUES (?, ?, ?, ?) ON CONFLICT (chave) DO UPDATE SET url = excluded.url, nome = excluded.nome, t = excluded.t")
       .run(chave, url, String(nome || "").slice(0, 60), Date.now());
     memoria.set(chave, url);
+    parecidos = null;
+  }
+  /**
+   * Ícone já pronto de uma criatura com a mesma aparência, para não gastar IA com cada tipo novo: "lobo atroz" usa o do
+   * lobo, "cavaleiro renegado" o do mercenário do mesmo tema. Bicho e monstro servem de qualquer tema; gente, só do mesmo.
+   */
+  let parecidos = null;
+  function iconeParecido(temaId, ini) {
+    const a = aparenciaDe(tipoDoInimigo(ini));
+    if (!a) return "";
+    if (!parecidos) {
+      parecidos = new Map();
+      for (const l of db.prepare("SELECT chave, url, nome FROM icones WHERE chave NOT LIKE 'item:%' ORDER BY t").all()) {
+        const b = aparenciaDe(l.nome || l.chave.split(":")[1].replace(/-/g, " ")), tema = l.chave.split(":")[0];
+        if (!b || !l.url) continue;
+        if (!parecidos.has(`${tema}|${b}`)) parecidos.set(`${tema}|${b}`, l.url);
+        if (b[0] === "c" && !parecidos.has(b)) parecidos.set(b, l.url);
+      }
+    }
+    return parecidos.get(`${temaId || "classico"}|${a}`) || parecidos.get(a) || "";
   }
   function geradosHoje() {
     const meiaNoite = new Date(); meiaNoite.setHours(0, 0, 0, 0);
@@ -182,7 +209,7 @@ function criarIcones(d) {
     for (const i of combate.inimigos) {
       if (!i || i.icone) continue;
       const chave = chaveDoInimigo(tema?.id, i);
-      const url = iconeDe(chave);
+      const url = iconeDe(chave) || iconeParecido(tema?.id, i);
       if (url) { i.icone = url.startsWith("/") && d.base ? `${d.base()}${url}` : url; mudou = true; continue; }
       if (d.ligado === false || !d.gerarImagem) continue;
       if (d.podeGerar && !d.podeGerar(codigo)) continue;         // mesa no modo grátis: só os ícones que já existem
@@ -192,7 +219,7 @@ function criarIcones(d) {
     return mudou;
   }
 
-  return { iconeDe, guardar, geradosHoje, gerarArquivo, gerarInimigo, completar, pendentes };
+  return { iconeDe, iconeParecido, guardar, geradosHoje, gerarArquivo, gerarInimigo, completar, pendentes };
 }
 
-module.exports = { slug, tipoDoInimigo, chaveDoInimigo, promptDoInimigo, promptDoItem, criarIcones, LADO, ITENS_COMUNS, iconeComum };
+module.exports = { slug, tipoDoInimigo, aparenciaDe, chaveDoInimigo, promptDoInimigo, promptDoItem, criarIcones, LADO, ITENS_COMUNS, iconeComum };
