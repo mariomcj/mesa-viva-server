@@ -46,10 +46,36 @@ test("inimigos: corpo pelo nome; criatura sem modelo vira retrato", () => {
   assert.equal(raca("Ogro"), "troll");
   assert.equal(raca("Drow assassina"), "elfo");
   assert.equal(raca("Guarda da cidade"), "humano");
-  for (const n of ["Lobo atroz", "Cavaleiro esqueleto", "Dragão vermelho", "Drone de vigilância", "Aranha gigante", "Coisa sem nome", ""]) assert.equal(raca(n), null, n);
+  for (const n of ["Urso pardo", "Harpia", "Coisa sem nome", ""]) { assert.equal(raca(n), null, n); assert.equal(F.figuraDoInimigo({ nome: n }).criatura, undefined, n); }
   assert.equal(F.figuraDoInimigo({ nome: "Zumbi" }).zumbi, true);
   assert.ok(F.figuraDoInimigo({ nome: "Dragão vermelho" }).escala > 1);
   assert.equal(F.figuraDoInimigo({ nome: "Arqueiro", alcance: "distancia" }).prefere, "distancia");
+});
+
+test("criaturas: cada bicho com o seu modelo, e gente continua gente", () => {
+  const de = (nome, x) => F.figuraDoInimigo({ nome, ...x }), quem = (n) => de(n).criatura || de(n).raca;
+  const casos = { "Lobo atroz": "lobo", "Dire Wolf": "lobo", Lobisomem: "lobo", "Cão infectado": "cao", Coiote: "raposa", "Aranha gigante": "aranha", "Dragão vermelho": "dragao", "Drone de vigilância": "drone", "Robô de combate": "combate", "Autômato": "mech", "Árvore viva": "arvore", Cascavel: "cobra", "Enxame de morcegos": "morcego", "Gigante de pedra": "golem", "Giant rat": "rato", "Tubarão": "tubarao", "Barata gigante": "inseto", Slime: "gosma",
+    "Cavaleiro esqueleto": "esqueleto", Lich: "esqueleto", Minotauro: "minotauro", Oni: "oni", Fantasma: "humano", "Assassino das sombras": "humano", "Caçador de dragões": "humano", "Rei dos ratos": "humano", "Cultista da serpente": "humano" };
+  for (const n in casos) assert.equal(quem(n), casos[n], n);
+  assert.equal(de("Fantasma").efeito, "fantasma"); assert.equal(de("Espectro").efeito, "sombra"); assert.equal(de("Armadura encantada").oco, true);
+  assert.equal(de("Caçador de dragões").efeito, undefined);
+  assert.equal(de("Lobo").raca, null, "uma página antiga em cache cai no retrato");
+  assert.equal(de("Esqueleto", { alcance: "distancia" }).prefere, "distancia");
+  // dos inimigos comuns de todos os temas, só a harpia ainda usa o retrato
+  const sem = [...new Set(Object.values(require("../icones-biblioteca").INIMIGOS_COMUNS).flat())].filter((n) => !quem(n));
+  assert.deepEqual(sem, ["harpia"]);
+});
+
+test("criaturas: todo modelo citado existe, é leve e tem medida", () => {
+  const pasta = path.join(raiz, "public/mapa3d/criaturas"), ler = (f) => fs.readFileSync(path.join(raiz, f), "utf8");
+  const arquivos = fs.readdirSync(pasta).filter((f) => f.endsWith(".glb")).map((f) => f.slice(0, -4)).sort();
+  const citados = new Set([...ler("figura3d.js").matchAll(/criatura: "(\w+)"/g)].map((m) => m[1])), tela = ler("mapa3d/fontes/criaturas.js"), medidas = ler("mapa3d/fontes/medidas.js");
+  for (const n of citados) assert.ok(arquivos.includes(n), n);
+  for (const n of arquivos) {
+    const b = fs.readFileSync(path.join(pasta, n + ".glb")); assert.equal(b.toString("latin1", 0, 4), "glTF", n); assert.ok(b.length < 700e3, n + " pesado");
+    assert.match(tela, new RegExp(`\\b${n}: \\{[^}]*alt:`), n); assert.match(medidas, new RegExp(`\\b${n}:\\[`), n);
+  }
+  assert.ok(JSON.parse(ler("public/mapa3d/modelos/pecas.json")).pecas.M_ossos, "malha do esqueleto");
 });
 
 test("lugar e hora do mapa", () => {
@@ -68,7 +94,7 @@ test("estado da projeção: a figura vai junto e nada privado escapa", () => {
   assert.equal(f.figura.raca, "elfo");
   assert.ok(!JSON.stringify(f).includes("dívida"));
   const c = P.combatePublico({ id: "c", ordem: [], inimigos: [{ id: "i1", nome: "Lobo", pv: 5, pvMax: 5 }], mapa: { colunas: 8, linhas: 8 } });
-  assert.deepEqual(c.inimigos[0].figura, { raca: null });
+  assert.deepEqual(c.inimigos[0].figura, { raca: null, criatura: "lobo" });
 });
 
 test("a página tem os dois botões, a vista de cima é o padrão e o 3D só carrega quando ligam", () => {

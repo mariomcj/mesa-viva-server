@@ -8,6 +8,7 @@ import { carregarCenario, cenarioPronto, montarMapa, vista3d } from './cenario.j
 import { criarEfeitos } from './efeitos.js';
 import { criarChao } from './chao.js';
 import { corpoDe, Retrato } from './figuras.js';
+import { Criatura } from './criaturas.js';
 import { criarToque } from './toque.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
@@ -45,7 +46,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   const dentro = (x, y) => !!mapa && x >= 0 && y >= 0 && x < mapa.C && y < mapa.L, dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   function nascer(f) {
     const heroi = f.lado === 'pj', cfg = corpoDe(f.figura, f.id, heroi); let p, g = new THREE.Group();
-    try { p = cfg ? new Personagem(cfg) : new Retrato({ nome: f.nome, url: f.imagem, heroi, escala: f.figura?.escala || 1 }); } catch (e) { console.error(e); p = new Retrato({ nome: f.nome, url: f.imagem, heroi }); }
+    try { p = cfg?.criatura ? new Criatura(cfg, { nome: f.nome, url: f.imagem, heroi }) : cfg ? new Personagem(cfg) : new Retrato({ nome: f.nome, url: f.imagem, heroi, escala: f.figura?.escala || 1 }); } catch (e) { console.error(e); p = new Retrato({ nome: f.nome, url: f.imagem, heroi }); }
     const escala = cfg?.escala || 1; if (cfg && escala !== 1) p.raiz.scale.setScalar(escala); g.add(p.raiz);
     const s = new THREE.Mesh(sombraGeo, sombraMat); s.position.y = .01; s.scale.setScalar(p.p.larg * Math.min(1.4, Math.max(.8, p.p.alt * escala / 1.3))); g.add(s); g.position.copy(mapa.pes(f.x, f.y)); cena.add(g);
     const rot = document.createElement('div'), nome = document.createElement('span'), barra = document.createElement('i'), v = document.createElement('b'); rot.className = 'm3Rot ' + (heroi ? 'pj' : 'ini'); nome.textContent = f.nome; barra.append(v); rot.append(nome, barra); rotulos.append(rot);
@@ -83,8 +84,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
     const vistos = new Set();
     for (const f of e.figuras) {
-      vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(cfg); if (a === cfg.longe) q.p.empunhar3(a); } }
-      if (!q) { q = nascer(f); gente.set(f.id, q); } if (!q.cfg) q.p.imagem(f.imagem);
+      vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(cfg); if (a === cfg.longe) q.p.empunhar3(a); } }
+      if (!q) { q = nascer(f); gente.set(f.id, q); } if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y)); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
@@ -231,7 +232,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     for (const e of gente.values()) {
       if (e.p.caido && !e.heroi) { e.morto += dt; if (e.morto > 2.4) e.g.position.y -= dt * .7; e.g.visible = e.morto < 4.6; }
       if (e.g.visible) e.p.atualizar(calmo && !e.p.clipe && !e.p.andando && !e.p.caido ? (Math.abs(e.p.alvoAngulo - e.p.angulo) > .01 ? dt : 0) : dt, cam.az); e.s.visible = !e.p.caido;
-      const queima = Math.max(e.fogo, e.queima && comEfeitos ? .55 : 0); e.fogo = Math.max(0, e.fogo - dt); if (queima > 0 && !calmo && !e.p.caido && Math.random() < queima * dt * 55) fx.fagulhas(e.g.position.clone().add(V(0, Math.random() * e.alt * .7, 0)), 1, PALETA.fogo, { vel: .25, sobe: 1.1, peso: -1.2, raio: .28, vida: .45, tam: .26 });
+      const queima = Math.max(e.fogo, (e.queima || e.p.arde) && comEfeitos ? .55 : 0); e.fogo = Math.max(0, e.fogo - dt); if (queima > 0 && !calmo && !e.p.caido && Math.random() < queima * dt * 55) fx.fagulhas(e.g.position.clone().add(V(0, Math.random() * e.alt * .7, 0)), 1, PALETA.fogo, { vel: .25, sobe: 1.1, peso: -1.2, raio: .28, vida: .45, tam: .26 });
       if (e.dorme && !calmo && Math.random() < dt * 2) fx.fagulhas(topo(e), 1, ['#b9a4ff'], { vel: .1, sobe: .5, peso: -.2, vida: 1.2, tam: .1 });
       const t = naTela(topo(e)); e.tx = t.x; e.ty = t.y; e.rot.style.opacity = e.p.caido ? (e.heroi ? .55 : 0) : 1;
     }

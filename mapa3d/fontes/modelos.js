@@ -19,6 +19,9 @@ export const RACAS = {
   infernal:  { nome: 'Infernal', corpo: 'elfo', alt: 1.03, chifre: 'curvo', cauda: .024, peles: ['#c2504f', '#94446c', '#7450a2', '#d98f7e', '#4f66a4'] },
   goblin:    { nome: 'Goblin', bicho: 'puglin', partes: ['puglin_body', 'puglin_tusks'], alt: .78, peles: [1, 2, 3] },
   diabrete:  { nome: 'Diabrete', bicho: 'imp', partes: ['imp_body', 'imp_chains', 'imp_shorts', 'imp_spikedcollar'], alt: .95, peles: [1, 2, 3] },
+  minotauro: { nome: 'Minotauro', corpo: 'orc', alt: 1.4, forte: 1, chifre: 'touro', cauda: .024, peles: ['#6b4a34', '#54382a'], prop: { pernas: .9, bracos: 1.12, tronco: 1.04, grosso: 1.4, cabeca: 1.12, maos: 1.35 } },
+  oni:       { nome: 'Oni', corpo: 'orc', alt: 1.36, forte: 1, chifre: 'oni', peles: ['#b23a30', '#3d5f8f'], prop: { pernas: .9, bracos: 1.12, tronco: 1.04, grosso: 1.35, cabeca: 1.08, maos: 1.3 } },
+  esqueleto: { nome: 'Esqueleto', corpo: 'humano', alt: 1, ossos: true, peles: ['#d8cdb2', '#c2b594', '#e6dfcd'] },
   troll:     { nome: 'Troll', corpo: 'orc', alt: 1.42, forte: 1, peles: ['#5d8a8c'], prop: { pernas: .84, bracos: 1.2, tronco: 1.05, grosso: 1.45, cabeca: 1, maos: 1.45 } },
 };
 export const JOGAVEIS = ['humano', 'anao', 'elfo', 'halfling', 'meioorc', 'orc', 'draconato', 'gnomo', 'infernal'];
@@ -208,6 +211,12 @@ function fundir(fig, fora, so = null) {
 
 const UMA_MAO = new Set(['espada', 'maca', 'adaga', 'pistola']);
 export const ALTURA = 1.58;   // altura do humano em casas
+// corpo de fantasma (vê-se através), de sombra e de pedra: o mesmo personagem com outro material
+const ENCANTOS = { fantasma: ['#cfe6ff', .5, '#7fb4e6', .55], sombra: ['#0c0a14', .8, '#2a1450', .5], pedra: ['#8b8a84', 1, '#000000', 0] };
+function encantar(raiz, tipo) {
+  const [cor, opaco, luz, forca] = ENCANTOS[tipo]; raiz.traverse((o) => { if (!o.isMesh || o.userData.encanto) return; const brilha = o.material.emissiveIntensity > 1; o.userData.encanto = true; if (brilha) return;
+    o.material = guardado(['encanto', tipo, o.material.uuid].join(), () => new THREE.MeshStandardMaterial({ map: tipo === 'fantasma' ? o.material.map : null, color: cor, roughness: .85, emissive: luz, emissiveIntensity: forca, transparent: opaco < 1, opacity: opaco, side: o.material.side })); if (opaco < 1) o.castShadow = false; });
+}
 export function montar(cfg) {
   const R = RACAS[cfg.raca], s = R.bicho || (cfg.sexo === 'F' ? 'F' : 'M'), E = ESQ[s], forca = R.forte || 0, P = proporcoes(E, R.bicho ? { cabeca: 1, maos: 1 } : R.prop), fig = new THREE.Group(), ossos = E.nomes.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });
   E.nomes.forEach((n, i) => { const k = E.pai[i]; if (k < 0) { b0(ossos[i], P.pos[i], E.q[i]); fig.add(ossos[i]); } else { const iq = E.q[k].clone().invert(); b0(ossos[i], P.pos[i].clone().sub(P.pos[k]).applyQuaternion(iq), iq.multiply(E.q[i])); ossos[k].add(ossos[i]); } });
@@ -218,15 +227,20 @@ export function montar(cfg) {
   const preso = (n, dx = 0, dy = 0, dz = 0, escala = 1) => { const i = E.i[n], g = new THREE.Group(), q = E.q[i].clone().invert(); g.quaternion.copy(q); g.position.set(dx, dy, dz).applyQuaternion(q); g.scale.setScalar(escala); ossos[i].add(g); return g; };
   const O = (n) => P.pos[E.i[n]], cor = cfg.roupa, cab = P.esc[E.i.Head].x, gr = R.prop?.grosso || 1; let cauda = null, capa = null;
   if (R.bicho) vestir(costurar(E, P, 0, R.partes), guardado('bicho' + R.bicho + cfg.pele, () => new THREE.MeshStandardMaterial({ map: textura(R.bicho + '_' + cfg.pele), roughness: .75 })));
-  else {
+  else if (R.ossos) {   // só os ossos, com duas brasas nos olhos
+    vestir(costurar(E, P, 0, ['M_ossos']), liso(cfg.pele, { rug: .7 })); const rosto = preso('Head', 0, 0, 0, cab);
+    for (const x of [-1, 1]) por(rosto, geo('Sphere', .014, 8, 6), liso(cfg.olhos || '#7fd0ff', { brilho: 2.2 }), [x * .034, .108, .046]);
+    if (cfg.coroa) { por(rosto, geo('Torus', .098, .01, 6, 24), OURO(), [0, .185, -.012], [PI / 2 - .12, 0, 0], [.88, 1.08, 1.6]); for (let i = 0; i < 8; i++) por(rosto, geo('Cone', .014, .06, 4), OURO(), [Math.cos(i * PI / 4) * .086, .22 + Math.sin(i * PI / 4) * .012, Math.sin(i * PI / 4) * .105 - .012]); }
+    if (cfg.manto) { const cint = O('pelvis').y + .1; vestir(tubo(E, 7, 24, (f, a) => { const o = 1 + .07 * Math.sin(a * 7) * f, r = f ** .85; return [Math.cos(a) * (.16 + .15 * r) * o, cint - (cint - .16 - .05 * Math.sin(a * 11)) * f, Math.sin(a) * (.13 + .15 * r) * o + .01]; }, (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = Math.max(0, f - .12); return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e], ['thigh_r', b * (1 - e)]]; }), PANO(cor)); }
+  } else {
     const T = { ...ROUPAS[cfg.classe], ...(s === 'F' && ROUPAS[cfg.classe].F) }, cabeca = R.cabeca || R.corpo, dragao = R.cabeca === 'draconato', capuz = cfg.classe === 'ladino' && cfg.cabeca, pele = pintado(dragao ? 'pele_draconato' : `pele_${R.corpo}_${s}`, cfg.pele, { rug: dragao ? .55 : .7 }), corCab = cfg.corCabelo;
-    vestir(costurar(E, P, forca, T.corpo.map((x) => `${s}_${x === 'cabeca' ? cabeca : R.corpo}_${x}`)), pele);
-    vestir(costurar(E, P, 0, [`${s}_${R.corpo}_olhos`]), guardado('olho' + R.corpo, () => new THREE.MeshStandardMaterial({ map: textura({ elfo: 'olho_verde', orc: 'olho_orc', humano: 'olho_castanho' }[R.corpo]), roughness: .25 })));
+    vestir(costurar(E, P, forca, T.corpo.map((x) => `${s}_${x === 'cabeca' ? cabeca : R.corpo}_${x}`)), cfg.oco ? liso('#07080c', { rug: 1 }) : pele);
+    vestir(costurar(E, P, 0, [`${s}_${R.corpo}_olhos`]), cfg.oco ? liso('#7fd0ff', { brilho: 2.5 }) : guardado('olho' + R.corpo, () => new THREE.MeshStandardMaterial({ map: textura({ elfo: 'olho_verde', orc: 'olho_orc', humano: 'olho_castanho' }[R.corpo]), roughness: .25 })));
     for (const tipo of ['placas', 'couro', 'simples']) { if (!T[tipo]) continue; const l = T[tipo].map((x) => `${s}_${tipo === 'simples' ? 'simples' : 'couro'}_${x}`); if (capuz && tipo === 'couro') l.push(`${s}_couro_hood`); vestir(costurar(E, P, forca, l), pintado(tipo, cor, { mascara: true, metal: tipo === 'placas' ? .45 : 0, rug: tipo === 'placas' ? .45 : .85 })); }
     // cabelo, sobrancelha e barba
     const H = E.pos[E.i.Head], um = [], dois = [], tres = [];
-    if (R.corpo === 'humano') (s === 'M' ? um : dois).push(`${s}_humano_sobrancelha`);
-    if (!dragao && !capuz) { const c = cfg.cabelo, chapeu = cfg.cabeca && ['mago', 'guerreiro'].includes(cfg.classe) && c !== 'careca' ? (c === 'longo' || c === 'raca' ? c : 'raspado') : c; if (chapeu === 'raspado' || chapeu === 'curto') um.push(`${s}_cab_${chapeu}`); else if (chapeu === 'longo' || chapeu === 'coques') dois.push(`${s}_cab_${chapeu}`); else if (chapeu === 'raca') tres.push(`${s}_${R.corpo === 'orc' ? 'orc' : 'elfo'}_cabelo`); }
+    if (R.corpo === 'humano' && !cfg.oco) (s === 'M' ? um : dois).push(`${s}_humano_sobrancelha`);
+    if (!dragao && !capuz && !cfg.oco) { const c = cfg.cabelo, chapeu = cfg.cabeca && ['mago', 'guerreiro'].includes(cfg.classe) && c !== 'careca' ? (c === 'longo' || c === 'raca' ? c : 'raspado') : c; if (chapeu === 'raspado' || chapeu === 'curto') um.push(`${s}_cab_${chapeu}`); else if (chapeu === 'longo' || chapeu === 'coques') dois.push(`${s}_cab_${chapeu}`); else if (chapeu === 'raca') tres.push(`${s}_${R.corpo === 'orc' ? 'orc' : 'elfo'}_cabelo`); }
     if (um.length) vestir(costurar(E, P, 0, um), pintado('cabelo_1', corCab, { claro: 1.3 })); if (dois.length) vestir(costurar(E, P, 0, dois), pintado('cabelo_2', corCab, { claro: 1.3 })); if (tres.length) vestir(costurar(E, P, 0, tres), pintado('cabelo_3', corCab, { claro: 1.5 }));
     if (cfg.barba !== 'nenhuma' && !dragao) vestir(costurar(E, P, 0, [`${s}_cab_barba`], cfg.barba === 'longa' ? (v) => { const y = H.y + .005 - v.y; if (y > 0) { v.y -= y * 2.3; v.z += y * .35; v.x *= 1 - Math.min(.5, y * 2.2); } } : null), pintado('cabelo_1', corCab, { claro: 1.3 }));
     // pano solto: túnica, tabardo, avental e faixa
@@ -241,6 +255,8 @@ export function montar(cfg) {
     const topo = preso('Head', 0, 0, 0, cab), chifre = '#e9dfc6';
     if (R.chifre === 'tras') for (const x of [-1, 1]) { por(topo, geo('Cone', .026, .2, 8), liso(chifre), [x * .068, .2, -.06], [-1.05, 0, x * -.22]); por(topo, geo('Cone', .016, .1, 6), liso(chifre), [x * .1, .12, -.03], [-1.2, 0, x * -.7]); }
     if (R.chifre === 'curvo') for (const x of [-1, 1]) { const c = grupo(topo, [x * .055, .175, .055], [0, x * -.5, 0]); por(c, geo('Torus', .085, .017, 7, 12, 2.1), liso('#40302e'), [0, .02, -.085], [0, PI / 2, .4]); }
+    if (R.chifre === 'touro') for (const x of [-1, 1]) { por(topo, geo('Cylinder', .026, .034, .13, 8), liso(chifre), [x * .13, .175, .01], [0, 0, x * -1.35]); por(topo, geo('Cone', .026, .2, 8), liso(chifre), [x * .205, .275, .02], [.1, 0, x * -.16]); }
+    if (R.chifre === 'oni') for (const x of [-1, 1]) por(topo, geo('Cone', .024, .16, 8), liso(chifre), [x * .055, .27, .075], [.35, 0, x * -.2]);
     if (cfg.cabeca) {
       if (cfg.classe === 'guerreiro') { por(topo, geo('Sphere', .128, 20, 12, 0, PI * 2, 0, PI * .55), ACO(), [0, .105, .005], [-.1, 0, 0], [.93, 1.08, 1.06]); por(topo, geo('Torus', .121, .013, 8, 26), OURO(), [0, .092, .008], [PI / 2 - .1, 0, 0], [.95, 1.08, 1]); por(topo, geo('Box', .02, .1, .014), ACO(), [0, .06, .138]); for (let i = 0; i < 7; i++) por(topo, geo('Sphere', .035, 8, 6), PANO(cor), [0, .235 - Math.abs(i - 2) * .013, .075 - i * .036], [0, 0, 0], [.55, 1.5, 1]); }
       if (cfg.classe === 'mago') { const c = grupo(topo, [0, .155, -.016], [-.27, 0, 0]), m = PANO(cor); por(c, geo('Cylinder', .12, .205, .03, 28, 1), m, [0, .02, 0]); por(c, geo('Cylinder', .068, .127, .19, 20), m, [0, .115, 0]); por(c, geo('Cylinder', .03, .069, .15, 16), m, [0, .275, -.018], [-.25, 0, 0]); por(c, geo('Cone', .031, .15, 12), m, [0, .4, -.075], [-.8, 0, 0]); por(c, geo('Cylinder', .118, .13, .035, 24), OURO(), [0, .045, 0]); }
@@ -250,9 +266,9 @@ export function montar(cfg) {
     }
     if (R.cauda) { const o = O('pelvis'), g = grupo(preso('pelvis', 0, .02, -.1)); cauda = []; let p = g; const c = R.cauda, m = R.cabeca ? pele : liso(cfg.pele, { rug: .7 }); for (let i = 0; i < 9; i++) { const q = grupo(p, i ? [0, 0, -.095] : [0, 0, 0], [i < 5 ? -.2 : .18, 0, 0]); por(q, geo('Sphere', 1, 10, 8), m, [0, 0, -.045], [0, 0, 0], [c * (1 - i * .09), c * (1 - i * .09), .075]); cauda.push(q); p = q; } if (!R.cabeca) por(p, geo('Cone', .045, .1, 4), m, [0, 0, -.12], [-PI / 2, 0, 0], [1, 1, .4]); cauda[0].rotation.x = -.75; void o; }
   }
-  fundir(fig, new Set([capa, cauda?.[0]]));
+  fundir(fig, new Set([capa, cauda?.[0]])); if (cfg.efeito) encantar(fig, cfg.efeito);
   /** As armas de um tipo nas mãos, prontas para mostrar e esconder (quem tem arco e espada troca na hora). */
-  const m = P.esc[E.i.hand_r].x, armas = new Map(), porArma = (tipo) => { if (!armas.has(tipo)) { const d = preso('hand_r', -.085 * m, -.028 * m, .012, Math.sqrt(m)), e = preso('hand_l', .085 * m, -.028 * m, .012, Math.sqrt(m)), b = preso('lowerarm_l'), c = preso('spine_03'), nos = [d, e, b, c]; armar(tipo, d, e, b, c, cfg.escudo && UMA_MAO.has(tipo)); fundir(fig, new Set(), nos); armas.set(tipo, { nos, d, e, giroD: d.quaternion.clone(), giroE: e.quaternion.clone() }); } return armas.get(tipo); };
+  const m = P.esc[E.i.hand_r].x, armas = new Map(), porArma = (tipo) => { if (!armas.has(tipo)) { const d = preso('hand_r', -.085 * m, -.028 * m, .012, Math.sqrt(m)), e = preso('hand_l', .085 * m, -.028 * m, .012, Math.sqrt(m)), b = preso('lowerarm_l'), c = preso('spine_03'), nos = [d, e, b, c]; armar(tipo, d, e, b, c, cfg.escudo && UMA_MAO.has(tipo)); fundir(fig, new Set(), nos); if (cfg.efeito) nos.forEach((n) => encantar(n, cfg.efeito)); armas.set(tipo, { nos, d, e, giroD: d.quaternion.clone(), giroE: e.quaternion.clone() }); } return armas.get(tipo); };
   const bruta = O('Head').y + .22 * cab, alt = R.alt * ALTURA; fig.scale.setScalar(alt / bruta);
   return { fig, ossos, E, k: s, porArma, armas, P, alt, capa, cauda, malhas, esq, larg: gr };
 }
@@ -303,6 +319,7 @@ export class Personagem {
   agora() {
     const k = this.clipe; if (this.caido) { this.tq ??= 0; return ['Death01', Math.min(2.39, this.tq), false, 'morte']; }
     if (k) { const p = k.partes.find((x) => k.t < x.fim) || k.partes.at(-1); return [p.n, p.a + (Math.min(k.t, p.fim) - p.ini) * p.v, false, p.n + p.ini + k.c.hits]; }
+    if (this.andando && this.cfg.efeito === 'fantasma') return ['Idle_Loop', this.t, true, 'desliza'];
     if (this.andando) { const z = this.cfg.raca === 'troll'; return z ? ['Walk_Loop', this.t * 1.5, true, 'anda'] : ['Jog_Fwd_Loop', this.t * (this.p.alt < 1.1 ? 1.25 : 1.05), true, 'anda']; }
     if (this.descanso) return ['Idle_Loop', this.t, true, 'descanso'];   // luta ganha: baixa a guarda
     const n = PARADO[this.arma] || 'Idle_Loop'; return [n, this.t, true, n];
@@ -320,7 +337,7 @@ export class Personagem {
     this.bracos(); this.empunhar(dt);
     let d = this.alvoAngulo - this.angulo; d = Math.atan2(Math.sin(d), Math.cos(d)); this.angulo += d * (1 - Math.exp(-dt * 11)); this.giro.rotation.y = this.angulo + (this.clipe?.c.roda ? suave(Math.min(1, Math.max(0, (this.clipe.t - .15) / .55))) * PI * 2 : 0);
     // passo à frente no golpe de perto e desvio para o lado
-    const q = this.clipe, g = q ? Math.sin(PI * Math.min(1, q.t / q.dur)) : 0, perto = q && ['golpe', 'pesada', 'estocadas', 'estocada', 'socos', 'garra', 'giro'].some((x) => CLIPES[x] === q.c); this.pose.z += ((perto ? g * .2 : 0) - this.pose.z) * Math.min(1, dt * 14); this.pose.x += ((q?.c.desvia ? g * q.c.desvia : 0) - this.pose.x) * Math.min(1, dt * 14); this.p.fig.position.set(this.pose.x, 0, this.pose.z); this.p.fig.rotation.z = -this.pose.x * .8;
+    const q = this.clipe, g = q ? Math.sin(PI * Math.min(1, q.t / q.dur)) : 0, perto = q && ['golpe', 'pesada', 'estocadas', 'estocada', 'socos', 'garra', 'giro'].some((x) => CLIPES[x] === q.c); this.pose.z += ((perto ? g * .2 : 0) - this.pose.z) * Math.min(1, dt * 14); this.pose.x += ((q?.c.desvia ? g * q.c.desvia : 0) - this.pose.x) * Math.min(1, dt * 14); this.p.fig.position.set(this.pose.x, this.cfg.efeito === 'fantasma' && !this.caido ? .16 + Math.sin(this.t * 1.8) * .05 : 0, this.pose.z); this.p.fig.rotation.z = -this.pose.x * .8;
     this.p.cauda?.forEach((x, i) => { x.rotation.y = Math.sin(this.t * 1.9 - i * .55) * .13; });
   }
   /** Cajado em pé, arco na vertical ao atirar e capa que pende para baixo mesmo com o corpo inclinado. */

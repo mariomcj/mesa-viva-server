@@ -1,5 +1,6 @@
 // De quem está na luta para o corpo no mapa: a aparência de cada um e a peça com o retrato, para as criaturas sem modelo.
 import * as THREE from 'three';
+import { CRIATURAS } from './criaturas.js';
 import { RACAS, CLASSES, CORES_CABELO, CORES_ROUPA, temRacas } from './modelos.js';
 
 const PI = Math.PI;
@@ -8,13 +9,14 @@ export function sorteDe(id) { let h = 2166136261; for (const c of String(id)) h 
 
 /** Configuração do corpo, ou null quando a criatura vira a peça com o retrato. */
 export function corpoDe(f, id, heroi) {
+  if (f && f.criatura && CRIATURAS[f.criatura]) return { criatura: f.criatura, base: 'garras', cor: f.cor, brilho: f.brilho, vidro: !!f.vidro, arde: !!f.arde, grupo: f.grupo, semCabeca: !!f.semCabeca, lento: !!f.lento, escala: f.escala || 1 };
   if (!f || !RACAS[f.raca]) return null; const R = RACAS[f.raca], s = sorteDe(id); if (R.bicho && !temRacas()) return null;
   const classe = CLASSES[f.classe] || f.classe === 'bruto' ? f.classe : 'guerreiro', sexo = f.sexo === 'F' && classe !== 'bruto' ? 'F' : 'M', de = (l, i) => l[Math.min(l.length - 1, i)];
-  if (R.bicho) return { raca: f.raca, sexo: 'M', classe, arma: f.corpo || 'garras', pele: de(R.peles, s(R.peles.length)), base: f.corpo || 'garras', longe: f.distancia, escala: f.escala || 1 };
+  if (R.bicho) return { raca: f.raca, sexo: 'M', classe, arma: f.corpo || 'garras', pele: de(R.peles, s(R.peles.length)), base: f.corpo || 'garras', longe: f.distancia, efeito: f.efeito, escala: f.escala || 1 };
   const peles = R.peles, iPele = f.linhagem ? { fogo: 0, raio: 1, veneno: 2, luz: 3, gelo: 4, sombra: 5 }[f.linhagem] ?? 0 : f.pele ?? (heroi ? s(Math.min(3, peles.length)) : s(peles.length));
   const barba = sexo === 'F' ? 'nenhuma' : f.barba || R.barba || ['nenhuma', 'curta', 'nenhuma', 'curta', 'longa'][s(5)], cabelo = f.cabelo || (f.raca === 'orc' ? 'raca' : sexo === 'F' ? ['longo', 'coques', 'longo'][s(3)] : ['curto', 'raspado', 'curto', 'longo'][s(4)]);
   const roupa = heroi || !CLASSES[classe] ? CORES_ROUPA[s(CORES_ROUPA.length)] : ['#33363d', '#5b2f2a', '#3b4636', '#4a3b2c', '#3d2f4d'][s(5)];
-  return { raca: f.raca, sexo, classe, pele: f.zumbi ? '#8d9b7a' : f.palido ? '#d9d3cf' : de(peles, iPele), cabelo, corCabelo: f.corCabelo || (f.zumbi ? '#3a352c' : CORES_CABELO[s(f.raca === 'elfo' ? 7 : 6)]), barba, roupa: heroi && s(2) ? CLASSES[classe].roupa : roupa, cabeca: classe === 'guerreiro' ? !!f.elmo : classe !== 'bruto' && (heroi || s(3) > 0), escudo: !!f.escudo,
+  return { raca: f.raca, sexo, classe, pele: f.mumia ? '#c9b78c' : f.zumbi ? '#8d9b7a' : f.palido ? '#d9d3cf' : de(peles, iPele), cabelo, corCabelo: f.corCabelo || (f.zumbi ? '#3a352c' : CORES_CABELO[s(f.raca === 'elfo' ? 7 : 6)]), barba, roupa: heroi && s(2) ? CLASSES[classe].roupa : roupa, cabeca: classe === 'guerreiro' ? !!f.elmo : classe !== 'bruto' && (heroi || s(3) > 0), escudo: !!f.escudo, efeito: f.efeito, oco: !!f.oco, manto: !!f.manto, coroa: !!f.coroa, olhos: f.olhos,
     arma: f.corpo || 'espada', base: f.corpo || 'espada', longe: f.distancia, escala: f.escala || 1 };
 }
 
