@@ -27,6 +27,7 @@ const PALAVRAS = { mina: "mina minas mine mines", caverna: "caverna cavernas gru
   cidade: "cidade praca mercado city market square", vila: "vila aldeia vilarejo taverna taberna estalagem fazenda casa rua beco village tavern inn farm house street alley" };
 const TIPO_DA_PALAVRA = new Map(Object.entries(PALAVRAS).flatMap(([t, s]) => s.split(" ").map((p) => [p, t])));
 const DENTRO_DA_CIDADE = new Set(["templo", "cemiterio", "torre", "castelo", "porto", "ponte", "estrada", "vila", "cidade"]);   // cena que pode ser um canto da própria cidade
+const COMODO = new Set("sala salao quarto corredor entrada saida porao telhado interior escritorio cozinha andar patio room hall hallway corridor entrance basement rooftop kitchen office floor courtyard".split(" "));
 const ehPovoado = (l) => l.tipo === "vila" || l.tipo === "cidade" || l.tipo === "porto";
 
 const palavras = (s) => chave(s || "").split(/[^a-z0-9]+/).filter(Boolean);
@@ -78,7 +79,7 @@ function comecar(mundo, mesa) {
   let lugar = null, nome = "";
   const cena = mesa.fase === "jogo" ? String(mesa.cena || "") : "";
   if (cena) {
-    lugar = acharPeloNome(mundo, cena, null);
+    lugar = acharPeloNome(mundo, cena, null) || porPalavra(mundo.lugares, cena).sort((a, b) => a.nivel - b.nivel)[0] || null;
     if (!lugar) {
       const tipo = tipoDaCena(cena), dela = mundo.lugares.filter((l) => l.tipo === tipo), regiao = mundo.lugares.filter((l) => REGIAO[l.tipo] === REGIAO[tipo]);
       const lista = (dela.length ? dela : tipo ? regiao : []).sort((a, b) => a.nivel - b.nivel).slice(0, 4);   // os menos perigosos do tipo
@@ -118,6 +119,12 @@ function acharPeloNome(mundo, texto, viagem) {
   return melhor;
 }
 
+/** Lugares que têm a primeira palavra da cena no nome ("Hospital Abandonado" → "Hospital Regional"); vazio se ela é um tipo de lugar ou um cômodo. */
+function porPalavra(lugares, cena) {
+  const p = palavras(cena)[0] || "";
+  return p.length < 5 || TIPO_DA_PALAVRA.has(p) || COMODO.has(p) ? [] : lugares.filter((l) => palavras(`${l.nome} ${l.en}`).includes(p));
+}
+
 /** Leva o grupo a um lugar pela estrada. Devolve true se saiu do lugar. */
 function mover(mundo, v, id, dia) {
   if (!mundo.porId.has(id) || id === v.lugar) return false;
@@ -137,7 +144,8 @@ function destino(mundo, v, r, cenaAntes) {
   const citado = acharPeloNome(mundo, cena, v);
   if (citado) return citado.id === v.lugar ? null : citado;
   const tipo = tipoDaCena(cena), aqui = mundo.porId.get(v.lugar);
-  if (!tipo || tipo === aqui.tipo || tipo === "vila" || tipo === "cidade" || (ehPovoado(aqui) && DENTRO_DA_CIDADE.has(tipo))) return null;
+  if (!tipo) { const l = porPalavra(mundo.vizinhos.get(v.lugar).map((x) => mundo.porId.get(x.id)), cena); return l.length === 1 && !porPalavra([aqui], cena).length ? l[0] : null; }
+  if (tipo === aqui.tipo || tipo === "vila" || tipo === "cidade" || (ehPovoado(aqui) && DENTRO_DA_CIDADE.has(tipo))) return null;
   return mundo.vizinhos.get(v.lugar).map((x) => mundo.porId.get(x.id)).find((l) => l.tipo === tipo) || null;
 }
 
@@ -156,14 +164,15 @@ function bloco(mesa, nivel = 1) {
   if (!mundo) return "";
   const v = viagemDe(mundo, mesa), aqui = mundo.porId.get(v.lugar), en = mesa.idioma === "en";
   const linha = (l, extra) => `${l.id} = ${nomeDo(l, v, en)} (${[extra, l.ha, perigo(l, nivel), v.visitas[l.id] ? "já visitado" : ""].filter(Boolean).join("; ")})`;
-  const perto = mundo.vizinhos.get(aqui.id).map((x) => linha(mundo.porId.get(x.id), COMO[x.tipo]));
+  const perto = mundo.vizinhos.get(aqui.id).map((x) => linha(mundo.porId.get(x.id), mundo.como?.[x.tipo] || COMO[x.tipo]));
   const longe = porDistancia(mundo, aqui.id, 3).filter((x) => x.pulos > 1).slice(0, 8).map((x) => `${x.lugar.id} = ${nomeDo(x.lugar, v, en)}`);
   return `\n\nMAPA DO MUNDO (${en ? mundo.en : mundo.nome}; os jogadores veem o grupo andar nele):`
     + `\n- O grupo está em: ${linha(aqui)}`
     + `\n- Dali dá para ir a: ${perto.join(" | ")}`
     + (longe.length ? `\n- Mais longe: ${longe.join(" | ")}` : "")
     + `\nQuando o grupo VIAJAR e chegar a outro lugar do mapa, acrescente ao JSON o campo "lugar": "id do lugar" (só o id, da lista acima), e narre o caminho em uma frase. `
-    + `Taverna, casa, rua, sala ou galeria ficam dentro do lugar atual: aí não mande "lugar". Use os nomes do mapa; se a história pede um lugar que não está nele, use o mais parecido da lista e o que já foi contado continua valendo.`;
+    + (mundo.dentro ? `Salas, ruas e prédios que não estão na lista ficam dentro do lugar atual: aí não mande "lugar". ` : `Taverna, casa, rua, sala ou galeria ficam dentro do lugar atual: aí não mande "lugar". `)
+    + `Use os nomes do mapa; se a história pede um lugar que não está nele, use o mais parecido da lista e o que já foi contado continua valendo.`;
 }
 /** Para a criação da aventura: onde começa e que lugares usar nas cenas. */
 function blocoDoArco(mesa) {

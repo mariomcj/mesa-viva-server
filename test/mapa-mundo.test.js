@@ -50,7 +50,7 @@ async function novaMesa() {
 }
 
 test("mapas: imagem e dados juntos, lugares dentro do desenho, todos ligados, nomes nos dois idiomas", () => {
-  assert.ok(mundo);
+  assert.deepEqual([...V.MUNDOS.keys()].sort(), T.TEMAS.map((t) => t.id).sort(), "todo tema tem mapa");
   for (const m of V.MUNDOS.values()) {
     assert.ok(T.TEMAS.some((t) => t.id === m.id)); assert.ok(fs.existsSync(path.join(__dirname, "../public/mundos", `${m.id}.webp`)));
     assert.equal(m.porId.size, m.lugares.length); assert.ok(m.inicios.length >= 5);
@@ -73,6 +73,16 @@ test("começo: mesas novas em vilas diferentes; mesa antiga no lugar parecido co
   assert.deepEqual(antiga("Vila de Pedravale"), ["vila", "Vila de Pedravale"]);
   assert.deepEqual(antiga("Taverna Javali Cego"), ["vila", undefined]);
   assert.equal(V.comecar(mundo, { codigo: "A", fase: "jogo", cena: "Ruas de Porto Real" }).lugar, "porto-real");
+});
+
+test("cada tema fala do próprio jeito: salto de nave, bairros e cômodos; cena antiga acha o lugar pela primeira palavra", () => {
+  const no = (tema, lugar) => V.bloco({ codigo: "A", tema, fase: "jogo", viagem: { lugar, trilha: [lugar], visitas: {}, nomes: {} } });
+  assert.match(no("opera-espacial", "porto-lumen"), /pela rota de salto/); assert.match(no("saga-viking", "porto-dos-drakkars"), /de drakkar/); assert.match(no("tronos", "porto-coroa"), /pela estrada/);
+  assert.match(no("misterio-mansao", "saguao"), /sala-de-jantar = Sala de Jantar.*Salas, ruas e prédios que não estão na lista/s); assert.match(no("tronos", "porto-coroa"), /Taverna, casa, rua/);
+  const de = (tema, cena) => V.comecar(V.mundoDe(tema), { codigo: "A", fase: "jogo", cena }).lugar;
+  assert.equal(de("ultimos-de-pe", "Hospital Abandonado"), "hospital-regional"); assert.equal(de("misterio-mansao", "Biblioteca Trancada"), "biblioteca"); assert.equal(de("opera-espacial", "Cavernas de Cristal"), "cavernas-de-cristal");
+  const m = V.mundoDe("ultimos-de-pe"), v = { lugar: "delegacia", trilha: ["delegacia"], visitas: {}, nomes: {} }, d = (cena) => V.destino(m, v, { cena }, "")?.id || null;
+  assert.equal(d("Igreja Tomada"), "igreja-da-matriz"); assert.equal(d("Sala de Interrogatório"), null); assert.equal(d("Delegacia às Escuras"), null);
 });
 
 test("andar: pela estrada, passando pelos lugares do caminho; lugar que não existe ou longe demais não move", () => {
@@ -126,7 +136,7 @@ test("mesa de antes do mapa: ganha o lugar parecido na primeira vez que alguém 
   assert.equal((await api("GET", `/api/mesa/${codigo}`)).viagem.aqui, v.aqui);
 });
 
-test("tema sem mapa e MAPA_DO_MUNDO=0: nada muda para a mesa", async () => {
+test("MAPA_DO_MUNDO=0: nada muda para a mesa", async () => {
   const codigo = await novaMesa();
   process.env.MAPA_DO_MUNDO = "0";
   try {
@@ -134,8 +144,6 @@ test("tema sem mapa e MAPA_DO_MUNDO=0: nada muda para a mesa", async () => {
     await api("POST", "/api/agir", { codigo, texto: "Olho em volta." });
     assert.doesNotMatch(prompts.at(-1), /MAPA DO MUNDO/);
   } finally { delete process.env.MAPA_DO_MUNDO; }
-  db.prepare("UPDATE mesas SET tema = 'faroeste' WHERE codigo = ?").run(codigo);
-  assert.equal((await api("GET", `/api/mesa/${codigo}`)).viagem, null);
 });
 
 test("a TV mostra o mapa só fora do combate, com botão no menu, e o endereço do arquivo leva a versão do conteúdo", () => {
