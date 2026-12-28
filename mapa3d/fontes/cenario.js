@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, MOLHADO } from './clima.js';
 
-import { BASE } from './base.js';
+import { BASE, comVersao } from './base.js';
 const PI = Math.PI, aqui = BASE + 'cenario/';
 const T = (tipo, nome, x, y, l = 1, a = 1) => ({ tipo, nome, x, y, l, a });
 
@@ -48,7 +48,7 @@ export const TONS = AMBIENTE;
 // ── carga ──
 let D, BIN; const tex = new Map(), cargas = [], mats = new Map(), pecasGeo = new Map();
 export async function carregarCenario() {
-  const [j, b] = await Promise.all(['pecas.json', 'pecas.bin'].map((n) => fetch(aqui + n).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return n.endsWith('json') ? r.json() : r.arrayBuffer(); })));
+  const [j, b] = await Promise.all(['pecas.json', comVersao('cenario/pecas.bin')].map((n) => fetch(aqui + n).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return n.endsWith('json') ? r.json() : r.arrayBuffer(); })));
   D = j; BIN = b;
 }
 function textura(n, cor = true) {

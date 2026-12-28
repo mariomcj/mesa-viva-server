@@ -2,7 +2,7 @@
 // Medidas em metros na pose T; o tamanho final em casas do mapa sai de ALTURA. O personagem olha para +Z.
 import * as THREE from 'three';
 import { U } from './clima.js';
-import { BASE } from './base.js';
+import { BASE, comVersao } from './base.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion;
 const PELES = ['#f3c3a0', '#dba077', '#b0754c', '#7a4c30', '#4f3020'];
@@ -64,7 +64,7 @@ export async function carregar(aoAndar = () => {}) {
     const partes = [], l = r.body.getReader(); for (;;) { const { done, value } = await l.read(); if (done) break; partes.push(value); lidos += value.length; aoAndar(Math.min(1, lidos / total)); }
     const o = new Uint8Array(partes.reduce((a, b) => a + b.length, 0)); let k = 0; for (const p of partes) { o.set(p, k); k += p.length; } return o; };
   const ler = (j) => JSON.parse(new TextDecoder().decode(j));
-  const [[j, b, a], extra] = await Promise.all([Promise.all(['pecas.json', 'pecas.bin', 'anim.bin'].map((n) => pegar(aqui + n))), Promise.all(['pecas.json', 'pecas.bin'].map((n) => pegar(dasRacas + n))).catch(() => null)]);
+  const [[j, b, a], extra] = await Promise.all([Promise.all(['pecas.json', comVersao('modelos/pecas.bin'), comVersao('modelos/anim.bin')].map((n) => pegar(aqui + n))), Promise.all(['pecas.json', 'pecas.bin'].map((n) => pegar(dasRacas + n))).catch(() => null)]);
   D = ler(j); ANIM = a.buffer; for (const k in D.pecas) D.pecas[k].b = b.buffer;
   if (extra) { const R = ler(extra[0]); for (const k in R.pecas) R.pecas[k].b = extra[1].buffer; Object.assign(D.pecas, R.pecas); Object.assign(D.esqueletos, R.esqueletos); comRacas = true; }
   else for (const k in RACAS) if (RACAS[k].corpo && RACAS[k].corpo !== 'humano') { RACAS[k].corpo = 'humano'; delete RACAS[k].cabeca; }

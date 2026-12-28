@@ -136,3 +136,11 @@ test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não cha
   const versao = require("node:crypto").createHash("sha256").update(js.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
   for (const p of ["mapa3d/app.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
 });
+
+test("modelos: o endereço dos .bin leva a versão do conteúdo (o Cloudflare guarda por horas)", () => {
+  const fs = require("fs"), path = require("path"), base = path.join(__dirname, "../public/mapa3d"), js = fs.readFileSync(path.join(base, "mapa3d.js"), "utf8");
+  for (const f of ["modelos/pecas.bin", "modelos/anim.bin", "cenario/pecas.bin"]) {
+    const v = require("crypto").createHash("sha256").update(fs.readFileSync(path.join(base, f))).digest("hex").slice(0, 8);
+    assert.ok(js.includes(v), `${f} mudou: rode node mapa3d/empacotar.mjs`);
+  }
+});

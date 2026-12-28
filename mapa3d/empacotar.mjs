@@ -3,6 +3,9 @@
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url'; import path from 'node:path'; import fs from 'node:fs'; import { createHash } from 'node:crypto';
 const aqui = path.dirname(fileURLToPath(import.meta.url)), site = path.join(aqui, '../site-landing/'), pede = createRequire(site + 'package.json');
 const { build } = await import('file:///' + path.join(path.dirname(pede.resolve('rolldown/package.json')), 'dist/index.mjs').replace(/\\/g, '/'));
+// O mesmo vale para os .bin: sem a versão no endereço, a lista nova de peças seria lida com o arquivo velho guardado no Cloudflare
+const marca = (f) => createHash('sha256').update(fs.readFileSync(path.join(aqui, '../public/mapa3d', f))).digest('hex').slice(0, 8);
+fs.writeFileSync(path.join(aqui, 'fontes/versoes.js'), '// Gerado por empacotar.mjs\nexport const VERSOES = ' + JSON.stringify(Object.fromEntries(['modelos/pecas.bin', 'modelos/anim.bin', 'cenario/pecas.bin'].map((f) => [f, marca(f)]))) + ';\n');
 await build({ input: path.join(aqui, 'fontes/tv.js'), resolve: { alias: { three: path.join(site, 'node_modules/three/build/three.module.js') } }, transform: { target: 'es2017' },
   output: { file: path.join(aqui, '../public/mapa3d/mapa3d.js'), format: 'iife', minify: true } });
 const saida = path.join(aqui, '../public/mapa3d/mapa3d.js');
