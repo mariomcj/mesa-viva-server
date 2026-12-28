@@ -144,3 +144,22 @@ test("modelos: o endereço dos .bin leva a versão do conteúdo (o Cloudflare gu
     assert.ok(js.includes(v), `${f} mudou: rode node mapa3d/empacotar.mjs`);
   }
 });
+
+test("aparência escolhida na ficha: só o que é válido, por cima do conceito", () => {
+  const { aparenciaValida } = require("../aparencia");
+  const tudo = { cabelo: "longo", corCabelo: "#B8401F", barba: "curta", pele: 2, roupa: "#35508f", adorno: false };
+  assert.deepEqual(aparenciaValida(tudo), { ...tudo, corCabelo: "#b8401f" });
+  for (const ruim of [null, "x", [], 7, undefined]) assert.deepEqual(aparenciaValida(ruim), {});
+  assert.deepEqual(aparenciaValida({ cabelo: "moicano", corCabelo: "red", barba: 1, pele: 9, roupa: "#fff", adorno: "sim", outra: 1 }), {});
+  assert.deepEqual(aparenciaValida({ pele: 0, adorno: true }), { pele: 0 });
+  const f = heroi({ conceito: "Uma ruiva careca", aparencia: { cabelo: "longo" } });
+  assert.equal(f.cabelo, "careca", "o automático continua o mesmo"); assert.deepEqual(f.escolhas, { cabelo: "longo" });
+  assert.equal(heroi({}).escolhas, undefined, "sem escolha a figura sai como antes");
+  assert.deepEqual(R.normalizarFicha({ nome: "Ana" }, "u1").aparencia, {});
+  assert.deepEqual(R.normalizarFicha(R.normalizarFicha({ aparencia: tudo }, "u1"), "u1").aparencia, { ...tudo, corCabelo: "#b8401f" });
+});
+
+test("prévia do personagem: a página carrega a versão atual do mapa 3D", () => {
+  const v = (p) => (fs.readFileSync(path.join(raiz, "public", p), "utf8").match(/mapa3d\.js\?v=(\w+)/) || [])[1];
+  assert.ok(v("mapa3d/previa.html")); assert.equal(v("mapa3d/previa.html"), v("mapa3d/app.html")); assert.equal(v("projecao.html"), v("mapa3d/app.html"));
+});

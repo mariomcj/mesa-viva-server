@@ -2,7 +2,8 @@
 /**
  * Mapa 3D da TV: que corpo, que armas e que cenário a tela mostra. Só escolhe o desenho: não muda regra nenhuma.
  *  - figuraDoHeroi(f): corpo do jogador pela raça, classe, sexo e armas da ficha; cabelo, barba e pele saem do conceito
- *    que o jogador escreveu, quando ele os cita (vão só essas palavras-chave, nunca o texto).
+ *    que o jogador escreveu, quando ele os cita (vão só essas palavras-chave, nunca o texto). O que ele escolheu em
+ *    "Aparência no mapa 3D" da ficha (f.aparencia) vale mais que o conceito.
  *  - figuraDoInimigo(i): corpo do inimigo pelo tipo e pelo nome. Bicho e máquina vão em `criatura` (um modelo de
  *    public/mapa3d/criaturas/); esqueleto, fantasma e minotauro são corpos de gente transformados. O que ainda não tem
  *    modelo (urso, harpia...) vira { raca: null }: a TV mostra a peça com o retrato.
@@ -11,6 +12,7 @@
 const C = require("./catalogo");
 const AN = require("./animacoes");
 const AMB = require("./ambiente-musica");
+const { aparenciaValida } = require("./aparencia");
 
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const RACA = { Humano: "humano", "Anão": "anao", Elfo: "elfo", Halfling: "halfling", "Meio-orc": "meioorc", Orc: "orc", Draconato: "draconato", Gnomo: "gnomo", Infernal: "infernal" };
@@ -56,6 +58,7 @@ function figuraDoHeroi(f, armas = {}) {
   if (classe === "mago" && (!a || a === "bordao")) corpo = "cajado";
   const eq = f.equipados && typeof f.equipados === "object" ? f.equipados : {};
   const r = { raca: RACA[f.raca] || "humano", sexo: f.sexo === "Feminino" ? "F" : "M", classe, corpo, ...(longe ? { distancia: longe } : {}), ...aparencia(f.conceito) };
+  const escolhas = aparenciaValida(f.aparencia); if (Object.keys(escolhas).length) r.escolhas = escolhas;   // por cima do automático, sem mexer no resto
   if (longe && !a && classe !== "mago") r.prefere = "distancia";
   if (/escudo|broquel|rodela|pavese|shield/.test(chave(eq.maos))) r.escudo = true;
   if (eq.cabeca) r.elmo = true;

@@ -282,7 +282,7 @@ test("esquivar: CA +4 contra os ataques até a próxima vez, e depois a condiç�
   assert.match(golpe, /\(esquivando \+4\)/, t.slice(-6).join(" | "));
   assert.match(EN.entradaEmIngles({ tipo: "roll", texto: golpe }).textoEn || EN.traduzir(golpe) || "", /\(dodging \+4\)/);
   assert.ok(t.includes("Mário não está mais esquivando."), t.slice(-6).join(" | "));
-  assert.deepEqual(lerFicha(codigo, mario).status || [], []);
+  assert.deepEqual((lerFicha(codigo, mario).status || []).filter((s) => s.tipo === "esquivando"), []);   // o golpe do inimigo forte pode deixar outra condição
   assert.ok(EN.traduzir("Mário entra em guarda e se esquiva: CA +4 até a próxima vez."));
 });
 

@@ -441,6 +441,7 @@ const FRASES = [
   ["As compras pela Google Play ainda não foram configuradas no servidor.", "Google Play purchases haven't been set up on the server yet."],
   ["Atributos inválidos.", "Invalid attributes."],
   ["Casa inválida.", "Invalid square."],
+  ["Ficha inválida.", "Invalid character sheet."],
   ["Compra inválida.", "Invalid purchase."],
   ["Compre os créditos pela Google Play.", "Buy credits through Google Play."],
   ["Conta não encontrada. Use o e-mail ou o ID do usuário.", "Account not found. Use the email or the user ID."],

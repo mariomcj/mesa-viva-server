@@ -915,7 +915,7 @@ function anotacoesRecebidas(recebida, antiga) {
 }
 
 // Depois de a aventura começar, o jogador só muda aparência e história; o resto muda pela história e por /api/evoluir
-const CAMPOS_LIVRES = ["nome", "sexo", "imagem", "antecedente"];
+const CAMPOS_LIVRES = ["nome", "sexo", "imagem", "antecedente", "aparencia"];
 
 app.post("/api/salvar-ficha", authMw, (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
@@ -933,7 +933,7 @@ app.post("/api/salvar-ficha", authMw, (req, res) => {
   } else {
     // saguão: livre dentro das regras de criação; XP, nível e pendências são do servidor; vida e mana cheias
     const criacao = ultimaCriacao(req.uid);
-    nova = R.normalizarFicha({ ...recebida, xp: antiga?.xp ?? 0, nivel: antiga?.nivel ?? 1, pendencias: antiga?.pendencias ?? null,
+    nova = R.normalizarFicha({ ...recebida, aparencia: recebida.aparencia ?? antiga?.aparencia, xp: antiga?.xp ?? 0, nivel: antiga?.nivel ?? 1, pendencias: antiga?.pendencias ?? null,
       ouro: antiga?.ouro, descanso: antiga?.descanso ?? 0, descansoDia: antiga?.descansoDia ?? 0, status: undefined,
       talentos: antiga?.talentos, subclasse: antiga?.subclasse, redistribuicoes: antiga?.redistribuicoes, equipados: antiga?.equipados,
       pv: undefined, mana: undefined, anotacoes: anotacoesRecebidas(recebida, antiga),
@@ -942,6 +942,14 @@ app.post("/api/salvar-ficha", authMw, (req, res) => {
   db.prepare("INSERT OR REPLACE INTO fichas (codigo, uid, dados) VALUES (?, ?, ?)").run(codigo, req.uid, JSON.stringify(nova));
   broadcast(codigo, "ficha", { uid: req.uid });
   res.json({ ficha: nova });
+});
+
+// Prévia da aparência (0.2.32): o corpo 3D que a ficha em edição teria. Não grava nada e não usa a IA.
+// O id é o da pessoa: o que está no automático é sorteado por ele, igual ao mapa de combate.
+app.post("/api/figura", authMw, (req, res) => {
+  const f = req.body?.ficha;
+  if (!f || typeof f !== "object" || Array.isArray(f)) return erro(res, 400, "Ficha inválida.");
+  res.json({ id: req.uid, figura: require("./projecao").figuraDaFicha(R.normalizarFicha(f, req.uid)) });
 });
 
 app.post("/api/gerar-imagem", authMw, limiteIA, async (req, res) => {

@@ -12,7 +12,7 @@ const saida = path.join(aqui, '../public/mapa3d/mapa3d.js');
 fs.writeFileSync(saida, '/* Mapa 3D do Mesa Viva (fontes em mapa3d/). Inclui three.js r187, licença MIT: ver LICENSE-three.txt */\n' + fs.readFileSync(saida, 'utf8'));
 // O Cloudflare e os aparelhos guardam o .js por horas: a versão no endereço muda junto com o conteúdo
 const versao = createHash('sha256').update(fs.readFileSync(saida)).digest('hex').slice(0, 8);
-for (const p of ['mapa3d/app.html', 'projecao.html']) {
+for (const p of ['mapa3d/app.html', 'mapa3d/previa.html', 'projecao.html']) {
   const f = path.join(aqui, '../public', p), antes = fs.readFileSync(f, 'utf8'), depois = antes.replace(/mapa3d\.js(\?v=\w+)?'/, `mapa3d.js?v=${versao}'`);
   if (depois !== antes) fs.writeFileSync(f, depois);
 }

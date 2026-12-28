@@ -10,6 +10,7 @@ const PG = require("./progressao");
 const EQ = require("./equipamentos");
 const AN = require("./animacoes");
 const AR = require("./area");
+const { aparenciaValida } = require("./aparencia");
 const FJ = require("./forja");          // joias (forja.js não usa regras.js no carregamento)
 
 const ATRIBUTOS = ["for", "des", "con", "int", "sab", "car"];
@@ -752,6 +753,7 @@ function normalizarFicha(dados, uid, conceito) {
       vinculo: safeStr(v.tracos?.vinculo, "", 200),
       defeito: safeStr(v.tracos?.defeito, "", 200),
     },
+    aparencia: aparenciaValida(v.aparencia),   // 0.2.32: cabelo, barba, pele e roupa no mapa 3D ({} = automático)
     dica: safeStr(v.dica, "", 200),
     conceito: conceito || safeStr(v.conceito, "", 300),
     notas: anotacoes,

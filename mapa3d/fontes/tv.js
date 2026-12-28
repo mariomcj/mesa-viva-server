@@ -2,7 +2,7 @@
 // A página (projecao.html) diz o que aconteceu; aqui só se desenha. Nada neste arquivo muda regra.
 import './antigos.js';
 import * as THREE from 'three';
-import { Personagem, carregar, imagensProntas } from './modelos.js';
+import { Personagem, carregar, imagensProntas, GOLPE_DA_ARMA } from './modelos.js';
 import { CLIMAS, criarClima } from './clima.js';
 import { carregarCenario, cenarioPronto, montarMapa, vista3d } from './cenario.js';
 import { criarEfeitos } from './efeitos.js';
@@ -10,6 +10,7 @@ import { criarChao } from './chao.js';
 import { corpoDe, Retrato } from './figuras.js';
 import { Criatura } from './criaturas.js';
 import { criarToque } from './toque.js';
+import { criarPrevia } from './previa.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
 const CORPO = new Set(['lamina', 'pesada', 'estocada', 'chicote', 'punho', 'garra', 'mordida', 'giro', 'toque']), INCLINA = [.74, .82, .9, .98, 1.05];   // do mais deitado ao mais de cima: usa o que melhor enche o espaço livre
@@ -162,7 +163,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   }
   function clipeDe(arma, forma) {
     if (forma === 'giro') return 'giro'; if (forma === 'arremesso' || forma === 'pedra') return 'arremesso'; if (['orbe', 'misseis', 'bola', 'relampago', 'raio', 'queda', 'cone', 'espiritual', 'toque'].includes(forma)) return 'conjurar';
-    return { arco: 'arco', besta: 'besta', pistola: 'besta', mosquete: 'besta', espadona: 'pesada', machado: 'pesada', porrete: 'pesada', bordao: 'pesada', cajado: 'pesada', martelo: 'pesada', adaga: 'estocada', lanca: 'estocada', adagas: 'estocadas', espadas: 'estocadas', punhos: 'socos', garras: 'garra' }[arma] || (forma === 'estocada' ? 'estocada' : 'golpe');
+    return GOLPE_DA_ARMA[arma] || (forma === 'estocada' ? 'estocada' : 'golpe');
   }
   /** Magia sem ataque: cura, bênção, escudo, sono, teletransporte. */
   async function efeito(o) {
@@ -260,4 +261,4 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     // para os testes
     teste: { toque, mao, gente, cena, camera, render, chao, fx, cam, passo, get mapa() { return mapa; }, get nivel() { return nivel; } } };
 }
-window.Mapa3D = { pode, criar };
+window.Mapa3D = { pode, criar, previa: criarPrevia };

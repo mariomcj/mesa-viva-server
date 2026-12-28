@@ -1048,7 +1048,7 @@
     if (!window.Mapa3D) {
       if (m3Script) return;
       aviso3d(tr('Carregando o mapa 3D…', 'Loading the 3D map…'));
-      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=a5d7b2de';
+      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=df7d67ca';
       m3Script.onload = function () { m3Script = null; if (window.Mapa3D) arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); else falhar3d('carga'); };
       m3Script.onerror = function () { m3Script = null; falhar3d('carga'); };
       document.head.appendChild(m3Script);

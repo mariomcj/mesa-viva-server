@@ -5,6 +5,7 @@ import { U } from './clima.js';
 import { BASE, comVersao } from './base.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion;
+// A ordem dos tons de cada raça também está no app (lib/servicos/aparencia.dart): só acrescente no fim.
 const PELES = ['#f3c3a0', '#dba077', '#b0754c', '#7a4c30', '#4f3020'];
 // corpo: modelo de partida. prop: proporções (pernas, braços e tronco em comprimento; grosso; cabeça e mãos)
 export const RACAS = {
@@ -45,6 +46,8 @@ export const ARMAS = {
   porrete: { nome: 'Porrete', clipe: 'pesada', dano: [2, 6, 4] },
   garras: { nome: 'Garras', clipe: 'garra', dano: [2, 4, 2] },
 };
+/** O movimento de cada arma no golpe de perto (o resto usa 'golpe'). */
+export const GOLPE_DA_ARMA = { arco: 'arco', besta: 'besta', pistola: 'besta', mosquete: 'besta', espadona: 'pesada', machado: 'pesada', porrete: 'pesada', bordao: 'pesada', cajado: 'pesada', martelo: 'pesada', adaga: 'estocada', lanca: 'estocada', adagas: 'estocadas', espadas: 'estocadas', punhos: 'socos', garras: 'garra' };
 export const SEXOS = { M: 'Masculino', F: 'Feminino' };
 export const CABELOS = { careca: 'Careca', raspado: 'Raspado', curto: 'Curto', longo: 'Longo', coques: 'Coques', raca: 'Selvagem' };
 export const BARBAS = { nenhuma: 'Sem barba', curta: 'Curta', longa: 'Longa' };
