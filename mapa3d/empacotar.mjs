@@ -5,7 +5,9 @@ const aqui = path.dirname(fileURLToPath(import.meta.url)), site = path.join(aqui
 const { build } = await import('file:///' + path.join(path.dirname(pede.resolve('rolldown/package.json')), 'dist/index.mjs').replace(/\\/g, '/'));
 // O mesmo vale para os .bin: sem a versão no endereço, a lista nova de peças seria lida com o arquivo velho guardado no Cloudflare
 const marca = (f) => createHash('sha256').update(fs.readFileSync(path.join(aqui, '../public/mapa3d', f))).digest('hex').slice(0, 8);
-fs.writeFileSync(path.join(aqui, 'fontes/versoes.js'), '// Gerado por empacotar.mjs\nexport const VERSOES = ' + JSON.stringify(Object.fromEntries(['modelos/pecas.bin', 'modelos/anim.bin', 'cenario/pecas.bin'].map((f) => [f, marca(f)]))) + ';\n');
+// a pasta arte/ (visual detalhado) tem uma versão só para todos os arquivos
+const dirArte = path.join(aqui, '../public/mapa3d/arte'), daArte = createHash('sha256'); for (const t of ['completa', 'leve']) for (const f of fs.readdirSync(path.join(dirArte, t)).sort()) daArte.update(t + '/' + f).update(fs.readFileSync(path.join(dirArte, t, f)));
+fs.writeFileSync(path.join(aqui, 'fontes/versoes.js'), '// Gerado por empacotar.mjs\nexport const VERSOES = ' + JSON.stringify({ ...Object.fromEntries(['modelos/pecas.bin', 'modelos/anim.bin', 'cenario/pecas.bin'].map((f) => [f, marca(f)])), arte: daArte.digest('hex').slice(0, 8) }) + ';\n');
 await build({ input: path.join(aqui, 'fontes/tv.js'), resolve: { alias: { three: path.join(site, 'node_modules/three/build/three.module.js') } }, transform: { target: 'es2017' },
   output: { file: path.join(aqui, '../public/mapa3d/mapa3d.js'), format: 'iife', minify: true } });
 const saida = path.join(aqui, '../public/mapa3d/mapa3d.js');

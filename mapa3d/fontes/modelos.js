@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U } from './clima.js';
 import { BASE, comVersao } from './base.js';
+import { VERSOES } from './versoes.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion;
 // A ordem dos tons de cada raça também está no app (lib/servicos/aparencia.dart): só acrescente no fim.
@@ -75,12 +76,99 @@ export async function carregar(aoAndar = () => {}) {
 }
 const texs = new Map();
 const cargas = [];
-function textura(n) { if (!texs.has(n)) { let ok; cargas.push(new Promise((r) => { ok = r; })); const t = new THREE.TextureLoader().load((TEX_RACAS.has(n) ? dasRacas : aqui) + n + '.webp', ok, undefined, ok); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; texs.set(n, t); } return texs.get(n); }
+function textura(n) { if (!texs.has(n)) { let ok; const chegou = new Promise((r) => { ok = r; }); cargas.push(chegou); const t = new THREE.TextureLoader().load((TEX_RACAS.has(n) ? dasRacas : aqui) + n + '.webp', ok, undefined, ok); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.chegou = chegou; chegou.then(() => { t.pronta = true; }); texs.set(n, t); } return texs.get(n); }
 
 /** Espera as imagens pedidas até agora. */
 export const imagensProntas = () => Promise.all(cargas);
 /** Adianta as imagens que ainda não foram usadas, para a troca de aparência ser imediata. */
 export function adiantar() { for (const n of ['pele_humano_M', 'pele_humano_F', 'pele_elfo_M', 'pele_elfo_F', 'pele_orc_M', 'pele_orc_F', 'pele_draconato', 'cabelo_1', 'cabelo_2', 'cabelo_3', 'olho_castanho', 'olho_verde', 'olho_orc', 'couro', 'placas', 'simples']) textura(n); }
+
+// ── visual detalhado: relevo, brilho e peças modeladas no Blender, em public/mapa3d/arte/ ──
+// Dois tamanhos: 'completa' (ficha e TV) e 'leve' (combate no celular). O corpo nasce com o visual simples e troca quando as
+// peças dele chegam; sem elas (rede ruim, aparelho lento), fica no simples, que continua inteiro neste arquivo.
+const daArte = BASE + 'arte/', ARTE = { completa: {}, leve: {} }, pedidos = new Map(), texA = new Map(); let NV = 'completa';   // NV: o tamanho do corpo que está sendo montado
+const noNivel = (nv, f) => { const antes = NV; NV = nv || antes; try { return f(); } finally { NV = antes; } };
+/** Cada arma do catálogo: [folha, peça, modo]. O tipo de desenho e de golpe vem do servidor (figura3d.js). */
+export const MODELOS = {
+  'Espada longa': ['laminas', 'espada'], 'Espada curta': ['laminas', 'curta'], 'Cimitarra': ['laminas', 'cimitarra'], 'Rapieira': ['laminas', 'rapieira'], 'Espada grande': ['laminas', 'espadona'], 'Adaga': ['laminas', 'adaga'], 'Foice curta': ['laminas', 'foice'],
+  'Machadinha': ['cabos', 'machadinha'], 'Machado de batalha': ['cabos', 'machado'], 'Machado grande': ['cabos', 'machadao'], 'Martelo leve': ['cabos', 'martelo_leve'], 'Martelo de guerra': ['cabos', 'martelo'], 'Malho': ['cabos', 'malho'], 'Picareta de guerra': ['cabos', 'picareta'],
+  'Clava': ['macas', 'clava'], 'Clava grande': ['macas', 'porrete'], 'Maça': ['macas', 'maca'], 'Maça estrela': ['macas', 'estrela'], 'Mangual': ['macas', 'mangual'], 'Chicote': ['macas', 'chicote'], 'Bordão': ['macas', 'bordao'], 'Manoplas': ['macas', 'manopla', 'maos'],
+  'Azagaia': ['hastes', 'azagaia'], 'Lança': ['hastes', 'lanca'], 'Tridente': ['hastes', 'tridente'], 'Alabarda': ['hastes', 'alabarda'], 'Glaive': ['hastes', 'glaive'], 'Pique': ['hastes', 'pique'],
+  'Arco curto': ['tiro', 'arco_curto', 'arco'], 'Arco longo': ['tiro', 'arco_longo', 'arco'], 'Besta leve': ['tiro', 'besta_leve', 'mira'], 'Besta de mão': ['tiro', 'besta_mao', 'mira'], 'Besta pesada': ['tiro', 'besta_pesada', 'mira'], 'Pistola': ['tiro', 'pistola', 'mira'], 'Mosquete': ['tiro', 'mosquete', 'mira'], 'Funda': ['tiro', 'funda'], 'Dardo': ['tiro', 'dardo'], 'Shuriken': ['tiro', 'shuriken'],
+  'Cajado': ['escudos', 'cajado'],
+};
+const PADRAO = { espada: 'Espada longa', espadona: 'Espada grande', espadas: 'Espada curta', adaga: 'Adaga', adagas: 'Adaga', lanca: 'Lança', bordao: 'Bordão', martelo: 'Martelo de guerra', pistola: 'Pistola', mosquete: 'Mosquete', maca: 'Maça', machado: 'Machado de batalha', porrete: 'Clava grande', cajado: 'Cajado', arco: 'Arco longo', besta: 'Besta leve' };
+const ESCUDOS = { redondo: 'escudo', broquel: 'broquel', paves: 'paves' };
+/** As peças do que está nas mãos: [direita, esquerda]. Vale o nome do catálogo que veio na figura; sem ele, a mais comum do tipo. */
+function modelosDe(cfg, tipo) {
+  const n = cfg.nomes || {}, meu = tipo === cfg.base ? n.corpo : tipo === cfg.longe ? n.distancia : null, um = MODELOS[meu] ? meu : tipo === 'machado' && cfg.classe === 'bruto' ? 'Machado grande' : PADRAO[tipo];
+  return [MODELOS[um], tipo === 'adagas' || tipo === 'espadas' ? MODELOS[tipo === cfg.base && MODELOS[n.outra] ? n.outra : um] : null];
+}
+const folhaDo = (cfg) => (cfg.sexo === 'F' ? cfg.classe + '_F' : cfg.classe);
+function precisa(cfg) {
+  const R = RACAS[cfg.raca]; if (!R || R.bicho) return null; const armas = [cfg.base, cfg.longe, cfg.classe === 'mago' ? 'cajado' : null].filter(Boolean).flatMap((t) => modelosDe(cfg, t)).filter(Boolean).map((m) => m[0]), folhas = new Set([...(R.ossos ? [] : [folhaDo(cfg)]), ...armas, ...(cfg.escudo ? ['escudos'] : [])]);
+  const trio = (n) => [n, n + '_n', n + '_o'], figs = [...new Set([...folhas].map((q) => q.replace('_F', '')))].flatMap(trio); if (R.ossos) figs.push('trama_n');
+  else figs.push(...trio('couro'), ...trio('simples'), ...trio('bordado'), 'trama_n', 'cabelo_1', 'cabelo_1_n', 'cabelo_2', 'cabelo_2_n', ...(['guerreiro', 'clerigo'].includes(cfg.classe) ? trio('cota') : []), ...(R.corpo === 'humano' ? [...trio('pele_humano_' + (cfg.sexo === 'F' ? 'F' : 'M')), 'olho_castanho'] : []));
+  const doPacote = R.ossos || R.corpo === 'humano' ? [] : [R.cabeca === 'draconato' ? 'pele_draconato' : `pele_${R.corpo}_${cfg.sexo === 'F' ? 'F' : 'M'}`, R.corpo === 'elfo' ? 'olho_verde' : 'olho_orc', ...(cfg.cabelo === 'raca' ? ['cabelo_3'] : [])];
+  return { folhas: [...folhas], figs, doPacote };
+}
+/** Já dá para montar este corpo com o visual detalhado? */
+const arteNaMao = (cfg, nv) => { const p = precisa(cfg); return !!p && p.folhas.every((q) => ARTE[nv][q]) && p.figs.every((n) => texA.get(nv + '/' + n)?.pronta) && p.doPacote.every((n) => texs.get(n)?.pronta); };
+/** A mesma configuração, já com o visual detalhado se as peças estão aqui. */
+export const comArte = (cfg, nv) => (nv && cfg && !cfg.criatura && arteNaMao(cfg, nv) ? { ...cfg, det: nv } : cfg);
+/** Baixa (uma vez só) as peças e as imagens que este personagem usa. Falha se alguma não vier; a próxima vez tenta de novo. */
+async function prepararArte(cfg, nv) {
+  const p = precisa(cfg); if (!p) throw new Error('sem peças');
+  await Promise.all([...p.folhas.map((q) => folha(nv, q)), ...p.figs.map((n) => noNivel(nv, () => arte(n)).chegou), ...p.doPacote.map((n) => textura(n).chegou)]);
+}
+function folha(nv, q) {
+  const k = nv + '/' + q; if (!pedidos.has(k)) pedidos.set(k, (async () => { const r = await fetch(daArte + k + '.bin?v=' + VERSOES.arte); if (!r.ok) throw new Error(k + ' ' + r.status); ARTE[nv][q] = abrirFolha(await r.arrayBuffer()); })().catch((e) => { pedidos.delete(k); throw e; })); return pedidos.get(k);
+}
+/** Formato em mapa3d/preparo/arte/compactar.py. Peça com nome terminado em _l ganha a do outro lado, espelhada; "so_" marca a que não tem par. */
+function abrirFolha(b) {
+  const h = new DataView(b).getUint32(0, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, h))), z = 4 + h, o = [];
+  for (const d of j.pecas) {
+    const p = new Int16Array(b, z + d.p, d.v * 3), q = new Int16Array(b, z + d.q, d.v * 2), u = new Uint16Array(b, z + d.u, d.v * 2), pos = new Float32Array(d.v * 3), nor = new Float32Array(d.v * 3), uv = new Float32Array(d.v * 2), g = new THREE.BufferGeometry();
+    for (let i = 0; i < d.v; i++) { pos[i * 3] = p[i * 3] * 1e-4; pos[i * 3 + 1] = p[i * 3 + 1] * 1e-4; pos[i * 3 + 2] = p[i * 3 + 2] * 1e-4; uv[i * 2] = u[i * 2] / 65535; uv[i * 2 + 1] = u[i * 2 + 1] / 65535;
+      let x = q[i * 2] / 32767, y = q[i * 2 + 1] / 32767; const w = 1 - Math.abs(x) - Math.abs(y), t = Math.max(-w, 0); x += x >= 0 ? -t : t; y += y >= 0 ? -t : t; const l = Math.hypot(x, y, w) || 1; nor[i * 3] = x / l; nor[i * 3 + 1] = y / l; nor[i * 3 + 2] = w / l; }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute((d.v < 65536 ? new Uint16Array(b, z + d.i, d.t * 3) : new Uint32Array(b, z + d.i, d.t * 3)).slice(), 1));
+    const so = d.n.startsWith('so_'), n = so ? d.n.slice(3) : d.n; o.push([n, g]); if (!so && n.endsWith('_l')) o.push([n.slice(0, -1) + 'r', espelhar(g)]);
+  }
+  return o;
+}
+/** Solta da placa de vídeo as imagens de um tamanho que não se usa mais. */
+export function soltarArte(nv) { for (const [k, x] of texA) if (k.startsWith(nv + '/')) x.dispose(); }
+const peca = (folha, nome) => ARTE[NV][folha]?.find((x) => x[0] === nome)?.[1];
+function espelhar(g) { const e = g.clone(), i = e.index.array; e.scale(-1, 1, 1); for (let k = 0; k < i.length; k += 3) { const x = i[k]; i[k] = i[k + 1]; i[k + 1] = x; } return e; }
+const DE_COR = new Set(['guerreiro', 'ladino', 'mago', 'clerigo', 'artifice', 'monge', 'bruto', 'laminas', 'cabos', 'macas', 'hastes', 'tiro', 'escudos', 'couro', 'simples', 'bordado', 'cota', 'cabelo_1', 'cabelo_2', 'olho_castanho', 'pele_humano_M', 'pele_humano_F']);
+function arte(n) {
+  const k = NV + '/' + n; if (!texA.has(k)) { let x; const chegou = new Promise((sim, nao) => { x = new THREE.TextureLoader().load(daArte + k + '.webp?v=' + VERSOES.arte, () => { x.pronta = true; sim(); }, undefined, () => { texA.delete(k); nao(new Error('sem imagem ' + k)); }); }); chegou.catch(() => {}); x.chegou = chegou; x.flipY = false; if (DE_COR.has(n)) x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = NV === 'leve' ? 4 : 8; texA.set(k, x); } return texA.get(k);
+}
+/** No celular, o material comum: os extras (brilho do pano, verniz do olho) pesam e não aparecem daquele tamanho. */
+const material = (o, extra) => (NV === 'leve' ? new THREE.MeshStandardMaterial(o) : new THREE.MeshPhysicalMaterial({ ...o, ...extra }));
+/** Material com cor, relevo, aspereza, metal e sombra de contato. pano: a cor da roupa entra onde o alfa marca. */
+function rico(n, cor, { pano = false, orm = true, relevo = 1, claro = 1.2, rug = 1, fisico = null, lados = false } = {}) {
+  return guardado(['rico', NV, n, cor, pano, relevo, lados].join(), () => {
+    const m = material({ map: arte(n), normalMap: arte(n + '_n'), color: pano || !cor ? '#fff' : new THREE.Color(cor).multiplyScalar(claro), roughness: rug, metalness: orm ? 1 : 0, side: lados ? THREE.DoubleSide : THREE.FrontSide }, fisico);
+    m.normalScale.set(relevo, -relevo); if (orm) { m.roughnessMap = m.metalnessMap = m.aoMap = arte(n + '_o'); m.aoMapIntensity = 1; }
+    if (pano) { const u = { value: new THREE.Color(cor).multiplyScalar(pano === true ? 1.5 : pano) }; m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.uniforms.uTecido = u; s.fragmentShader = 'uniform vec3 uTecido;\n' + s.fragmentShader.replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); float pano = clamp(tx.a * 2. - 1., 0., 1.); diffuseColor.rgb *= tx.rgb * mix(vec3(' + (n === 'couro' || n === 'simples' ? '.46' : '1.') + '), uTecido, pano);'); }; m.customProgramCacheKey = () => 'tecido-rico' + (n === 'couro' || n === 'simples'); }
+    return m;
+  });
+}
+const TECIDO = (cor, k = 1) => guardado(['trama', NV, cor, k].join(), () => { const m = material({ color: new THREE.Color(cor).multiplyScalar(k), roughness: .92, side: THREE.DoubleSide, vertexColors: true, normalMap: arte('trama_n') }, { sheen: .22, sheenRoughness: .5, sheenColor: new THREE.Color(cor).lerp(new THREE.Color('#fff'), .15) }); m.normalScale.set(.55, -.55); return m; });
+const BORDADO = () => rico('bordado', null, { lados: true, relevo: .8 });
+const CRISTAL = () => guardado('cristal' + NV, () => material({ color: '#58c4ff', emissive: '#1f8fe0', emissiveIntensity: 1.5, roughness: .06, metalness: 0, flatShading: true }, { clearcoat: 1 }));
+const pregas = (a, f) => { const w = Math.sin(a * 10 + 1.5 * Math.sin(a * 2 + .7) + f * .9) + .45 * Math.sin(a * 17 + 2.1 + f * 1.7) + .3 * Math.sin(a * 5 - f * 2.2); return Math.sign(w) * Math.abs(w / 1.5) ** .8; };   // -1 (fundo) a 1 (crista)
+/** Pano com pregas: ponto(f, a, prega) → [x, y, z]; o fundo da prega escurece. */
+function drapear(E, voltas, lados, ponto, peso, { arco = PI * 2, ini = 0, rx = 9, ry = 9, fundo = .5 } = {}) {
+  if (NV === 'leve') { voltas = Math.max(2, Math.round(voltas * .5)); lados = Math.round(lados * .5); }
+  const pos = [], uv = [], cor = [], ji = [], jw = [], idx = [];
+  for (let r = 0; r <= voltas; r++) for (let c = 0; c <= lados; c++) { const f = r / voltas, a = ini + c / lados * arco, p = pregas(a, f), s = 1 - fundo * Math.min(1, f * 1.6 + .15) * Math.max(0, .35 - p) / 1.35; pos.push(...ponto(f, a, p)); uv.push(c / lados * rx, f * ry); cor.push(s, s, s);
+    const w = (peso ? peso(f, a) : [['root', 1]]).filter((x) => x[1] > .001).slice(0, 4), t = w.reduce((x, y) => x + y[1], 0); for (let k = 0; k < 4; k++) { ji.push(w[k] ? E.i[w[k][0]] : 0); jw.push(w[k] ? w[k][1] / t : 0); } if (r < voltas && c < lados) { const i = r * (lados + 1) + c; idx.push(i, i + 1, i + lados + 1, i + 1, i + lados + 2, i + lados + 1); } }
+  const g = new THREE.BufferGeometry(), F = (x, n) => new THREE.Float32BufferAttribute(x, n); g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('color', F(cor, 3)); if (peso) { g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(ji, 4)); g.setAttribute('skinWeight', F(jw, 4)); } g.setIndex(idx); g.computeVertexNormals();
+  if (Math.abs(arco - PI * 2) < 1e-6) { const n = g.attributes.normal; for (let r = 0; r <= voltas; r++) { const i = r * (lados + 1), j = i + lados, x = n.getX(i) + n.getX(j), y = n.getY(i) + n.getY(j), z = n.getZ(i) + n.getZ(j), l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); n.setXYZ(j, x / l, y / l, z / l); } }
+  return g;
+}
 
 // ── esqueletos e animações ──
 const ESQ = {};
@@ -158,6 +246,18 @@ function armar(tipo, dir, esq, bracoE, costas, comEscudo) {
   } else if (tipo === 'punhos') { for (const [m, s] of [[dir, 1], [esq, -1]]) por(m, geo('Cylinder', .044, .047, .13, 12), liso('#e6dcc3'), [s * .1, .005, 0], [0, 0, PI / 2]); }
 }
 
+/** Põe nas mãos as armas detalhadas; sem as peças, o desenho simples. */
+function empunhada(cfg, tipo, d, e, b, c) {
+  const comEscudo = cfg.escudo && UMA_MAO.has(tipo), [um, dois] = cfg.det ? modelosDe(cfg, tipo) : [], M = (f) => rico(f, cfg.roupa, { pano: 1.55, lados: true }), F = cfg.sexo === 'F', esc = comEscudo && cfg.det ? peca('escudos', ESCUDOS[cfg.tipoEscudo] || 'escudo') : null;
+  if (esc) por(b, esc, M('escudos'), [F ? .09 : .12, F ? .092 : .098, 0]); const g = um && peca(um[0], um[1]); if (!g || (dois && !peca(dois[0], dois[1]))) return tipo !== 'arremesso' && armar(tipo, d, e, b, c, comEscudo && !esc);
+  const [folha, nome, modo] = um, mat = M(folha);
+  if (modo === 'arco') { por(e, g, mat); if (cfg.classe !== 'artifice') por(c, peca('tiro', 'aljava'), mat, [-.05, .02, cfg.classe === 'guerreiro' || cfg.classe === 'clerigo' ? -.215 : -.19], [0, 0, -.4]); }
+  else if (modo === 'mira') por(grupo(d, [-.1, .03, .02], [0, -PI / 2, 0]), g, mat);
+  else if (modo === 'maos') { por(d, g, mat); por(e, espelhar(g), mat).userData.fundida = true; }
+  else { por(d, g, mat); if (dois) por(e, peca(dois[0], dois[1]), M(dois[0])); }
+  if (nome === 'cajado') por(d, peca(folha, 'cristal'), CRISTAL());
+}
+
 // ── roupas por classe: peças do pacote + acessórios feitos por código ──
 const ROUPAS = {
   guerreiro: { placas: ['body', 'arms', 'legs', 'boots', 'kneepads', 'pauldron', 'bracer', 'belts'], capa: true, corpo: ['cabeca', 'maos'] },
@@ -195,18 +295,44 @@ function costurar(E, P, forca, lista, deforma) {
 function geometria(pos, nor, uv, ji, jw, idx) {
   const g = new THREE.BufferGeometry(), A = THREE.BufferAttribute; g.setAttribute('position', new A(pos, 3)); if (nor) g.setAttribute('normal', new A(nor, 3)); if (uv) g.setAttribute('uv', new A(uv, 2)); g.setAttribute('skinIndex', new A(ji, 4)); g.setAttribute('skinWeight', new A(jw, 4)); g.setIndex(new A(idx, 1)); if (!nor) g.computeVertexNormals(); return g;
 }
+/** As peças rígidas da roupa numa malha só, cada vértice preso ao seu osso: um desenho por personagem em vez de um por peça. */
+function presas(E, P, lista) {
+  const nv = lista.reduce((a, [, g]) => a + g.attributes.position.count, 0), ni = lista.reduce((a, [, g]) => a + g.index.count, 0), pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), ji = new Uint8Array(nv * 4), jw = new Float32Array(nv * 4), idx = nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni); let b = 0, bi = 0;
+  for (const [osso, g] of lista) {
+    const i = E.i[osso], o = E.pos[i], n = P.pos[i], e = P.esc[i], p = g.attributes.position.array, q = g.attributes.normal.array, t = g.index.array, c = p.length / 3; uv.set(g.attributes.uv.array, b * 2);
+    for (let v = 0; v < c; v++) { const k = (b + v) * 3; pos[k] = (p[v * 3] - o.x) * e.x + n.x; pos[k + 1] = (p[v * 3 + 1] - o.y) * e.y + n.y; pos[k + 2] = (p[v * 3 + 2] - o.z) * e.z + n.z; const x = q[v * 3] / e.x, y = q[v * 3 + 1] / e.y, z = q[v * 3 + 2] / e.z, l = Math.hypot(x, y, z) || 1; nor[k] = x / l; nor[k + 1] = y / l; nor[k + 2] = z / l; ji[(b + v) * 4] = i; jw[(b + v) * 4] = 1; }
+    for (let v = 0; v < t.length; v++) idx[bi + v] = t[v] + b; b += c; bi += t.length;
+  }
+  return geometria(pos, nor, uv, ji, jw, idx);
+}
 /** Tubo de pano ou cauda, já preso aos ossos. anel(f) → {y, z, rx, rz}; peso(f, ângulo) → [[osso, peso], …] */
 function tubo(E, voltas, lados, ponto, peso, arco = PI * 2, ini = 0) {
   const pos = [], ji = [], jw = [], idx = []; for (let r = 0; r <= voltas; r++) for (let c = 0; c <= lados; c++) { const f = r / voltas, a = ini + c / lados * arco; pos.push(...ponto(f, a)); const w = peso(f, a).filter((x) => x[1] > .001).slice(0, 4), t = w.reduce((s, x) => s + x[1], 0); for (let k = 0; k < 4; k++) { ji.push(w[k] ? E.i[w[k][0]] : 0); jw.push(w[k] ? w[k][1] / t : 0); } if (r < voltas && c < lados) { const i = r * (lados + 1) + c, n = i + lados + 1; idx.push(i, n, i + 1, i + 1, n, n + 1); } }
   return geometria(new Float32Array(pos), null, null, new Uint8Array(ji), new Float32Array(jw), new Uint16Array(idx));
 }
 
+/** A pele encolhe por baixo da roupa, para não furar o pano. */
+const entre = (x, a, b) => suave(Math.min(1, Math.max(0, (x - a) / (b - a)))), AFINAR = (F, capuz) => { const by = F ? 1.40 : 1.425, bz = F ? -.082 : -.06, tz = F ? -.05 : -.03, p = F ? .053 : 0, dedo = (v, k) => { v.y = by + (v.y - by) * k; v.z = bz + (v.z - bz) * k; }; return {
+  torso: (v) => { const k = 1 - .11 * entre(1.535 - p - v.y, 0, .05); v.x *= k; v.z = tz + (v.z - tz) * k; },
+  cabeca: (v) => { const f = entre((capuz ? 1.560 : 1.530) - p - v.y, 0, .035); v.x *= 1 - (capuz ? .24 : .10) * f; v.z = tz + (v.z - tz) * (1 - (capuz ? .30 : .16) * f); v.y -= .012 * f; if (capuz) { const g = entre(v.y, 1.69 - p, 1.78 - p), h = F ? -.066 : -.012; v.x *= 1 - .16 * g; v.z = h + (v.z - h) * (1 - .14 * g); v.y -= .020 * g; } },
+  bracos: (v) => dedo(v, .80), antebracos: (v) => dedo(v, .66 + .34 * entre(Math.abs(v.x), F ? .41 : .505, F ? .455 : .555)), manga: (v) => dedo(v, 1 - .10 * entre((F ? .29 : .37) - Math.abs(v.x), 0, .04)),
+  canelas: (v) => { const c = v.x > 0 ? .088 : -.088, z = F ? -.055 : -.035, k = 1 - .10 * entre(v.y, .10, .16); v.x = c + (v.x - c) * k; v.z = z + (v.z - z) * k; } }; };
+/** Desdobra o pano em volta do corpo, em metros, para receber cota de malha ou trama do mesmo tamanho em toda parte. */
+function enrolar(g, passo, braco) {
+  const n = g.toNonIndexed(), p = n.attributes.position, u = new Float32Array(p.count * 2), volta = (r) => Math.max(1, Math.round(2 * PI * r / passo));
+  for (let i = 0; i < p.count; i += 3) { const mx = (Math.abs(p.getX(i)) + Math.abs(p.getX(i + 1)) + Math.abs(p.getX(i + 2))) / 3, b = braco && mx > braco, q = b ? volta(.058) : volta(.155), a = []; for (let k = 0; k < 3; k++) { const x = p.getX(i + k), y = p.getY(i + k), z = p.getZ(i + k); a.push(b ? Math.atan2(z + .06, y - 1.41) / (2 * PI) : Math.atan2(x, z + .02) / (2 * PI)); u[(i + k) * 2 + 1] = (b ? x : y) / passo; }
+    const m = Math.max(...a); for (let k = 0; k < 3; k++) u[(i + k) * 2] = (m - a[k] > .5 ? a[k] + 1 : a[k]) * q; }
+  n.setAttribute('uv', new THREE.BufferAttribute(u, 2)); return n;
+}
+const COTA = () => rico('cota', null, { claro: 1, relevo: 1.1, lados: true }), VEU = (cor, k) => guardado(['veu', NV, cor, k].join(), () => { const m = TECIDO(cor, k).clone(); m.vertexColors = false; return m; });
+/** Corta o cano da bota que fica por baixo da caneleira. */
+function semCano(g) { const p = g.attributes.position, i = g.index.array, n = []; for (let k = 0; k < i.length; k += 3) { const y = Math.max(p.getY(i[k]), p.getY(i[k + 1]), p.getY(i[k + 2])), y2 = Math.min(p.getY(i[k]), p.getY(i[k + 1]), p.getY(i[k + 2])); if (y < .47 && y2 > .165 && Math.abs(p.getX(i[k])) < .25) continue; n.push(i[k], i[k + 1], i[k + 2]); } g.setIndex(n); return g; }
 /** Junta as peças rígidas de cada osso por material: menos trabalho para o celular desenhar. */
 function fundir(fig, fora, so = null) {
   fig.updateMatrixWorld(true); const raizes = so || []; if (!so) fig.traverse((o) => { if (o.isBone) for (const c of o.children) if (!c.isBone) raizes.push(c); });
   for (const r of raizes) {
     const por = new Map(), inv = r.matrixWorld.clone().invert(), ver = (o) => { if (fora.has(o)) return; if (o.isMesh) { if (!por.has(o.material)) por.set(o.material, []); por.get(o.material).push(o); } o.children.forEach(ver); }; ver(r);
-    for (const [m, l] of por) { if (l.length < 2) continue; const ps = [], ns = [];
+    for (const [m, l] of por) { if (l.length < 2 || m.map) continue; const ps = [], ns = [];
       for (const o of l) { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(inv.clone().multiply(o.matrixWorld)); ps.push(g.attributes.position.array); ns.push(g.attributes.normal.array); o.removeFromParent(); }
       const junta = (a) => { const s = new Float32Array(a.reduce((x, y) => x + y.length, 0)); let k = 0; for (const x of a) { s.set(x, k); k += x.length; } return new THREE.BufferAttribute(s, 3); }, g = new THREE.BufferGeometry(); g.setAttribute('position', junta(ps)); g.setAttribute('normal', junta(ns)); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.userData.fundida = true; r.add(o); }
   }
@@ -220,7 +346,8 @@ function encantar(raiz, tipo) {
   const [cor, opaco, luz, forca] = ENCANTOS[tipo]; raiz.traverse((o) => { if (!o.isMesh || o.userData.encanto) return; const brilha = o.material.emissiveIntensity > 1; o.userData.encanto = true; if (brilha) return;
     o.material = guardado(['encanto', tipo, o.material.uuid].join(), () => new THREE.MeshStandardMaterial({ map: tipo === 'fantasma' ? o.material.map : null, color: cor, roughness: .85, emissive: luz, emissiveIntensity: forca, transparent: opaco < 1, opacity: opaco, side: o.material.side })); if (opaco < 1) o.castShadow = false; });
 }
-export function montar(cfg) {
+export const montar = (cfg) => noNivel(cfg.det, () => montarCorpo(cfg));
+function montarCorpo(cfg) {
   const R = RACAS[cfg.raca], s = R.bicho || (cfg.sexo === 'F' ? 'F' : 'M'), E = ESQ[s], forca = R.forte || 0, P = proporcoes(E, R.bicho ? { cabeca: 1, maos: 1 } : R.prop), fig = new THREE.Group(), ossos = E.nomes.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });
   E.nomes.forEach((n, i) => { const k = E.pai[i]; if (k < 0) { b0(ossos[i], P.pos[i], E.q[i]); fig.add(ossos[i]); } else { const iq = E.q[k].clone().invert(); b0(ossos[i], P.pos[i].clone().sub(P.pos[k]).applyQuaternion(iq), iq.multiply(E.q[i])); ossos[k].add(ossos[i]); } });
   function b0(b, p, q) { b.position.copy(p); b.quaternion.copy(q); }
@@ -234,33 +361,51 @@ export function montar(cfg) {
     vestir(costurar(E, P, 0, ['M_ossos']), liso(cfg.pele, { rug: .7 })); const rosto = preso('Head', 0, 0, 0, cab);
     for (const x of [-1, 1]) por(rosto, geo('Sphere', .014, 8, 6), liso(cfg.olhos || '#7fd0ff', { brilho: 2.2 }), [x * .034, .108, .046]);
     if (cfg.coroa) { por(rosto, geo('Torus', .098, .01, 6, 24), OURO(), [0, .185, -.012], [PI / 2 - .12, 0, 0], [.88, 1.08, 1.6]); for (let i = 0; i < 8; i++) por(rosto, geo('Cone', .014, .06, 4), OURO(), [Math.cos(i * PI / 4) * .086, .22 + Math.sin(i * PI / 4) * .012, Math.sin(i * PI / 4) * .105 - .012]); }
-    if (cfg.manto) { const cint = O('pelvis').y + .1; vestir(tubo(E, 7, 24, (f, a) => { const o = 1 + .07 * Math.sin(a * 7) * f, r = f ** .85; return [Math.cos(a) * (.16 + .15 * r) * o, cint - (cint - .16 - .05 * Math.sin(a * 11)) * f, Math.sin(a) * (.13 + .15 * r) * o + .01]; }, (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = Math.max(0, f - .12); return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e], ['thigh_r', b * (1 - e)]]; }), PANO(cor)); }
+    if (cfg.manto && cfg.det) { const cint = O('pelvis').y + .1; vestir(drapear(E, 30, 96, (f, a, p) => { const r = f ** .85, o = 1 + .05 * Math.sin(a * 3 + 1) * f, m = p * (.004 + .018 * f); return [Math.cos(a) * ((.16 + .15 * r) * o + m), cint - (cint - .16 - .05 * Math.sin(a * 11)) * f, Math.sin(a) * ((.13 + .15 * r) * o + m) + .01]; }, (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = Math.max(0, f - .12); return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e], ['thigh_r', b * (1 - e)]]; }, { rx: 12, ry: 8 }), TECIDO(cor, .8)); }
+    else if (cfg.manto) { const cint = O('pelvis').y + .1; vestir(tubo(E, 7, 24, (f, a) => { const o = 1 + .07 * Math.sin(a * 7) * f, r = f ** .85; return [Math.cos(a) * (.16 + .15 * r) * o, cint - (cint - .16 - .05 * Math.sin(a * 11)) * f, Math.sin(a) * (.13 + .15 * r) * o + .01]; }, (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = Math.max(0, f - .12); return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e], ['thigh_r', b * (1 - e)]]; }), PANO(cor)); }
   } else {
-    const T = { ...ROUPAS[cfg.classe], ...(s === 'F' && ROUPAS[cfg.classe].F) }, cabeca = R.cabeca || R.corpo, dragao = R.cabeca === 'draconato', capuz = cfg.classe === 'ladino' && cfg.cabeca, pele = pintado(dragao ? 'pele_draconato' : `pele_${R.corpo}_${s}`, cfg.pele, { rug: dragao ? .55 : .7 }), corCab = cfg.corCabelo;
-    vestir(costurar(E, P, forca, T.corpo.map((x) => `${s}_${x === 'cabeca' ? cabeca : R.corpo}_${x}`)), cfg.oco ? liso('#07080c', { rug: 1 }) : pele);
-    vestir(costurar(E, P, 0, [`${s}_${R.corpo}_olhos`]), cfg.oco ? liso('#7fd0ff', { brilho: 2.5 }) : guardado('olho' + R.corpo, () => new THREE.MeshStandardMaterial({ map: textura({ elfo: 'olho_verde', orc: 'olho_orc', humano: 'olho_castanho' }[R.corpo]), roughness: .25 })));
-    for (const tipo of ['placas', 'couro', 'simples']) { if (!T[tipo]) continue; const l = T[tipo].map((x) => `${s}_${tipo === 'simples' ? 'simples' : 'couro'}_${x}`); if (capuz && tipo === 'couro') l.push(`${s}_couro_hood`); vestir(costurar(E, P, forca, l), pintado(tipo, cor, { mascara: true, metal: tipo === 'placas' ? .45 : 0, rug: tipo === 'placas' ? .45 : .85 })); }
+    const T = { ...ROUPAS[cfg.classe], ...(s === 'F' && ROUPAS[cfg.classe].F) }, cabeca = R.cabeca || R.corpo, dragao = R.cabeca === 'draconato', capuz = cfg.classe === 'ladino' && cfg.cabeca, corCab = cfg.corCabelo, humano = R.corpo === 'humano', novas = cfg.det && ARTE[NV][folhaDo(cfg)], AFINA = AFINAR(s === 'F', capuz && novas), texPele = dragao ? 'pele_draconato' : `pele_${R.corpo}_${s}`, oco = cfg.oco ? liso('#07080c', { rug: 1 }) : null;
+    const brilhoDaPele = { sheen: .35, sheenRoughness: .45, sheenColor: new THREE.Color('#ff7a55'), specularIntensity: .8 }, pele = !novas ? pintado(texPele, cfg.pele, { rug: dragao ? .55 : .7 }) : humano ? rico(texPele, cfg.pele, { rug: .92, relevo: 1.15, claro: 1.08, fisico: brilhoDaPele }) : guardado(['peleRica', NV, texPele, cfg.pele].join(), () => material({ map: textura(texPele), color: new THREE.Color(cfg.pele).multiplyScalar(1.12), roughness: dragao ? .5 : .62 }, brilhoDaPele)), pan = (n) => rico(n, cor, { pano: n === 'couro' ? 1.12 : 1.4 });
+    if (novas) Object.assign(T, { guerreiro: { placas: 0, cota: ['body', 'arms'], couro: ['legs', 'boots'] }, clerigo: { placas: 0, cota: ['body', 'arms'], couro: ['legs', 'boots'] }, ladino: { couro: ['body', 'arms', 'legs', 'boots', 'bracer'], capa: true }, artifice: { simples: ['body', 'arms', 'legs'], couro: ['boots'] }, monge: { faixa: false }, bruto: { couro: ['legs', 'boots'] } }[cfg.classe]);
+    const nu = T.corpo.includes('torso'), sob = novas ? T.corpo.filter((x) => AFINA[x] && (x === 'canelas' || !nu)) : [];
+    const cq = O('pelvis').y + .1; if (T.saia && T.cota) T.saia = { ...T.saia, abre: .285 };
+    if (T.cota) vestir(enrolar(costurar(E, P, forca, T.cota.map((x) => `${s}_couro_${x}`), T.saia ? (v) => { const k = 1 - .36 * entre(cq - v.y, -.02, .05); v.x *= k; v.z = -.02 + (v.z + .02) * k; } : null), .075, s === 'F' ? .15 : .20), COTA()); for (const x of sob) vestir(costurar(E, P, forca, [`${s}_${x === 'cabeca' ? cabeca : R.corpo}_${x}`], AFINA[x]), oco || pele);
+    vestir(costurar(E, P, forca, T.corpo.filter((x) => !sob.includes(x)).map((x) => `${s}_${x === 'cabeca' ? cabeca : R.corpo}_${x}`)), oco || pele);
+    vestir(costurar(E, P, 0, [`${s}_${R.corpo}_olhos`]), cfg.oco ? liso('#7fd0ff', { brilho: 2.5 }) : novas ? guardado(['olhoRico', NV, R.corpo].join(), () => material({ map: humano ? arte('olho_castanho') : textura(R.corpo === 'elfo' ? 'olho_verde' : 'olho_orc'), roughness: .18 }, { clearcoat: 1, clearcoatRoughness: .04 })) : guardado('olho' + R.corpo, () => new THREE.MeshStandardMaterial({ map: textura({ elfo: 'olho_verde', orc: 'olho_orc', humano: 'olho_castanho' }[R.corpo]), roughness: .25 })));
+    if (novas && T.simples?.includes('arms')) vestir(costurar(E, P, forca, [`${s}_simples_arms`], cfg.classe === 'monge' ? (v) => { AFINA.manga(v); const k = 1 - .42 * entre(Math.abs(v.x), s === 'F' ? .385 : .47, s === 'F' ? .415 : .50); v.y = (s === 'F' ? 1.40 : 1.425) + (v.y - (s === 'F' ? 1.40 : 1.425)) * k; v.z = (s === 'F' ? -.082 : -.06) + (v.z - (s === 'F' ? -.082 : -.06)) * k; } : AFINA.manga), pan('simples'));
+    // a coxa some por baixo da saia; o cós da calça entra atrás do cinto
+    const calca = cfg.classe === 'clerigo' ? (v) => { const k = 1 - .42 * entre(v.y, .42, .58), c = (v.x > 0 ? .085 : -.085) * (1 - entre(v.y, .82, .95)); v.x = c + (v.x - c) * k; v.z = -.03 + (v.z + .03) * k; } : cfg.classe === 'bruto' ? (v) => { const k = 1 - .16 * entre(v.y, cq - .01, cq + .03); v.x *= k; v.z = -.02 + (v.z + .02) * k; } : null;
+    if (novas) for (const tipo of ['couro', 'simples']) { if (!T[tipo]) continue; const l = T[tipo].filter((x) => !(tipo === 'simples' && x === 'arms')).map((x) => `${s}_${tipo}_${x}`); if (capuz && tipo === 'couro') vestir(enrolar(costurar(E, P, forca, [`${s}_couro_hood`]), .06), VEU(cor, 1.5)); if (l.length) vestir(cfg.classe === 'guerreiro' ? semCano(costurar(E, P, forca, l)) : costurar(E, P, forca, l, calca), pan(tipo)); }
+    else for (const tipo of ['placas', 'couro', 'simples']) { if (!T[tipo]) continue; const l = T[tipo].map((x) => `${s}_${tipo === 'simples' ? 'simples' : 'couro'}_${x}`); if (capuz && tipo === 'couro') l.push(`${s}_couro_hood`); vestir(costurar(E, P, forca, l), pintado(tipo, cor, { mascara: true, metal: tipo === 'placas' ? .45 : 0, rug: tipo === 'placas' ? .45 : .85 })); }
+    const fio = (n) => novas ? rico(n, corCab, { orm: false, rug: n === 'cabelo_2' ? .66 : .52, claro: 1.45, relevo: n === 'cabelo_2' ? 1 : 1.4, fisico: { specularIntensity: n === 'cabelo_2' ? .45 : .9, sheen: .4, sheenRoughness: .4, sheenColor: new THREE.Color(corCab).multiplyScalar(1.6) } }) : pintado(n, corCab, { claro: 1.3 });
     // cabelo, sobrancelha e barba
     const H = E.pos[E.i.Head], um = [], dois = [], tres = [];
     if (R.corpo === 'humano' && !cfg.oco) (s === 'M' ? um : dois).push(`${s}_humano_sobrancelha`);
     if (!dragao && !capuz && !cfg.oco) { const c = cfg.cabelo, chapeu = cfg.cabeca && ['mago', 'guerreiro'].includes(cfg.classe) && c !== 'careca' ? (c === 'longo' || c === 'raca' ? c : 'raspado') : c; if (chapeu === 'raspado' || chapeu === 'curto') um.push(`${s}_cab_${chapeu}`); else if (chapeu === 'longo' || chapeu === 'coques') dois.push(`${s}_cab_${chapeu}`); else if (chapeu === 'raca') tres.push(`${s}_${R.corpo === 'orc' ? 'orc' : 'elfo'}_cabelo`); }
-    if (um.length) vestir(costurar(E, P, 0, um), pintado('cabelo_1', corCab, { claro: 1.3 })); if (dois.length) vestir(costurar(E, P, 0, dois), pintado('cabelo_2', corCab, { claro: 1.3 })); if (tres.length) vestir(costurar(E, P, 0, tres), pintado('cabelo_3', corCab, { claro: 1.5 }));
-    if (cfg.barba !== 'nenhuma' && !dragao) vestir(costurar(E, P, 0, [`${s}_cab_barba`], cfg.barba === 'longa' ? (v) => { const y = H.y + .005 - v.y; if (y > 0) { v.y -= y * 2.3; v.z += y * .35; v.x *= 1 - Math.min(.5, y * 2.2); } } : null), pintado('cabelo_1', corCab, { claro: 1.3 }));
+    if (um.length) vestir(costurar(E, P, 0, um), fio('cabelo_1')); if (dois.length) vestir(costurar(E, P, 0, dois, novas && cfg.cabeca ? (v) => { const f = s === 'F', k = 1 - (['mago', 'guerreiro'].includes(cfg.classe) ? .20 : 0) * entre(v.y, f ? 1.634 : 1.70, f ? 1.684 : 1.75); v.x *= k; v.z = (f ? -.066 : -.02) + (v.z + (f ? .066 : .02)) * k; } : null), fio('cabelo_2')); if (tres.length) vestir(costurar(E, P, 0, tres), pintado('cabelo_3', corCab, { claro: 1.5 }));
+    if (cfg.barba !== 'nenhuma' && !dragao) vestir(costurar(E, P, 0, [`${s}_cab_barba`], cfg.barba === 'longa' ? (v) => { const y = H.y + .005 - v.y; if (y > 0) { v.y -= y * 2.3; v.z += y * .35; v.x *= 1 - Math.min(.5, y * 2.2); } } : null), fio('cabelo_1'));
     // pano solto: túnica, tabardo, avental e faixa
-    const cint = O('pelvis').y + .1, qx = .165 * gr, qz = .135 * gr, pesoSaia = (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = Math.max(0, f - .12) * 1.05; const c = Math.max(0, f - .55) * 1.1; return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e * (1 - c)], ['thigh_r', b * (1 - e) * (1 - c)], [e > .5 ? 'calf_l' : 'calf_r', b * c * Math.max(e, 1 - e)]]; };
+    const cint = O('pelvis').y + .1, qx = .165 * gr, qz = .135 * gr, pesoSaia = (f, a) => { const e = .5 + .5 * Math.max(-1, Math.min(1, Math.cos(a) * 1.6)), b = T.saia && T.cota ? Math.min(.96, Math.max(0, f - .04) * 2.1) : Math.max(0, f - .12) * 1.05; const c = Math.max(0, f - .55) * 1.1; return [['pelvis', 1 - Math.min(.92, b)], ['thigh_l', b * e * (1 - c)], ['thigh_r', b * (1 - e) * (1 - c)], [e > .5 ? 'calf_l' : 'calf_r', b * c * Math.max(e, 1 - e)]]; };
     const saia = (y, abre, arco, ini, folga = 0, voltas = 9, lados = 26) => tubo(E, voltas, lados, (f, a) => { const o = 1 + .05 * Math.sin(a * 7) * f, r = folga + f ** .85; return [Math.cos(a) * (qx + folga + (abre * gr - qx * .55) * r) * o, cint + (y - cint) * f, Math.sin(a) * (qz + folga + (abre * gr * .9 - qz * .5) * r) * o + .01]; }, pesoSaia, arco, ini);
-    if (T.saia) { vestir(saia(T.saia.y, T.saia.abre), PANO(cor)); if (T.saia.barra) { const d = (T.saia.y - cint); vestir(tubo(E, 1, 26, (f, a) => { const g = 1 - .07 * (1 - f), o = 1.012 + .05 * Math.sin(a * 7) * g, r = g ** .85; return [Math.cos(a) * (qx + (T.saia.abre * gr - qx * .55) * r) * o, cint + d * g, Math.sin(a) * (qz + (T.saia.abre * gr * .9 - qz * .5) * r) * o + .01]; }, (f, a) => pesoSaia(1 - .07 * (1 - f), a)), OURO()); } }
-    if (T.tabardo) { vestir(saia(.26, .235, 1.1, PI / 2 - .55, .014), PANO('#8c2f2b')); const p = preso('spine_03', 0, .02, .155 * gr); por(p, geo('Torus', .055, .013, 8, 20), OURO()); for (let i = 0; i < 8; i++) por(p, geo('Cone', .013, .05, 4), OURO(), [Math.cos(i * PI / 4) * .085, Math.sin(i * PI / 4) * .085, 0], [0, 0, i * PI / 4 - PI / 2]); }
-    if (T.avental) vestir(saia(.48, .19, 2.2, PI / 2 - 1.1, .018, 6, 14), PANO('#5a3a22'));
+    if (T.saia && novas) { const sr = (fx, dx = 0) => (f, a, p) => { const g = fx(f), r = g ** .85, amp = .020 * g ** 1.15 + .003, o = 1 + .035 * Math.sin(a * 3 + 1) * g; return [Math.cos(a) * ((qx + (T.saia.abre * gr - qx * .55) * r) * o + p * amp + dx), cint + (T.saia.y - cint) * g + .008 * Math.sin(a * 4) * g, Math.sin(a) * ((qz + (T.saia.abre * gr * .9 - qz * .5) * r) * o + p * amp + dx) + .01]; };
+      vestir(drapear(E, 34, 132, sr((f) => f), pesoSaia, { rx: 14, ry: 9 }), TECIDO(cor, .80)); if (T.saia.barra) { const de = (f) => 1 - .085 * (1 - f); const g = drapear(E, 4, 132, (f, a) => sr(de, .004)(f, a, pregas(a, de(f))), (f, a) => pesoSaia(de(f), a), { rx: 3, ry: 1, fundo: .2 }); vestir(g, BORDADO()); } }
+    else if (T.saia) { vestir(saia(T.saia.y, T.saia.abre), PANO(cor)); if (T.saia.barra) { const d = (T.saia.y - cint); vestir(tubo(E, 1, 26, (f, a) => { const g = 1 - .07 * (1 - f), o = 1.012 + .05 * Math.sin(a * 7) * g, r = g ** .85; return [Math.cos(a) * (qx + (T.saia.abre * gr - qx * .55) * r) * o, cint + d * g, Math.sin(a) * (qz + (T.saia.abre * gr * .9 - qz * .5) * r) * o + .01]; }, (f, a) => pesoSaia(1 - .07 * (1 - f), a)), OURO()); } }
+    if (T.tabardo && novas) for (const [m, r, y0, g0] of [[TECIDO('#8c2f2b', .85), 0, 0, 1], [BORDADO(), .003, .93, .07]]) vestir(drapear(E, m === BORDADO() ? 3 : 26, 34, (f0, a, p0) => { const f = y0 + g0 * f0, g = f ** .85, p = pregas(a, f), k = .010 * g; return [Math.cos(a) * (qx + .020 + ((T.saia.abre + .006) * gr - qx * .55) * g + p * k + r), cint + (.25 - cint) * f, Math.sin(a) * (qz + .022 + ((T.saia.abre + .006) * gr * .9 - qz * .5) * g + p * k + r) + .01]; }, (f, a) => pesoSaia(y0 + g0 * f, a), { arco: .95, ini: PI / 2 - .475, rx: m === BORDADO() ? 1.2 : 2, ry: m === BORDADO() ? 1 : 9, fundo: .3 }), m);
+    else if (T.tabardo) { vestir(saia(.26, .235, 1.1, PI / 2 - .55, .014), PANO('#8c2f2b')); const p = preso('spine_03', 0, .02, .155 * gr); por(p, geo('Torus', .055, .013, 8, 20), OURO()); for (let i = 0; i < 8; i++) por(p, geo('Cone', .013, .05, 4), OURO(), [Math.cos(i * PI / 4) * .085, Math.sin(i * PI / 4) * .085, 0], [0, 0, i * PI / 4 - PI / 2]); }
+    if (T.avental && novas) vestir(drapear(E, 14, 30, (f, a, p) => { const g = f ** .85, k = .006 * g; return [Math.cos(a) * (qx + .020 + .036 * g + p * k), cint - .03 + (.50 - cint) * f, Math.sin(a) * (qz + .022 + .042 * g + p * k) + .01]; }, pesoSaia, { arco: 2.0, ini: PI / 2 - 1.0, rx: 4, ry: 5, fundo: .25 }), TECIDO('#5a3a22', .8));
+    else if (T.avental) vestir(saia(.48, .19, 2.2, PI / 2 - 1.1, .018, 6, 14), PANO('#5a3a22'));
     if (T.faixa) { vestir(tubo(E, 2, 22, (f, a) => [Math.cos(a) * qx * 1.02, cint - .02 - f * .09, Math.sin(a) * qz * 1.06 + .008], () => [['pelvis', 1]]), PANO(cor)); vestir(saia(.52, .17, .5, PI / 2 + .15, .02, 5, 3), PANO(cor)); const p = preso('spine_03', 0, 0, 0); por(p, geo('Torus', .19, .035, 6, 22), PANO(cor), [0, -.02, .012], [PI / 2 - .12, .62, 0], [1 * gr, .82 * gr, 1]); }
-    if (T.capa) { const g = preso('spine_03', 0, .13, -.115 * gr); capa = grupo(g); const w = .21 * gr, h = O('spine_03').y - (cfg.classe === 'mago' ? .32 : .42), ps = [], ix = []; for (let r = 0; r <= 8; r++) for (let c = 0; c <= 8; c++) { const f = r / 8, x = c / 4 - 1; ps.push(x * w * (1 + f * .42), -h * f, -.035 - f * .1 + x * x * .07 * (1 - f * .4) + Math.sin(c * 2.2) * .014 * f); if (r < 8 && c < 8) { const i = r * 9 + c; ix.push(i, i + 1, i + 9, i + 1, i + 10, i + 9); } } const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(ps, 3)); cg.setIndex(ix); cg.computeVertexNormals(); por(capa, cg, PANO('#' + new THREE.Color(cor).multiplyScalar(.75).getHexString())); }
+    if (T.capa && novas) { const lad = cfg.classe === 'ladino', g = preso('spine_03', 0, lad ? (s === 'F' ? .165 : .205) : s === 'F' ? .085 : .13, (s === 'F' && !lad ? -.090 : -.118) * gr), w = (lad ? .20 : .215) * gr, h = O('spine_03').y - (cfg.classe === 'mago' ? .30 : cfg.classe === 'ladino' ? .70 : .36); capa = grupo(g); const alto = (cfg.classe === 'guerreiro' ? -.062 : lad ? -.040 : -.034), pt = (de) => (f0, a, p0, fora = 0) => { const f = de(f0), x = a, p = pregas(a * 2.1 + .4, f), amp = .006 + .026 * f; return [x * w * (1 + f * .46), -h * f - (lad ? .075 * x * x * (1 - f) : 0) + .010 * Math.cos(x * PI * 1.5) * f, alto + (lad ? .030 * Math.max(0, 1 - f * 5) : 0) - .035 - f * .11 + x * x * .055 * (1 - f * .4) + p * amp - fora]; };
+      const cg = drapear(E, 36, 72, pt((f) => f), null, { arco: 2, ini: -1, rx: 7, ry: 12, fundo: .55 }), q = pt((f) => .925 + .075 * f), bg = drapear(E, 3, 72, (f, a, p) => q(f, a, p, .003), null, { arco: 2, ini: -1, rx: 1.4, ry: 1, fundo: .2 }), dg = drapear(E, 3, 72, (f, a, p) => q(f, a, p, -.003), null, { arco: 2, ini: -1, rx: 1.4, ry: 1, fundo: .2 }); por(capa, cg, TECIDO(cor, lad ? 1.15 : .62)); if (cfg.classe !== 'ladino') { por(capa, bg, BORDADO()); por(capa, dg, BORDADO()); } }
+    else if (T.capa) { const g = preso('spine_03', 0, .13, -.115 * gr); capa = grupo(g); const w = .21 * gr, h = O('spine_03').y - (cfg.classe === 'mago' ? .32 : .42), ps = [], ix = []; for (let r = 0; r <= 8; r++) for (let c = 0; c <= 8; c++) { const f = r / 8, x = c / 4 - 1; ps.push(x * w * (1 + f * .42), -h * f, -.035 - f * .1 + x * x * .07 * (1 - f * .4) + Math.sin(c * 2.2) * .014 * f); if (r < 8 && c < 8) { const i = r * 9 + c; ix.push(i, i + 1, i + 9, i + 1, i + 10, i + 9); } } const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(ps, 3)); cg.setIndex(ix); cg.computeVertexNormals(); por(capa, cg, PANO('#' + new THREE.Color(cor).multiplyScalar(.75).getHexString())); }
     // cabeça: chifres e acessório
     const topo = preso('Head', 0, 0, 0, cab), chifre = '#e9dfc6';
     if (R.chifre === 'tras') for (const x of [-1, 1]) { por(topo, geo('Cone', .026, .2, 8), liso(chifre), [x * .068, .2, -.06], [-1.05, 0, x * -.22]); por(topo, geo('Cone', .016, .1, 6), liso(chifre), [x * .1, .12, -.03], [-1.2, 0, x * -.7]); }
     if (R.chifre === 'curvo') for (const x of [-1, 1]) { const c = grupo(topo, [x * .055, .175, .055], [0, x * -.5, 0]); por(c, geo('Torus', .085, .017, 7, 12, 2.1), liso('#40302e'), [0, .02, -.085], [0, PI / 2, .4]); }
     if (R.chifre === 'touro') for (const x of [-1, 1]) { por(topo, geo('Cylinder', .026, .034, .13, 8), liso(chifre), [x * .13, .175, .01], [0, 0, x * -1.35]); por(topo, geo('Cone', .026, .2, 8), liso(chifre), [x * .205, .275, .02], [.1, 0, x * -.16]); }
     if (R.chifre === 'oni') for (const x of [-1, 1]) por(topo, geo('Cone', .024, .16, 8), liso(chifre), [x * .055, .27, .075], [.35, 0, x * -.2]);
-    if (cfg.cabeca) {
+    if (novas) { const l = novas.filter(([osso]) => E.i[osso] !== undefined && (osso !== 'Head' || cfg.cabeca)); if (l.length) vestir(presas(E, P, l), rico(cfg.classe, cor, { pano: 1.55, lados: true })); }
+    if (cfg.cabeca && !novas) {
       if (cfg.classe === 'guerreiro') { por(topo, geo('Sphere', .128, 20, 12, 0, PI * 2, 0, PI * .55), ACO(), [0, .105, .005], [-.1, 0, 0], [.93, 1.08, 1.06]); por(topo, geo('Torus', .121, .013, 8, 26), OURO(), [0, .092, .008], [PI / 2 - .1, 0, 0], [.95, 1.08, 1]); por(topo, geo('Box', .02, .1, .014), ACO(), [0, .06, .138]); for (let i = 0; i < 7; i++) por(topo, geo('Sphere', .035, 8, 6), PANO(cor), [0, .235 - Math.abs(i - 2) * .013, .075 - i * .036], [0, 0, 0], [.55, 1.5, 1]); }
       if (cfg.classe === 'mago') { const c = grupo(topo, [0, .155, -.016], [-.27, 0, 0]), m = PANO(cor); por(c, geo('Cylinder', .12, .205, .03, 28, 1), m, [0, .02, 0]); por(c, geo('Cylinder', .068, .127, .19, 20), m, [0, .115, 0]); por(c, geo('Cylinder', .03, .069, .15, 16), m, [0, .275, -.018], [-.25, 0, 0]); por(c, geo('Cone', .031, .15, 12), m, [0, .4, -.075], [-.8, 0, 0]); por(c, geo('Cylinder', .118, .13, .035, 24), OURO(), [0, .045, 0]); }
       if (cfg.classe === 'clerigo') { por(topo, geo('Torus', .113, .009, 8, 28), OURO(), [0, .125, .006], [PI / 2 - .16, 0, 0], [.95, 1.12, 1]); por(topo, geo('Octahedron', .022, 0), liso('#6fc0e8', { brilho: .5, rug: .2 }), [0, .145, .13]); }
@@ -271,7 +416,7 @@ export function montar(cfg) {
   }
   fundir(fig, new Set([capa, cauda?.[0]])); if (cfg.efeito) encantar(fig, cfg.efeito);
   /** As armas de um tipo nas mãos, prontas para mostrar e esconder (quem tem arco e espada troca na hora). */
-  const m = P.esc[E.i.hand_r].x, armas = new Map(), porArma = (tipo) => { if (!armas.has(tipo)) { const d = preso('hand_r', -.085 * m, -.028 * m, .012, Math.sqrt(m)), e = preso('hand_l', .085 * m, -.028 * m, .012, Math.sqrt(m)), b = preso('lowerarm_l'), c = preso('spine_03'), nos = [d, e, b, c]; armar(tipo, d, e, b, c, cfg.escudo && UMA_MAO.has(tipo)); fundir(fig, new Set(), nos); if (cfg.efeito) nos.forEach((n) => encantar(n, cfg.efeito)); armas.set(tipo, { nos, d, e, giroD: d.quaternion.clone(), giroE: e.quaternion.clone() }); } return armas.get(tipo); };
+  const m = P.esc[E.i.hand_r].x, armas = new Map(), porArma = (tipo) => noNivel(cfg.det, () => { if (!armas.has(tipo)) { const d = preso('hand_r', -.085 * m, -.028 * m, .012, Math.sqrt(m)), e = preso('hand_l', .085 * m, -.028 * m, .012, Math.sqrt(m)), b = preso('lowerarm_l'), c = preso('spine_03'), nos = [d, e, b, c]; empunhada(cfg, tipo, d, e, b, c); fundir(fig, new Set(), nos); if (cfg.efeito) nos.forEach((n) => encantar(n, cfg.efeito)); armas.set(tipo, { nos, d, e, giroD: d.quaternion.clone(), giroE: e.quaternion.clone() }); } return armas.get(tipo); });
   const bruta = O('Head').y + .22 * cab, alt = R.alt * ALTURA; fig.scale.setScalar(alt / bruta);
   return { fig, ossos, E, k: s, porArma, armas, P, alt, capa, cauda, malhas, esq, larg: gr };
 }
@@ -296,7 +441,9 @@ const CLIPES = {
   mostrar: { p: [['Sword_Regular_A', 0, .43, .8]], hits: [] },
 };
 const PARADO = { espadona: 'Sword_Idle', espadas: 'Sword_Idle', adaga: 'Sword_Idle', lanca: 'Idle_Torch_Loop', bordao: 'Idle_Torch_Loop', martelo: 'Sword_Idle', espada: 'Sword_Idle', maca: 'Sword_Idle', machado: 'Sword_Idle', porrete: 'Zombie_Idle_Loop', adagas: 'Sword_Idle', cajado: 'Idle_Torch_Loop', punhos: 'Sword_Idle', garras: 'Zombie_Idle_Loop' };
-const suave = (t) => t * t * (3 - 2 * t), qa = new Q(), qb = new Q(), va = V(), vb = V();
+const suave = (t) => t * t * (3 - 2 * t), qa = new Q(), qb = new Q(), qc = new Q(), va = V(), vb = V();
+
+const largar = (p) => { p.malhas.forEach((m) => m.geometry.dispose()); p.fig.traverse((o) => { if (o.userData.fundida) o.geometry.dispose(); }); p.esq.dispose(); };
 
 export class Personagem {
   constructor(cfg) {
@@ -305,12 +452,18 @@ export class Personagem {
     this.trocar(cfg);
   }
   trocar(cfg) {
-    this.cfg = cfg; if (this.p) { this.giro.remove(this.p.fig); this.p.malhas.forEach((m) => m.geometry.dispose()); this.p.fig.traverse((o) => { if (o.userData.fundida) o.geometry.dispose(); }); this.p.esq.dispose(); }
-    this.p = montar(cfg); this.giro.add(this.p.fig); this.arma = null; this.empunhar3(cfg.arma); this.atual = null; this.de = null; this.mistura = 1; this.atualizar(0);
+    this.cfg = cfg; this.pedido = (this.pedido || 0) + 1; const antes = this.p; this.p = montar(cfg); if (antes) { this.giro.remove(antes.fig); largar(antes); }
+    this.giro.add(this.p.fig); this.arma = null; this.empunhar3(cfg.arma); this.atual = null; this.de = null; this.mistura = 1; this.atualizar(0);
+  }
+  /** Passa para o visual detalhado ('completa' ou 'leve') assim que as peças dele chegarem; null volta ao simples. Se não vierem, fica como está. */
+  async detalhar(nv) {
+    const cfg = this.cfg, vez = this.pedido; if ((cfg.det || null) === (nv || null) || RACAS[cfg.raca].bicho) return;
+    if (nv) try { await prepararArte(cfg, nv); } catch (e) { console.warn('visual simples:', e.message); return; }
+    if (this.pedido !== vez) return; const arma = this.arma; this.trocar({ ...cfg, det: nv || undefined }); this.empunhar3(arma);
   }
   /** Troca o que está nas mãos (as peças de cada arma são feitas uma vez só). */
   empunhar3(tipo) { if (tipo === this.arma) return; if (this.arma) this.p.porArma(this.arma).nos.forEach((n) => { n.visible = false; }); this.arma = tipo; const a = this.p.porArma(tipo); a.nos.forEach((n) => { n.visible = true; }); this.p.armaD = a.d; this.p.armaE = a.e; this.p.giroD = a.giroD; this.p.giroE = a.giroE; }
-  soltar() { this.clipe?.fim(); this.clipe = null; this.p.malhas.forEach((m) => m.geometry.dispose()); this.p.fig.traverse((o) => { if (o.userData.fundida) o.geometry.dispose(); }); this.p.esq.dispose(); }
+  soltar() { this.clipe?.fim(); this.clipe = null; this.pedido++; largar(this.p); }
   virar(dx, dz) { if (dx || dz) this.alvoAngulo = Math.atan2(dx, dz); }
   /** Toca um movimento; resolve quando ele acaba. aoAcertar(i) é chamado em cada impacto. */
   tocar(nome, aoAcertar) {
@@ -343,12 +496,14 @@ export class Personagem {
     const q = this.clipe, g = q ? Math.sin(PI * Math.min(1, q.t / q.dur)) : 0, perto = q && ['golpe', 'pesada', 'estocadas', 'estocada', 'socos', 'garra', 'giro'].some((x) => CLIPES[x] === q.c); this.pose.z += ((perto ? g * .2 : 0) - this.pose.z) * Math.min(1, dt * 14); this.pose.x += ((q?.c.desvia ? g * q.c.desvia : 0) - this.pose.x) * Math.min(1, dt * 14); this.p.fig.position.set(this.pose.x, this.cfg.efeito === 'fantasma' && !this.caido ? .16 + Math.sin(this.t * 1.8) * .05 : 0, this.pose.z); this.p.fig.rotation.z = -this.pose.x * .8;
     this.p.cauda?.forEach((x, i) => { x.rotation.y = Math.sin(this.t * 1.9 - i * .55) * .13; });
   }
+  /** Para onde o tronco aponta, visto de cima: a capa acompanha o giro no golpe. */
+  rumo(q) { const f = V(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); }
   /** Cajado em pé, arco na vertical ao atirar e capa que pende para baixo mesmo com o corpo inclinado. */
   empunhar(dt) {
     const { fig, armaD, armaE, giroD, giroE, capa } = this.p, a = this.arma, k = this.clipe, no = (o) => { o.updateWorldMatrix(true, false); fig.getWorldQuaternion(qa).invert(); return o.parent.getWorldQuaternion(new Q()).premultiply(qa).invert(); };
     if (a === 'cajado' || a === 'lanca' || a === 'bordao') { const bate = k && k.c !== CLIPES.conjurar && k.c !== CLIPES.curar && k.c !== CLIPES.dano && k.c !== CLIPES.esquiva; armaD.quaternion.copy(giroD); if (!this.caido && !bate) { const magia = k?.c === CLIPES.conjurar ? Math.sin(PI * Math.min(1, k.t / k.dur)) : 0; armaD.quaternion.slerp(no(armaD).multiply(qb.setFromUnitVectors(va.set(0, 0, 1), vb.set(-.08, 1, .12 + magia * .9).normalize())), .92); } }
     if (a === 'arco') { armaE.quaternion.copy(giroE); if (k?.c === CLIPES.arco) { const f = suave(Math.min(1, k.t / .3, Math.max(0, (k.dur - k.t) / .3))); armaE.quaternion.slerp(no(armaE).multiply(qb.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)))), f); } }
-    if (capa) { this.vento = (this.vento || 0) + ((this.andando ? .75 : k ? .28 : .1) - (this.vento || 0)) * Math.min(1, dt * 7); const alvo = this.caido ? qb.identity() : no(capa).multiply(qb.setFromAxisAngle(va.set(1, 0, 0), this.vento + Math.sin(this.t * 2.2) * .03)); capa.quaternion.slerp(alvo, dt ? Math.min(1, dt * 14) : 1); }
+    if (capa) { this.vento = (this.vento || 0) + ((this.andando ? .75 : k ? .28 : .1) - (this.vento || 0)) * Math.min(1, dt * 7); const alvo = this.caido ? qb.identity() : no(capa).multiply(qc.setFromAxisAngle(vb.set(0, 1, 0), this.rumo(no(capa).invert()))).multiply(qb.setFromAxisAngle(va.set(1, 0, 0), this.vento + Math.sin(this.t * 2.2) * .03)); capa.quaternion.slerp(alvo, dt ? Math.min(1, dt * 14) : 1); }
   }
   /** Braços que as animações grátis não têm: puxar o arco e erguer as mãos para curar. */
   bracos() {

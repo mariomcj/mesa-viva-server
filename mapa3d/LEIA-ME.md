@@ -9,6 +9,8 @@ A vista inclinada, com personagens, cenário e ambiente. A vista de cima continu
 - `../aparencia.js`: o que o jogador pode escolher (cabelo, barba, pele, roupa, chapéu) e o que é válido. Uma opção nova entra ali, em `fontes/modelos.js` e em `app/lib/servicos/aparencia.dart`.
 - `empacotar.mjs`: junta tudo em `public/mapa3d/mapa3d.js`. Também atualiza a versão (`?v=`) nas três páginas que o carregam. Rode depois de mudar algo em `fontes/` (usa o empacotador e o three.js de `site-landing/node_modules`).
 - `preparo/`: como os modelos originais viraram os arquivos de `public/mapa3d/`. Não precisa rodar de novo. `criaturas.py` e `esqueleto.py` rodam no Blender: o primeiro gera `public/mapa3d/criaturas/`, o segundo põe a malha do esqueleto no fim de `modelos/pecas.bin` (rode-o de novo se um dia refizer esse arquivo).
+- `../public/mapa3d/arte/`: o visual detalhado das pessoas (roupa, armadura, armas e escudos com relevo). Tem dois tamanhos com os mesmos arquivos: `completa` (prévia da ficha e TV) e `leve` (combate no celular, luta com mais de 8 figuras e TV lenta). Se um arquivo não chega, ou se o aparelho não aguenta, a pessoa fica com o visual simples, que continua inteiro em `fontes/modelos.js`. **Arma nova no catálogo precisa de uma linha em `MODELOS`** (`fontes/modelos.js`), que pode apontar para uma peça que já existe; o teste avisa se faltar.
+- `preparo/arte/`: como a pasta `arte/` foi feita, no Blender 4.5 e em Python (numpy e Pillow). A ordem é `texturas.py`, `tecido.py`, `pano_da_pele.py`, `corpo.py`, `pecas.py` (inclui `armas.py`, `classes.py` e `feminino.py`), `gravar.py`, `leve.py` e `compactar.py`. Os originais usados não estão no repositório. Depois de mudar a arte, rode `empacotar.mjs`: a pasta inteira tem uma versão só no endereço.
 - `../figura3d.js`: o servidor escolhe o corpo, as armas, o lugar e a hora. Só desenho, nenhuma regra. Para dar corpo a um inimigo novo, acrescente uma linha na lista `CRIATURAS` de lá.
 
 ## Licenças
@@ -28,6 +30,8 @@ A vista inclinada, com personagens, cenário e ambiente. A vista de cima continu
 | Esqueleto (em `modelos/pecas.bin`) | opengameart.org/content/skeleton-with-rig | CC0 |
 | Gosma (`gosma.glb`) | feita aqui, por código | do projeto |
 | Elfo, orc, draconato, goblin e diabrete (`public/mapa3d/racas/`) | Quaternius (Fantasy Races e Bestiary) | QAL |
+| Armaduras, roupas de classe, armas e escudos detalhados (`public/mapa3d/arte/*.bin` e as imagens de mesmo nome, `cota`, `bordado`, `trama`) | feitos aqui, por código, no Blender | do projeto |
+| Pele, cabelo, couro e olhos detalhados (as outras imagens de `public/mapa3d/arte/`) | Quaternius, adaptados | CC0 |
 | three.js | three.js authors | MIT (`public/mapa3d/LICENSE-three.txt`) |
 
 **A pasta `racas/` não entra no repositório.** A licença deixa usar os modelos dentro do jogo, mas não distribuir os arquivos soltos, e um repositório público seria isso. Ela vai direto para `public/mapa3d/racas/` no servidor. Sem ela o mapa 3D funciona: as raças usam o corpo humano, e o goblin e o diabrete viram a peça com o retrato.

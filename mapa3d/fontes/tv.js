@@ -2,7 +2,7 @@
 // A página (projecao.html) diz o que aconteceu; aqui só se desenha. Nada neste arquivo muda regra.
 import './antigos.js';
 import * as THREE from 'three';
-import { Personagem, carregar, imagensProntas, GOLPE_DA_ARMA } from './modelos.js';
+import { Personagem, carregar, imagensProntas, comArte, soltarArte, GOLPE_DA_ARMA } from './modelos.js';
 import { CLIMAS, criarClima } from './clima.js';
 import { carregarCenario, cenarioPronto, montarMapa, vista3d } from './cenario.js';
 import { criarEfeitos } from './efeitos.js';
@@ -42,17 +42,23 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   }
   const anel = (cor, r) => { const o = new THREE.Mesh(new THREE.RingGeometry(r, r + .08, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: .95, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -6 })); o.visible = false; o.renderOrder = 4; cena.add(o); return o; }, anelVez = anel('#ffc552', .42), anelAlvo = anel('#ff6a55', .42); let alvo = null;
 
+  // ── visual detalhado: completo na TV, leve no celular e em luta cheia; aparelho que não aguenta fica com o simples ──
+  let cheio = false; const visual = () => (nivel >= (leve ? 2 : 3) ? null : leve || nivel || cheio ? 'leve' : 'completa');
+  const detalhar = (e) => (e.p.detalhar ? (e.arte = e.p.detalhar(visual()).catch((x) => console.error(x))) : null);
+  /** Troca o visual de todos, um de cada vez para não travar, e solta as imagens que ninguém mais usa. */
+  let trocando = null; function revestir() { trocando = (trocando || Promise.resolve()).then(async () => { const v = visual(); for (const e of [...gente.values()]) { if (morto || visual() !== v) return; if (gente.has(e.id)) { await detalhar(e); await fx.espera(.12); vistos = 0; } } for (const n of ['completa', 'leve']) if (n !== v) soltarArte(n); }).catch((x) => console.error(x)); }
+
   // ── quem está no mapa ──
   const sombraGeo = new THREE.CircleGeometry(.36, 20).rotateX(-PI / 2), sombraMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .4, depthWrite: false });
   const dentro = (x, y) => !!mapa && x >= 0 && y >= 0 && x < mapa.C && y < mapa.L, dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   function nascer(f) {
     const heroi = f.lado === 'pj', cfg = corpoDe(f.figura, f.id, heroi); let p, g = new THREE.Group();
-    try { p = cfg?.criatura ? new Criatura(cfg, { nome: f.nome, url: f.imagem, heroi }) : cfg ? new Personagem(cfg) : new Retrato({ nome: f.nome, url: f.imagem, heroi, escala: f.figura?.escala || 1 }); } catch (e) { console.error(e); p = new Retrato({ nome: f.nome, url: f.imagem, heroi }); }
+    try { p = cfg?.criatura ? new Criatura(cfg, { nome: f.nome, url: f.imagem, heroi }) : cfg ? new Personagem(comArte(cfg, visual())) : new Retrato({ nome: f.nome, url: f.imagem, heroi, escala: f.figura?.escala || 1 }); } catch (e) { console.error(e); p = new Retrato({ nome: f.nome, url: f.imagem, heroi }); }
     const escala = cfg?.escala || 1; if (cfg && escala !== 1) p.raiz.scale.setScalar(escala); g.add(p.raiz);
     const s = new THREE.Mesh(sombraGeo, sombraMat); s.position.y = .01; s.scale.setScalar(p.p.larg * Math.min(1.4, Math.max(.8, p.p.alt * escala / 1.3))); g.add(s); g.position.copy(mapa.pes(f.x, f.y)); cena.add(g);
     const rot = document.createElement('div'), nome = document.createElement('span'), barra = document.createElement('i'), v = document.createElement('b'); rot.className = 'm3Rot ' + (heroi ? 'pj' : 'ini'); nome.textContent = f.nome; barra.append(v); rot.append(nome, barra); rotulos.append(rot);
     const e = { id: f.id, nome: f.nome, heroi, cfg, chave: JSON.stringify(f.figura || null), p, g, s, rot, barra: v, x: f.x, y: f.y, pv: f.pv, pvMax: f.pvMax, alt: p.p.alt * (cfg ? escala : 1), fila: Promise.resolve(), morto: 0, fogo: 0, opaco: 1 };
-    p.virar(0, heroi ? -1 : 1); p.angulo = p.alvoAngulo; if (cfg && f.figura?.prefere === 'distancia' && cfg.longe) p.empunhar3(cfg.longe); p.caido = f.pv <= 0; if (p.caido) { p.tq = 9; if (!heroi) { e.morto = 9; g.visible = false; } } return e;
+    p.virar(0, heroi ? -1 : 1); p.angulo = p.alvoAngulo; if (cfg && f.figura?.prefere === 'distancia' && cfg.longe) p.empunhar3(cfg.longe); p.caido = f.pv <= 0; if (p.caido) { p.tq = 9; if (!heroi) { e.morto = 9; g.visible = false; } } detalhar(e); return e;
   }
   function sumir(e) { gente.delete(e.id); cena.remove(e.g); e.p.soltar(); e.rot.remove(); }
   /** Caminho mais curto até a casa; sem caminho (empurrão, teletransporte), vai em linha reta. */
@@ -77,7 +83,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   function desenhar(e) {
     if (!e) return;
     if (e.chave !== qualMapa) {
-      fx.limpar(); for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0);
+      fx.limpar(); for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; cheio = e.figuras.length > 8; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0);
       mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3)))));
       const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); chao.mapa(mapa); medir(); toque?.mapaNovo();
     }
@@ -85,7 +91,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
     const vistos = new Set();
     for (const f of e.figuras) {
-      vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(cfg); if (a === cfg.longe) q.p.empunhar3(a); } }
+      vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(comArte(cfg, visual())); if (a === cfg.longe) q.p.empunhar3(a); detalhar(q); } }
       if (!q) { q = nascer(f); gente.set(f.id, q); } if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y)); }
@@ -212,7 +218,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     nivel++; lentos = 0; vistos = 0; medida = '';
     if (nivel === 1) { nitidez = Math.min(nitidez, 1) * .8; sol.shadow.mapSize.set(1024, 1024); sol.shadow.map?.dispose(); sol.shadow.map = null; clima.aliviar(); chao.aliviar(); }
     else if (nivel === 2) { nitidez = .6; render.shadowMap.autoUpdate = false; if (mapa) for (const f of mapa.chamas) if (f.l) { f.l.visible = false; f.l = null; } }
-    else if (nivel === 3) nitidez = .45; else { aoFalhar('lento'); return; } medir();
+    else if (nivel === 3) nitidez = .45; else { aoFalhar('lento'); return; } medir(); revestir();
   }
   let antes = 0, tempo = 0, pedido = 0;
   function quadro(agora) {
@@ -251,7 +257,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   tela.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (!morto) aoFalhar('contexto'); });
   const obs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { medida = ''; }) : null; obs?.observe(caixa);
   carga ||= Promise.all([carregarCenario(), carregar((f) => aoAndar(f))]);
-  carga.then(async () => { if (morto) return; pronto = true; if (ultimo) desenhar(ultimo); await Promise.race([Promise.all([imagensProntas(), cenarioPronto()]), new Promise((r) => setTimeout(r, 8000))]); if (morto) return; aoPronto(); pedido ||= requestAnimationFrame(quadro); }).catch((e) => { console.error(e); carga = null; if (!morto) aoFalhar('carga'); });
+  carga.then(async () => { if (morto) return; pronto = true; if (ultimo) desenhar(ultimo); await Promise.race([Promise.all([imagensProntas(), cenarioPronto(), ...[...gente.values()].map((e) => e.arte)]), new Promise((r) => setTimeout(r, 8000))]); if (morto) return; aoPronto(); pedido ||= requestAnimationFrame(quadro); }).catch((e) => { console.error(e); carga = null; if (!morto) aoFalhar('carga'); });
 
   return { estado, golpe, efeito, zona, numero, medir: () => { medida = ''; },
     pronto: () => pronto && !!mapa && !morto,

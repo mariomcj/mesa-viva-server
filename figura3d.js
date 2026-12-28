@@ -4,6 +4,7 @@
  *  - figuraDoHeroi(f): corpo do jogador pela raça, classe, sexo e armas da ficha; cabelo, barba e pele saem do conceito
  *    que o jogador escreveu, quando ele os cita (vão só essas palavras-chave, nunca o texto). O que ele escolheu em
  *    "Aparência no mapa 3D" da ficha (f.aparencia) vale mais que o conceito.
+ *    `nomes` leva o nome mecânico de cada arma na mão, para o desenho dela; `tipoEscudo`, o do escudo.
  *  - figuraDoInimigo(i): corpo do inimigo pelo tipo e pelo nome. Bicho e máquina vão em `criatura` (um modelo de
  *    public/mapa3d/criaturas/); esqueleto, fantasma e minotauro são corpos de gente transformados. O que ainda não tem
  *    modelo (urso, harpia...) vira { raca: null }: a TV mostra a peça com o retrato.
@@ -60,7 +61,12 @@ function figuraDoHeroi(f, armas = {}) {
   const r = { raca: RACA[f.raca] || "humano", sexo: f.sexo === "Feminino" ? "F" : "M", classe, corpo, ...(longe ? { distancia: longe } : {}), ...aparencia(f.conceito) };
   const escolhas = aparenciaValida(f.aparencia); if (Object.keys(escolhas).length) r.escolhas = escolhas;   // por cima do automático, sem mexer no resto
   if (longe && !a && classe !== "mago") r.prefere = "distancia";
-  if (/escudo|broquel|rodela|pavese|shield/.test(chave(eq.maos))) r.escudo = true;
+  // o desenho de cada arma: cimitarra, rapieira e espada longa têm o mesmo golpe, mas não a mesma cara
+  const nomes = { ...(a && corpo !== "cajado" ? { corpo: daMao(armas.corpo) } : {}), ...(corpo === "adagas" || corpo === "espadas" ? { outra: armas.corpo?.[1]?.arma?.nome } : {}), ...(longe ? { distancia: daMao(armas.distancia) } : {}) };
+  if (corpo === "adagas" && !a) delete nomes.outra;
+  if (Object.keys(nomes).length) r.nomes = nomes;
+  const maos = chave(eq.maos);
+  if (/escudo|broquel|rodela|paves|shield/.test(maos)) { r.escudo = true; const t = /broquel|rodela|buckler/.test(maos) ? "broquel" : /paves|torre|corpo inteiro|tower/.test(maos) ? "paves" : null; if (t) r.tipoEscudo = t; }
   if (eq.cabeca) r.elmo = true;
   if (r.raca === "draconato" && f.linhagem) r.linhagem = f.linhagem;
   return r;

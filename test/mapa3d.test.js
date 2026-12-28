@@ -23,7 +23,7 @@ test("todas as armas do catálogo têm desenho", () => {
 
 test("herói: raça, classe, sexo e as armas dos dois conjuntos", () => {
   assert.deepEqual(heroi({ raca: "Anão", classe: "Clérigo", sexo: "Feminino" }, { corpo: [arma("Maça")], distancia: [arma("Besta leve")] }),
-    { raca: "anao", sexo: "F", classe: "clerigo", corpo: "maca", distancia: "besta" });
+    { raca: "anao", sexo: "F", classe: "clerigo", corpo: "maca", distancia: "besta", nomes: { corpo: "Maça", distancia: "Besta leve" } });
   assert.equal(heroi({}, { corpo: [arma("Adaga"), arma("Adaga")] }).corpo, "adagas");
   assert.equal(heroi({}, { corpo: [arma("Espada curta"), arma("Adaga")] }).corpo, "espadas");
   assert.equal(heroi({}, { distancia: [arma("Arco longo")] }).prefere, "distancia");
@@ -163,4 +163,44 @@ test("aparência escolhida na ficha: só o que é válido, por cima do conceito"
 test("prévia do personagem: a página carrega a versão atual do mapa 3D", () => {
   const v = (p) => (fs.readFileSync(path.join(raiz, "public", p), "utf8").match(/mapa3d\.js\?v=(\w+)/) || [])[1];
   assert.ok(v("mapa3d/previa.html")); assert.equal(v("mapa3d/previa.html"), v("mapa3d/app.html")); assert.equal(v("projecao.html"), v("mapa3d/app.html"));
+});
+
+test("armas e escudo: o nome e o tipo vão junto, para cada um ter o seu desenho", () => {
+  assert.deepEqual(heroi({}, { corpo: [arma("Cimitarra")] }).nomes, { corpo: "Cimitarra" });
+  assert.deepEqual(heroi({}, { corpo: [arma("Espada curta"), arma("Adaga")] }).nomes, { corpo: "Espada curta", outra: "Adaga" });
+  assert.equal(heroi({ classe: "Mago" }, {}).nomes, undefined, "sem arma não há nome");
+  const escudo = (maos) => { const f = heroi({ equipados: { maos } }); return [f.escudo, f.tipoEscudo]; };
+  assert.deepEqual(escudo("Escudo"), [true, undefined]);
+  assert.deepEqual(escudo("Broquel de aço"), [true, "broquel"]);
+  assert.deepEqual(escudo("Pavês"), [true, "paves"]);
+  assert.deepEqual(escudo("Luvas"), [undefined, undefined]);
+});
+
+test("visual detalhado: toda arma e toda classe têm a sua peça, nos dois tamanhos, e o leve é leve", () => {
+  const base = path.join(raiz, "public/mapa3d/arte"), fonte = fs.readFileSync(path.join(raiz, "mapa3d/fontes/modelos.js"), "utf8");
+  const tabela = fonte.slice(fonte.indexOf("export const MODELOS = {"), fonte.indexOf("const PADRAO"));
+  const modelos = Object.fromEntries([...tabela.matchAll(/'([^']+)': \['(\w+)', '(\w+)'/g)].map((m) => [m[1], [m[2], m[3]]]));
+  const nomes = (Array.isArray(C.ARMAS) ? C.ARMAS : Object.values(C.ARMAS)).map((a) => a.nome);
+  assert.deepEqual(nomes.filter((n) => !modelos[n]), [], "arma nova no catálogo precisa de uma linha em MODELOS");
+  const soma = {}, lista = (t) => fs.readdirSync(path.join(base, t)).sort();
+  assert.deepEqual(lista("leve"), lista("completa"), "os dois tamanhos têm os mesmos arquivos");
+  for (const t of ["completa", "leve"]) {
+    const pecas = {}; soma[t] = 0;
+    for (const f of lista(t)) {
+      const b = fs.readFileSync(path.join(base, t, f));
+      if (f.endsWith(".webp")) { assert.equal(b.toString("latin1", 8, 12), "WEBP", f); assert.ok(b.length < 1.2e6, f + " pesado"); continue; }
+      const n = b.readUInt32LE(0), c = JSON.parse(b.toString("utf8", 4, 4 + n)); pecas[f.slice(0, -4)] = c.pecas.map((p) => p.n);
+      for (const p of c.pecas) { soma[t] += p.t; assert.ok(4 + n + p.i < b.length, `${t}/${f} cortado em ${p.n}`); }
+    }
+    for (const n in modelos) assert.ok((pecas[modelos[n][0]] || []).some((p) => p === modelos[n][1] || p.startsWith(modelos[n][1] + "_")), `${t}: ${n}`);
+    for (const c of ["guerreiro", "ladino", "mago", "clerigo", "artifice", "monge", "bruto"]) for (const s of ["", "_F"]) assert.ok((pecas[c + s] || []).length, `${t}: ${c}${s}`);
+  }
+  assert.ok(soma.leve < soma.completa * 0.4, `leve com ${soma.leve} de ${soma.completa} triângulos`);
+});
+
+test("visual detalhado: a versão da arte está no pacote (o Cloudflare guarda por horas)", () => {
+  const base = path.join(raiz, "public/mapa3d/arte"), h = require("node:crypto").createHash("sha256");
+  for (const t of ["completa", "leve"]) for (const f of fs.readdirSync(path.join(base, t)).sort()) h.update(t + "/" + f).update(fs.readFileSync(path.join(base, t, f)));
+  const v = h.digest("hex").slice(0, 8);
+  assert.ok(fs.readFileSync(path.join(raiz, "public/mapa3d/mapa3d.js"), "utf8").includes(v), "a arte mudou: rode node mapa3d/empacotar.mjs");
 });
