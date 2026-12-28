@@ -70,6 +70,7 @@ function adminMw(req, res, next) {
 const db = new Database(DB_PATH);
 const IC = require("./icones");
 const ENC = require("./encontros");
+const MUN = require("./mapa-mundo");
 /** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
 const ICONES = IC.criarIcones({
   db,
@@ -92,9 +93,11 @@ M.acrescentarAoContexto((mesa, fichas, recentes) => {
   if (process.env.MESTRE_VARIEDADE === "0") return require("./icones-biblioteca").dicaDeTipos(mesa?.tema);
   const npcs = Object.keys(json(mesa?.mundo)?.npcs || {}), grupo = (fichas || []).filter(Boolean);
   const narr = (recentes || []).filter((r) => r.tipo === "narr");
-  return ENC.blocoDeInimigos({ tema: T.temaPorId(mesa?.tema).id, nivel: nivelDoGrupo(grupo), cena: mesa?.cena, lutas: lutasDaMesa(mesa), semente: mesa?.codigo })
+  return ENC.blocoDeInimigos({ tema: T.temaPorId(mesa?.tema).id, nivel: nivelDoGrupo(grupo), cena: mesa?.cena, regiao: ENC.regiaoDaCena(mesa?.cena) || MUN.regiaoDaMesa(mesa), lutas: lutasDaMesa(mesa), semente: mesa?.codigo })
     + (narr.length ? ENC.blocoAntiRepeticao({ recentes: narr, nomes: [...grupo.map((f) => f.nome), ...npcs, mesa?.cena || ""], semente: mesa?.codigo, total: Number(mesa?._narracoesNoAto) || 0 }) : "");
 });
+// Fora do combate: onde o grupo está no mapa do mundo e para onde dá para ir (mapa-mundo.js)
+M.acrescentarAoContexto((mesa, fichas) => (mesa?.combate && mesa.combate !== "null" ? "" : MUN.bloco(mesa, nivelDoGrupo((fichas || []).filter(Boolean)))));
 const nivelDoGrupo = (fichas) => Math.max(1, Math.round(fichas.reduce((s, f) => s + (Number(f?.nivel) || 1), 0) / Math.max(1, fichas.length)));
 /** Lutas da mesa ([{ n, tipos }], da mais antiga para a mais nova). Mesa de antes desta memória: as criaturas do bestiário dela. */
 function lutasDaMesa(mesa) {
@@ -111,6 +114,7 @@ function anotarLuta(codigo, inimigos, { reforco = false } = {}) {
   if (reforco && l.length) l[l.length - 1].tipos = [...new Set([...l[l.length - 1].tipos, ...tipos])].slice(0, 12);
   else l.push({ n: (Number(l[l.length - 1]?.n) || 0) + 1, tipos: tipos.slice(0, 12) });
   salvarMesa(codigo, { lutas: l.slice(-12) });
+  if (!reforco) VG.anotarLuta(codigo, tipos);
 }
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
@@ -162,6 +166,7 @@ try { db.exec("ALTER TABLE membros ADD COLUMN ultimaAtividade INTEGER DEFAULT 0"
 try { db.exec("ALTER TABLE mesas ADD COLUMN ultimaNarrativa INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN fundo TEXT DEFAULT ''"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN lutas TEXT"); } catch (e) {}   // espécies das últimas lutas (encontros.js)
+const VG = MUN.instalar({ db, salvarMesa });                                                // o grupo no mapa do mundo (coluna viagem)
 try { db.exec("CREATE TABLE IF NOT EXISTS reacoes (codigo TEXT NOT NULL, logId INTEGER NOT NULL, uid TEXT NOT NULL, tipo TEXT NOT NULL, PRIMARY KEY (codigo, logId, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS sessoes (codigo TEXT NOT NULL, uid TEXT NOT NULL, resumo TEXT DEFAULT '', criadaEm INTEGER DEFAULT (strftime('%s','now')*1000), PRIMARY KEY (codigo, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS usuarios (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL, criadoEm INTEGER NOT NULL)"); } catch (e) {}
@@ -382,7 +387,7 @@ function carregar(codigo, uid, { sistema = false } = {}) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas", "viagem"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -1170,7 +1175,9 @@ app.post("/api/comecar-aventura", authMw, limiteIA, async (req, res) => {
     const fichas = Object.values(ctx.fichas);
     const tema = T.temaPorId(ctx.mesa.tema);
     // 1) o arco da história (começo, meio e fim), privado
+    ctx.mesa.viagem = VG.garantir(codigo);                                  // a mesa nova ganha o ponto de partida no mapa
     const arco = await gerarArco(ctx.mesa, fichas);
+    if (arco.reserva && arco.titulo === M.arcoPedraFunda().titulo) { VG.comecarEm(codigo, "carvalho-cinza"); ctx.mesa.viagem = VG.garantir(codigo); }
     salvarMesa(codigo, { processando: { por: req.uid, nome: ctx.mesa.membros[req.uid] || "alguém", desde: agora() } }); // renova a trava
     // 2) a abertura, narrada a partir do ato 1
     const a1 = arco.atos[0];
@@ -1185,6 +1192,7 @@ app.post("/api/comecar-aventura", authMw, limiteIA, async (req, res) => {
     const [idAto] = registrar(codigo, { tipo: "sys", texto: `Ato 1 — ${a1.nome}` });
     salvarMesa(codigo, { atoInicio: idAto });
     if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
+    try { VG.aoNarrar(ctx, { narracao: r?.narracao }); } catch (e) { console.error("[mapa do mundo]", e.message); }
     gerarFundo(codigo, tema, cena);
     NV.pedirPonto(codigo, `Ato 1 — ${a1.nome}`);
     res.json({ ok: true });
@@ -2300,6 +2308,8 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { CRA?.mesaPublica(mesa, codigo, req.uid, M.idiomaValido(req.get("x-idioma"))); } catch (e) { delete mesa.creditos; }
   try { Object.assign(mesa, VC ? VC.paraMesa(codigo, req.uid, mesa.dono) : { videos: [], ofertaVideo: null }); } catch (e) { mesa.videos = []; mesa.ofertaVideo = null; }
   try { mesa.cartoes = PR ? PR.paraMesa(codigo) : []; } catch (e) { mesa.cartoes = []; }          // cartões dos prêmios (Ajustes → Vídeos)
+  delete mesa.lutas;
+  try { if (mesa.fase === "jogo") mesa.viagem = VG.garantir(codigo); mesa.viagem = MUN.publica(mesa, M.idiomaValido(req.get("x-idioma"))); } catch (e) { console.error("[mapa do mundo]", e.message); mesa.viagem = null; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
   if (EN.idiomaDoPedido(req) === "en") mesaEmIngles(mesa, tema, codigo);
@@ -2465,6 +2475,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
     }
   }
   aplicarNovoDia(ctx, r, combate, narrAntes);
+  try { VG.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena }); } catch (e) { console.error("[mapa do mundo]", e.message); }   // o grupo anda no mapa
 
   let rolagem = null, ataqueCancelado = false;
   const minha = ctx.fichas[uidAtor];
@@ -3176,7 +3187,7 @@ async function gerarArco(mesa, fichas) {
   const aventura = AV.aventuraDoTema(mesa.aventura, tema.id) ? AV.aventuraPorId(mesa.aventura) : null;
   const semente = aventura ? AV.sementeDaAventura(aventura) : T.sortearSemente(tema, recentes.map((a) => a.semente)), tempero = T.sortearTempero();
   const criaturas = ENC.candidatos({ tema: tema.id, nivel: 1, lutas: lutasDaMesa(mesa), semente: `${mesa.codigo}|${Date.now()}` }).map((c) => c.tipo);
-  const prompt = M.promptArco({ tema, duracao: mesa.duracao, fichas, tom: mesa.tom, vetos: mesa.vetos, desejos: mesa.desejos, semente, tempero, idioma: mesa.idioma, criaturas, evitar });
+  const prompt = M.promptArco({ tema, duracao: mesa.duracao, fichas, tom: mesa.tom, vetos: mesa.vetos, desejos: mesa.desejos, semente, tempero, idioma: mesa.idioma, criaturas, evitar, mapa: MUN.blocoDoArco(mesa) });
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
     try {
       const arco = M.normalizarArco(await M.perguntar(OPENROUTER_KEY, prompt, QUALIDADE_ARCO, 3000, 1.0));

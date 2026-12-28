@@ -15,6 +15,7 @@ const crypto = require("crypto");
 const PG = require("./progressao");
 const AMB = require("./ambiente-musica");   // a música do combate pelo lugar da luta
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
+const MUN = require("./mapa-mundo");   // o grupo no mapa do mundo, fora do combate
 const F3 = require("./figura3d");   // mapa 3D: corpo, armas, lugar e hora
 const RG = require("./regras");
 let qrcode = null;
@@ -197,6 +198,11 @@ function instalar(d) {
     try { return d.relogios ? d.relogios(mesa) || [] : []; } catch (e) { return []; }
   }
 
+  /** O grupo no mapa do mundo, para a TV mostrar fora do combate (null sem mapa neste tema). */
+  function viagemDe(mesa) {
+    try { return MUN.publica(mesa, mesa.idioma === "en" ? "en" : "pt"); } catch (e) { return null; }
+  }
+
   /** O último cartão dos prêmios da batalha, para a TV mostrar no fim da luta (null sem o premios.js). */
   function premiosDe(mesa) {
     try { return d.premios ? d.premios(mesa) || null : null; } catch (e) { return null; }
@@ -251,6 +257,7 @@ function instalar(d) {
         votacao: d.votacao ? d.votacao(codigo) : null,
         fim: fimDe(mesa),                                 // tela de fim da aventura
         premios: premiosDe(mesa),                         // cartão dos prêmios da última luta
+        viagem: viagemDe(mesa),                           // mapa do mundo (fora do combate)
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },

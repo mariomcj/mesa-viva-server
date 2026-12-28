@@ -37,6 +37,7 @@ Crie um arquivo `.env` na pasta do servidor. Ele não vai para o Git.
 | `FUGA_DE_INIMIGOS` | não | `0` impede inimigos muito feridos de fugir |
 | `ENCONTROS_DE_ESTRADA` | não | `0` desliga as sementes de encontro entre cenas |
 | `MESTRE_VARIEDADE` | não | `0` desliga a variedade do Mestre (sorteio de inimigos sem repetir, narrações garantidas no contexto, palavras gastas) |
+| `MAPA_DO_MUNDO` | não | `0` desliga o mapa do mundo (posição do grupo no contexto do Mestre, no app e na TV) |
 | `REAPROVEITAR_FUNDOS` | não | `0` gera sempre uma imagem nova; `exato` só reaproveita o fundo da mesma cena (padrão: mesma cena e mesmo tipo de lugar) |
 | `IMAGENS_DE_MAPA` | não | `0` desliga a imagem do mapa de batalha gerada a cada combate novo (economiza créditos; o app desenha um tabuleiro no lugar) |
 | `LIMITE_IA_MAX` | não | Pedidos à IA por conta a cada 10 min (padrão 40) |

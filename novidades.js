@@ -345,7 +345,8 @@ function normalizarEpilogo(r, fichas, texto) {
 
 // ── Pontos de salvamento ──
 const COLUNAS_DO_PONTO = ["fase", "cena", "resumo", "fundo", "combate", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr",
-  "elementos", "ultimaNarrativa", "saque", "bestiario", "epilogo", "mundo", "veterano"];
+  "elementos", "ultimaNarrativa", "saque", "bestiario", "epilogo", "mundo", "veterano", "viagem", "lutas"];
+const COLUNAS_NOVAS = ["viagem", "lutas"];   // ponto salvo antes delas: fica o que a mesa tem hoje
 const MAX_PONTOS = 5;
 
 /**
@@ -632,7 +633,7 @@ function instalar(d) {
     db.transaction(() => {
       db.prepare("DELETE FROM log WHERE codigo = ? AND id > ?").run(codigo, p.logId);
       db.prepare("DELETE FROM reacoes WHERE codigo = ? AND logId > ?").run(codigo, p.logId);
-      salvarMesa(codigo, { ...Object.fromEntries(COLUNAS_DO_PONTO.map((k) => [k, dados.mesa[k] ?? null])), rolagem: null, processando: null });
+      salvarMesa(codigo, { ...Object.fromEntries(COLUNAS_DO_PONTO.filter((k) => k in dados.mesa || !COLUNAS_NOVAS.includes(k)).map((k) => [k, dados.mesa[k] ?? null])), rolagem: null, processando: null });
       // quem entrou na mesa depois do ponto continua com a ficha que tem
       for (const [uid, f] of Object.entries(dados.fichas || {})) db.prepare("UPDATE fichas SET dados = ? WHERE codigo = ? AND uid = ?").run(f, codigo, uid);
       db.prepare("DELETE FROM salvamentos WHERE codigo = ? AND id > ?").run(codigo, p.id);

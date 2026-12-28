@@ -464,7 +464,7 @@ function arcoPublico(mesa) {
 }
 
 /** Prompt que pede à IA o arco de uma aventura nova. */
-function promptArco({ tema, duracao, fichas, tom, vetos, desejos, semente, tempero, idioma, criaturas = [], evitar = [] }) {
+function promptArco({ tema, duracao, fichas, tom, vetos, desejos, semente, tempero, idioma, criaturas = [], evitar = [], mapa = "" }) {
   const t = T.temaPorId(tema?.id || tema);
   const d = DURACAO_TEXTO[T.duracaoValida(duracao)];
   const grupo = (fichas || []).map((f) => {
@@ -503,7 +503,7 @@ COMO MONTAR O ARCO:
 VARIEDADE E ORIGINALIDADE:
 - Fuja do óbvio: nada de "um velho misterioso contrata vocês numa taverna" (a não ser que o tema peça muito), nada de vilão que é mau só por ser.
 - Crie nomes próprios originais, sonoros e fáceis de dizer em voz alta (o jogo é narrado por voz).
-${criaturas.length ? `- Criaturas para os combates das cenas: use de 2 a 4 destas, em lugares diferentes, em vez das mais batidas: ${criaturas.join(", ")}.\n` : ""}${evitar.length ? `- Aventuras que já existem neste tema (faça outra bem diferente: outro tipo de vilão, de lugar e de problema, sem reaproveitar nomes): ${evitar.join(" | ")}.\n` : ""}- Propriedade intelectual: se o tema é inspirado numa obra protegida, use mundo, nomes, lugares e personagens ORIGINAIS que lembrem o clima dela — nunca personagens, lugares, feitiços, objetos ou termos próprios da obra. Figuras de domínio público citadas no tema podem aparecer.
+${mapa ? `- ${mapa}\n` : ""}${criaturas.length ? `- Criaturas para os combates das cenas: use de 2 a 4 destas, em lugares diferentes, em vez das mais batidas: ${criaturas.join(", ")}.\n` : ""}${evitar.length ? `- Aventuras que já existem neste tema (faça outra bem diferente: outro tipo de vilão, de lugar e de problema, sem reaproveitar nomes): ${evitar.join(" | ")}.\n` : ""}- Propriedade intelectual: se o tema é inspirado numa obra protegida, use mundo, nomes, lugares e personagens ORIGINAIS que lembrem o clima dela — nunca personagens, lugares, feitiços, objetos ou termos próprios da obra. Figuras de domínio público citadas no tema podem aparecer.
 - Escreva em português do Brasil.
 
 Responda SOMENTE com JSON neste formato:
