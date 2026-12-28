@@ -131,7 +131,8 @@ function saia(m) {
 
 const NUM = Object.keys(BASE);
 /** Liga o ambiente a um mapa. `luzes`: { ambiente, sol, contra, grupo }. */
-export function criarClima({ cena, render, luzes, aoVinheta }) {
+// `mao`: tela pequena, na mão e com o brilho baixo — as cenas escuras clareiam para dar para ler o terreno (de dia nada muda)
+export function criarClima({ cena, render, luzes, aoVinheta, mao = false }) {
   let mapa = null, alvo = null, atual = null, corNev = new THREE.Color(), raioEm = 9, clarao = 0, leve = false; const forcas = { feixe: { value: 0 }, poeira: { value: 0 }, vaga: { value: 0 }, brasa: { value: 0 }, fumaca: { value: 0 }, chuva: { value: 0 } };
   cena.fog = new THREE.Fog('#000', 1, 100);
   const vec = (cfg) => ({ n: Object.fromEntries(NUM.map((k) => [k, cfg[k]])), sol: new THREE.Color(cfg.sol[0]), solI: cfg.sol[1], solP: new THREE.Vector3(...cfg.sol[2]), h0: new THREE.Color((cfg.hemi || mapa.A.hemi)[0]), h1: new THREE.Color((cfg.hemi || mapa.A.hemi)[1]), cor: new THREE.Color(cfg.cor) });
@@ -163,9 +164,9 @@ export function criarClima({ cena, render, luzes, aoVinheta }) {
       const n = a.n, H = mapa.A.hemi[2], { ambiente, sol, contra, grupo } = luzes;
       // relâmpago raro e suave, nunca com movimento reduzido
       if (n.chuva > .5 && !parado) { raioEm -= dt; if (raioEm < 0) { raioEm = 9 + Math.random() * 9; clarao = 1; } } clarao = Math.max(0, clarao - dt * 1.6);
-      ambiente.color.copy(a.h0); ambiente.groundColor.copy(a.h1); ambiente.intensity = H * n.amb + clarao * .9; cena.environmentIntensity = mapa.A.envolve * n.env; sol.color.copy(a.sol); sol.intensity = a.solI + clarao * 1.3; sol.position.copy(a.solP); contra.intensity = n.contra; render.toneMappingExposure = n.expo;
+      ambiente.color.copy(a.h0); ambiente.groundColor.copy(a.h1); ambiente.intensity = H * n.amb + clarao * .9; cena.environmentIntensity = mapa.A.envolve * n.env; sol.color.copy(a.sol); sol.intensity = a.solI + clarao * 1.3; sol.position.copy(a.solP); contra.intensity = n.contra; render.toneMappingExposure = n.expo * (mao ? 1 + n.treva * 1.3 : 1);
       grupo.intensity = n.heroi * (parado ? 1 : 1 + Math.sin(tempo * 9) * .05 + Math.sin(tempo * 14.3) * .04); if (heroi) grupo.position.set(heroi.x + .35, heroi.y + 1.5, heroi.z + .35);
-      U.uNev.value.set(n.nev, n.k, parado ? 40 : tempo, n.copa); U.uAmb.value.set(n.treva, n.ao, n.molhado, n.feixe); corNev.copy(a.cor).convertLinearToSRGB(); U.uNevCor.value.set(corNev.r, corNev.g, corNev.b).multiplyScalar(1 + clarao * .25); U.uEscala.value = altTela;
+      U.uNev.value.set(n.nev, n.k, parado ? 40 : tempo, n.copa); U.uAmb.value.set(mao ? n.treva * .7 : n.treva, n.ao, n.molhado, n.feixe); corNev.copy(a.cor).convertLinearToSRGB(); U.uNevCor.value.set(corNev.r, corNev.g, corNev.b).multiplyScalar(1 + clarao * .25); U.uEscala.value = altTela;
       forcas.feixe.value = n.feixe; forcas.poeira.value = leve ? n.poeira * .6 : n.poeira; forcas.vaga.value = n.vaga; forcas.brasa.value = parado ? 0 : n.fogo; forcas.fumaca.value = n.fumaca; forcas.chuva.value = parado ? 0 : n.chuva;
       for (const o of mapa.clima.g.children) if (o.isGroup) o.visible = forcas.chuva.value > .02;
       mapa.fogo = n.fogo; mapa.halo = n.halo; if (mapa.vidro) mapa.vidro.color.set('#ffdf9f').multiplyScalar(n.janela * 1.4 + .03);

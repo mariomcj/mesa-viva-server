@@ -408,3 +408,18 @@ test("combate antigo, sem mapa: atacar, rolar e o turno dos inimigos funcionam c
   const calma = await mesaEmJogo([mario]);
   assert.equal((await mover(calma, mario, 4, 11)).d.error, "Não há combate agora.");
 });
+
+// ── 0.2.31: a vista 3D no app ──
+
+test("mapa 3D no app: a mesa e as fichas levam o corpo de cada um e o cenário; nada disso é gravado", async () => {
+  const codigo = await mesaEmJogo([mario, lucia], { [lucia.nome]: { raca: "Elfo", classe: "Mago" } });
+  injetar(codigo, combateFixo({ pjs: [mario, lucia], inimigos: [gob(0), { ...gob(1), nome: "Lobo" }], posicoes: { [mario.id]: [4, 12], [lucia.id]: [5, 12], ini_0: [4, 2], ini_1: [6, 2] } }));
+  const m = (await get(`/api/mesa/${codigo}`, { token: mario.token })).d;
+  assert.equal(m.combate.inimigos[0].figura.raca, "goblin");
+  assert.equal(m.combate.inimigos[1].figura.raca, null, "criatura sem modelo: o app mostra o retrato");
+  assert.ok(m.combate.mapa.cenario.lugar && m.combate.mapa.cenario.clima);
+  const f = (await get(`/api/mesa/${codigo}/fichas`, { token: mario.token })).d;
+  assert.deepEqual([f[mario.id].figura.raca, f[lucia.id].figura.raca, f[lucia.id].figura.classe], ["anao", "elfo", "mago"]);
+  const guardado = JSON.stringify(lerCombate(codigo)) + JSON.stringify(db.prepare("SELECT dados FROM fichas WHERE codigo = ?").all(codigo));
+  assert.ok(!/figura|cenario/.test(guardado));
+});

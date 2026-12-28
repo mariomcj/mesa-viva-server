@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Mapa 3D do combate dentro do app. O app abre esta página e manda o estado por MV.receber(json); ela responde pela
+     ponte MesaViva.postMessage(json). Aqui só se desenha: mover, mirar e atacar são decididos no app e no servidor. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Mesa Viva · mapa 3D</title>
+<style>
+  :root { --bom: #7cc48f; --ruim: #ec7f6f; --ambar: #ffc552; --brasa: #e39a4a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111518; color: #f3ead8; font-family: "Alegreya Sans", Roboto, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #mapa { position: fixed; inset: 0; touch-action: none; }
+  .m3Tela, .m3Vinheta, .m3Rotulos { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+  .m3Vinheta { opacity: 0; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 42%, rgba(5,8,10,.75) 88%, rgba(4,6,8,.56) 100%); }
+  .m3Rotulos { overflow: hidden; }
+  .m3Rot { position: absolute; left: 0; top: 0; width: 7.4em; margin-left: -3.7em; margin-top: -1.9em; text-align: center; font-weight: 700; line-height: 1.05; text-shadow: 0 1px 3px #000, 0 0 6px #000; will-change: transform; transition: opacity .5s; }
+  .m3Rot span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m3Rot i { display: block; height: 4px; margin: 2px 1.9em 0; background: rgba(0,0,0,.72); border-radius: 99px; overflow: hidden; }
+  .m3Rot b { display: block; height: 100%; background: var(--bom); transition: width .5s; }
+  .m3Rot.ini b { background: var(--ruim); }
+  .m3Rot.vez span { color: var(--ambar); }
+  /* na mira: quem serve ganha o sinal de alvo, quem não serve apaga, o aliado na área ganha o aviso (forma, não só cor) */
+  .m3Rot.alvo::before, .m3Rot.amigo::before { display: block; width: 1.5em; height: 1.5em; margin: 0 auto 2px; border-radius: 50%; font-weight: 800; line-height: 1.45em; color: #111518; text-shadow: none; box-shadow: 0 0 0 1.5px #111518; }
+  .m3Rot.alvo::before { content: ""; background: radial-gradient(circle, #111518 0 16%, transparent 19% 38%, #111518 41% 54%, transparent 57%) var(--brasa); } .m3Rot.amigo::before { content: "!"; background: var(--ruim); }
+  .m3Rot.alvo, .m3Rot.amigo { margin-top: -3.6em; } .m3Rot.fora span, .m3Rot.fora i { opacity: .4; }
+  .m3Num { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 26px; line-height: 1; white-space: nowrap; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
+  .m3Num span { display: block; transform: translate(-50%,-100%); animation: m3Sobe 1.6s ease-out forwards; }
+  .m3Num.dano { color: #ff8b7a; } .m3Num.cura { color: #8be0a0; } .m3Num.erro { color: #cfd6da; font-size: 19px; } .m3Num.critico { color: var(--ambar); font-size: 30px; }
+  @keyframes m3Sobe { 0% { opacity: 0; transform: translate(-50%,-40%) scale(.7); } 15% { opacity: 1; transform: translate(-50%,-100%) scale(1.12); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-230%) scale(1); } }
+</style>
+</head>
+<body>
+<div id="mapa" aria-hidden="true"></div>
+<script>
+(function () {
+  'use strict';
+  var M = null, guardado = null, opcoes = { efeitos: true, calmo: false }, acabou = false;
+  function manda(o) { try { if (window.MesaViva) window.MesaViva.postMessage(JSON.stringify(o)); } catch (e) {} }
+  function falhou(motivo) { if (acabou) return; acabou = true; manda({ t: 'falhou', motivo: motivo }); if (M) { try { M.soltar(); } catch (e) {} M = null; } }
+  function criar() {
+    if (acabou || M) return;
+    if (!window.Mapa3D) { falhou('carga'); return; }
+    if (!window.Mapa3D.pode()) { falhou('semWebgl'); return; }
+    try {
+      M = window.Mapa3D.criar(document.getElementById('mapa'), {
+        leve: true, calmo: opcoes.calmo, efeitos: opcoes.efeitos,
+        aoAndar: function (f) { manda({ t: 'andou', quanto: Math.round(f * 100) }); },
+        aoPronto: function () { manda({ t: 'pronto' }); },
+        aoFalhar: falhou,
+        aoTocar: function (a) { manda({ t: 'toque', tipo: a.tipo, id: a.id, x: a.x, y: a.y, tamanho: a.tamanho }); }
+      });
+      if (guardado) M.estado(guardado);
+    } catch (e) { if (window.console) console.error(e); falhou('semWebgl'); }
+  }
+  /** O golpe ou a magia de número `n`: avisa no impacto e no fim. */
+  function cena(o, promessa) {
+    var foi = false, fim = function () { if (foi) return; foi = true; manda({ t: 'fim', n: o.n }); };
+    if (promessa && promessa.then) promessa.then(fim, fim); else fim();
+  }
+  var FAZ = {
+    // o app diz as preferências antes de começar: quem prefere menos animação não vê a câmera andar
+    comecar: function (o) { opcoes.efeitos = o.efeitos !== false; opcoes.calmo = !!o.calmo; criar(); },
+    estado: function (o) { guardado = o.estado; if (M) M.estado(o.estado); },
+    marcas: function (o) { if (M) { M.marcas(o.casas || [], o.ponto || null); M.destaques(o.quem || {}); } },
+    camera: function (o) { if (M) M.camera(o); },
+    margens: function (o) { if (M) { M.margens({ t: o.topo || 0, b: o.baixo || 0 }); M.medir(); } },
+    efeitos: function (o) { opcoes.efeitos = !!o.sim; if (M) M.efeitos(!!o.sim); },
+    visivel: function (o) { if (M) M.visivel(!!o.sim); },
+    numero: function (o) { if (M) M.numero(o.id, String(o.texto), o.classe); },
+    golpe: function (o) {
+      if (!M || !M.pronto()) { manda({ t: 'fim', n: o.n }); return; }
+      o.golpe.aoAcertar = function () { manda({ t: 'impacto', n: o.n }); if (o.critico) M.numero(o.golpe.para, o.critico, 'critico'); else if (o.errou) M.numero(o.golpe.para, o.errou, 'erro'); };
+      cena(o, M.golpe(o.golpe));
+    },
+    efeito: function (o) { if (!M || !M.pronto()) { manda({ t: 'fim', n: o.n }); return; } cena(o, M.efeito(o.efeito)); }
+  };
+  window.MV = { receber: function (texto) { var o = JSON.parse(texto); if (FAZ.hasOwnProperty(o.t)) FAZ[o.t](o); }, mapa: function () { return M; } };
+  var s = document.createElement('script'); s.src = 'mapa3d.js?v=af2dfa63';
+  s.onload = function () { manda({ t: 'pagina' }); }; s.onerror = function () { falhou('carga'); };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

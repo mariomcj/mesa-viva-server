@@ -1,4 +1,4 @@
-// Mapa 3D da projeção na TV: recebe o mesmo estado que a vista de cima e mostra a luta com personagens, cenário e ambiente.
+// Mapa 3D da projeção na TV e do combate no app (app.html liga o toque e o modo leve): recebe o mesmo estado que a vista de cima e mostra a luta com personagens, cenário e ambiente.
 // A página (projecao.html) diz o que aconteceu; aqui só se desenha. Nada neste arquivo muda regra.
 import './antigos.js';
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { carregarCenario, cenarioPronto, montarMapa, vista3d } from './cenario.j
 import { criarEfeitos } from './efeitos.js';
 import { criarChao } from './chao.js';
 import { corpoDe, Retrato } from './figuras.js';
+import { criarToque } from './toque.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
 const CORPO = new Set(['lamina', 'pesada', 'estocada', 'chicote', 'punho', 'garra', 'mordida', 'giro', 'toque']), INCLINA = [.74, .82, .9, .98, 1.05];   // do mais deitado ao mais de cima: usa o que melhor enche o espaço livre
@@ -17,17 +18,17 @@ const inteiro = (v, p = 0) => (Number.isFinite(+v) ? Math.round(+v) : p);
 
 function pode() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; g.getExtension('WEBGL_lose_context')?.loseContext(); return true; } catch { return false; } }
 
-function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAndar = () => {}, aoFalhar = () => {} } = {}) {
+function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAndar = () => {}, aoFalhar = () => {}, leve = false, aoTocar = null } = {}) {
   const tela = document.createElement('canvas'), vinheta = document.createElement('div'), rotulos = document.createElement('div'); tela.className = 'm3Tela'; vinheta.className = 'm3Vinheta'; rotulos.className = 'm3Rotulos'; caixa.append(tela, vinheta, rotulos);
   const render = new THREE.WebGLRenderer({ canvas: tela, antialias: true, alpha: true, powerPreference: 'high-performance' });
   render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFShadowMap; render.toneMapping = THREE.ACESFilmicToneMapping;
   const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .5, 160); camera.rotation.order = 'YXZ';
   const ambiente = new THREE.HemisphereLight('#cfe0ee', '#5a4636', 1.5), sol = new THREE.DirectionalLight('#ffe9cc', 3), contra = new THREE.DirectionalLight('#7fb6d8', .6), lanterna = new THREE.PointLight('#ffb067', 0, 7.5, 1.5), clarao = new THREE.PointLight('#ffb060', 0, 10, 1.5), doChao = [0, 1].map(() => new THREE.PointLight('#ff8a3c', 0, 8, 1.6));
-  sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .02; contra.position.set(6, 5, -7); cena.add(ambiente, sol, contra, lanterna, clarao, ...doChao);
-  const clima = criarClima({ cena, render, luzes: { ambiente, sol, contra, grupo: lanterna }, aoVinheta: (v) => { v = v.toFixed(2); if (v !== vinheta.style.opacity) vinheta.style.opacity = v; } });
+  sol.castShadow = true; sol.shadow.mapSize.setScalar(leve ? 1024 : 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .02; contra.position.set(6, 5, -7); cena.add(ambiente, sol, contra, lanterna, clarao, ...doChao);
+  const clima = criarClima({ cena, render, luzes: { ambiente, sol, contra, grupo: lanterna }, mao: leve, aoVinheta: (v) => { v = (leve ? v * .6 : v).toFixed(2); if (v !== vinheta.style.opacity) vinheta.style.opacity = v; } });
   const fx = criarEfeitos(cena), chao = criarChao({ cena, luzes: doChao, fx });
 
-  let mapa = null, qualMapa = '', ultimo = null, pronto = false, visivel = true, morto = false, gente = new Map(), vez = '', olhar = null, zoomQuer = 1, tremor = 0, comEfeitos = efeitos, nivel = 0, cantos = [], reserva = { t: 0, r: 0, b: 0, l: 0 };
+  let mapa = null, qualMapa = '', ultimo = null, pronto = false, visivel = true, morto = false, gente = new Map(), vez = '', olhar = null, zoomQuer = 1, tremor = 0, comEfeitos = efeitos, nivel = 0, cantos = [], reserva = { t: 0, r: 0, b: 0, l: 0 }; const mao = { zoom: 1, c: V() };
   chao.efeitos(comEfeitos);
 
   // ── marcas no chão ──
@@ -74,9 +75,9 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   function desenhar(e) {
     if (!e) return;
     if (e.chave !== qualMapa) {
-      fx.limpar(); for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; olhar = null; alvo = null; cam.zoom = 1;
+      fx.limpar(); for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0);
       mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3)))));
-      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); chao.mapa(mapa); medir();
+      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); chao.mapa(mapa); medir(); toque?.mapaNovo();
     }
     const c = !comEfeitos ? 'limpo' : CLIMAS[mapa.lugar][e.clima] ? e.clima : Object.keys(CLIMAS[mapa.lugar])[0]; if (c !== mapa.usando) { mapa.usando = c; clima.usar(mapa, c); }
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
@@ -84,10 +85,11 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     for (const f of e.figuras) {
       vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(cfg); if (a === cfg.longe) q.p.empunhar3(a); } }
       if (!q) { q = nascer(f); gente.set(f.id, q); } if (!q.cfg) q.p.imagem(f.imagem);
+      if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y)); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
       const cai = f.pv <= 0; if (cai !== q.p.caido) { q.p.caido = cai; if (!cai) { q.morto = 0; q.g.visible = true; q.g.position.copy(mapa.pes(q.x, q.y)); } }
-      q.rot.classList.toggle('vez', f.id === vez && !cai);
+      q.rot.classList.toggle('vez', f.id === vez && !cai); toque?.vestir(q);
     }
     for (const q of [...gente.values()]) if (!vistos.has(q.id) && !q.saindo) { q.saindo = true; if (q.p.caido) { sumir(q); continue; } emFila(q, async () => { const s = mapa.pes(q.x, q.y), b = [[q.x + 1, V(-1, 0, 0)], [mapa.C - q.x, V(1, 0, 0)], [q.y + 1, V(0, 0, -1)], [mapa.L - q.y, V(0, 0, 1)]].sort((m, n) => m[0] - n[0])[0]; q.p.virar(b[1].x, b[1].z); q.p.andando = 1; await fx.anima(Math.min(2.2, b[0] * .22), (f) => q.g.position.copy(s).addScaledVector(b[1], b[0] * f)); }).then(() => gente.has(q.id) && sumir(q)); }
   }
@@ -181,7 +183,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   }
 
   // ── câmera: o tabuleiro inteiro cabe no espaço livre, sem ficar atrás dos painéis ──
-  const cam = { az: 0, inc: INCLINA[1], zoom: 1, d: 26, c: V(), cx: 0, cy: 0 }, v3 = V(), zero = V(); let larg = 1, alt = 1, letra = 14, nitidez = Math.min(1.5, window.devicePixelRatio || 1), medida = '';
+  const cam = { az: 0, inc: INCLINA[1], zoom: 1, d: 26, c: V(), cx: 0, cy: 0 }, v3 = V(), zero = V(); let larg = 1, alt = 1, letra = 14, nitidez = Math.min(leve ? 2 : 1.5, window.devicePixelRatio || 1), medida = '';
   const naTela = (p) => { v3.copy(p).project(camera); return { x: (v3.x + 1) / 2 * larg, y: (1 - v3.y) / 2 * alt }; };
   function posicionar(d, c) { camera.rotation.set(-cam.inc, cam.az, 0); camera.position.set(Math.sin(cam.az) * Math.cos(cam.inc), Math.sin(cam.inc), Math.cos(cam.az) * Math.cos(cam.inc)).multiplyScalar(d).add(c); camera.updateMatrixWorld(); }
   function enquadrar() {
@@ -197,6 +199,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     if (mapa) enquadrar(); letra = Math.max(11, Math.min(30, alt * .021, larg * .022)); rotulos.style.fontSize = letra + 'px';
   }
 
+  const toque = aoTocar ? criarToque({ caixa, cena, camera, cam, mao, gente, mapa: () => mapa, medidas: () => ({ larg, alt }), aplicar: () => { cam.zoom = mao.zoom; cam.c.copy(mao.c); mirarCamera(mao.zoom, mao.c); }, aoTocar }) : null;
+
   // ── aparelho lento: baixa a nitidez, depois as sombras e as partículas; se ainda travar, avisa a página ──
   let lentos = 0, vistos = 0, parou = 0;
   function aliviar() {
@@ -208,16 +212,19 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   let antes = 0, tempo = 0, pedido = 0;
   function quadro(agora) {
     pedido = 0; if (morto) return; if (!visivel || document.hidden || !pronto || !mapa) { antes = 0; if (visivel) pedido = requestAnimationFrame(quadro); return; }
-    pedido = requestAnimationFrame(quadro); const cru = antes ? (agora - antes) / 1000 : .016, dt = Math.min(.06, cru); antes = agora; tempo += dt;
+    pedido = requestAnimationFrame(quadro); if (leve && !olhar && !toque?.mexendo && antes && agora - antes < 26) return;      // no celular, 30 quadros por segundo bastam quando nada acontece (poupa bateria)
+    const cru = antes ? (agora - antes) / 1000 : .016, dt = Math.min(.06, cru); antes = agora; tempo += dt;
     if (++vistos > 40 && cru < 1) { lentos = cru > (nivel > 2 ? .11 : .045) ? lentos + 1 : Math.max(0, lentos - 1.5); if (lentos > 50) aliviar(); }
     try { passo(dt); } catch (e) { console.error(e); if (++parou > 20) aoFalhar('erro'); }
   }
   const olhoAlvo = V();
+  /** De perto, o centro da atenção vai para o meio do espaço livre. */
+  function mirarCamera(zoom, c) { const k = Math.min(1, (zoom - 1) / .45), lx = (reserva.r - reserva.l) / 2, ly = (reserva.b - reserva.t) / 2; camera.setViewOffset(larg, alt, cam.cx + (lx - cam.cx) * k, cam.cy + (ly - cam.cy) * k, larg, alt); posicionar(cam.d / zoom, c); }
   function passo(dt) {
     fx.atualizar(dt); medir();
-    const m = 1 - Math.exp(-dt * 4.5); zoomQuer = olhar && !calmo ? 1.45 : 1; cam.zoom += (zoomQuer - cam.zoom) * m; if (olhar && !calmo) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } const k = Math.min(1, (cam.zoom - 1) / .45); cam.c.lerp(olhar && !calmo ? olhoAlvo.multiplyScalar(.85) : zero, m); tremor = Math.max(0, tremor - dt * .35);
-    // de perto, o centro da atenção vai para o meio do espaço livre
-    const lx = (reserva.r - reserva.l) / 2, ly = (reserva.b - reserva.t) / 2; camera.setViewOffset(larg, alt, cam.cx + (lx - cam.cx) * k, cam.cy + (ly - cam.cy) * k, larg, alt); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); posicionar(cam.d / cam.zoom, c);
+    const m = calmo && leve ? 1 : 1 - Math.exp(-dt * 4.5), mostra = olhar && !calmo; zoomQuer = mostra ? Math.max(1.45, Math.min(mao.zoom, 2.2)) : mao.zoom;
+    if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
+    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); mirarCamera(cam.zoom, c);
     const daVez = gente.get(vez), guia = daVez?.heroi && !daVez.p.caido ? daVez : [...gente.values()].find((e) => e.heroi && !e.p.caido);
     clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); chao.atualizar(dt, calmo);
     for (let i = marcas.length - 1; i >= 0; i--) { const q = marcas[i]; q.t += dt; q.o.material.opacity = Math.min(1, q.t / .15, Math.max(0, (q.dur - q.t) / .35)) * (.42 + (calmo ? 0 : Math.sin(q.t * 7) * .1)); if (q.t >= q.dur) { cena.remove(q.o); q.o.dispose(); q.o.material.dispose(); marcas.splice(i, 1); } }
@@ -246,8 +253,10 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     efeitos(sim) { comEfeitos = !!sim; chao.efeitos(comEfeitos); if (ultimo && pronto) desenhar(ultimo); },
     margens(r) { reserva = { t: r.t || 0, r: r.r || 0, b: r.b || 0, l: r.l || 0 }; },
     visivel(sim) { visivel = !!sim; antes = 0; vistos = 0; if (visivel && pronto && !pedido && !morto) pedido = requestAnimationFrame(quadro); if (!sim) fx.limpar(); },
-    soltar() { if (morto) return; morto = true; cancelAnimationFrame(pedido); fx.limpar(); obs?.disconnect(); for (const e of [...gente.values()]) sumir(e); mapa?.soltar(); render.dispose(); render.forceContextLoss?.(); tela.remove(); vinheta.remove(); rotulos.remove(); },
+    // só com o toque ligado (app)
+    camera: (o) => toque?.camera(o), marcas: (l, p) => toque?.marcas(l, p), destaques: (o) => toque?.destaques(o),
+    soltar() { if (morto) return; morto = true; cancelAnimationFrame(pedido); fx.limpar(); toque?.soltar(); obs?.disconnect(); for (const e of [...gente.values()]) sumir(e); mapa?.soltar(); render.dispose(); render.forceContextLoss?.(); tela.remove(); vinheta.remove(); rotulos.remove(); },
     // para os testes
-    teste: { gente, cena, camera, render, chao, fx, cam, passo, get mapa() { return mapa; }, get nivel() { return nivel; } } };
+    teste: { toque, mao, gente, cena, camera, render, chao, fx, cam, passo, get mapa() { return mapa; }, get nivel() { return nivel; } } };
 }
 window.Mapa3D = { pode, criar };

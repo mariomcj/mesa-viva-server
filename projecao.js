@@ -80,6 +80,19 @@ function combatePublico(c) {
 }
 
 /**
+ * Mapa 3D no app (0.2.31): o mesmo corpo e o mesmo cenário da TV, na mesa que o app já recebe (o app antigo ignora).
+ * `mesa` já é a pública: o período e o clima estão nela. Sem mapa, nada muda.
+ */
+function mapa3dDoApp(mesa) {
+  const c = mesa && mesa.combate;
+  if (!c || !c.mapa) return;
+  for (const i of c.inimigos || []) i.figura = figuraSegura(() => F3.figuraDoInimigo(i));
+  c.mapa.cenario = F3.cenario3d(c.mapa, c.ambiente ? AMB.ambienteValido(c.ambiente) : AMB.ambienteDoCombate(c.mapa), mesa.periodo, mesa.clima);
+}
+/** O corpo de um herói no mapa 3D do app (vai junto da ficha). */
+const figuraDaFicha = (f) => figuraSegura(() => F3.figuraDoHeroi(f, RG.armasPorConjunto(f)));
+
+/**
  * Liga as rotas e devolve { mesaPublica, aoConectar, aoReiniciar }.
  * `d`: { app, db, authMw, mesaDoMembro, erro, json, texto, agora, broadcast, clientes, R, T, M, votacao, mundo, janelaOnlineMs, travaMs }.
  * `clientes()` devolve as conexões WebSocket abertas; `votacao(codigo)` e `mundo(mesa)` são opcionais.
@@ -283,4 +296,4 @@ function instalar(d) {
   return { mesaPublica, aoConectar, aoApagarMesa, estado };
 }
 
-module.exports = { instalar, idValido, conteudoDoQr, svgDoQr, fichaPublica, combatePublico, PREFIXO_QR, TAMANHO_ID };
+module.exports = { instalar, idValido, conteudoDoQr, svgDoQr, fichaPublica, combatePublico, mapa3dDoApp, figuraDaFicha, PREFIXO_QR, TAMANHO_ID };

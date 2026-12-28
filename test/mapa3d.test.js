@@ -84,3 +84,29 @@ test("arquivos do mapa 3D: gerado, com licença, e sem as raças no repositório
   assert.ok(fs.existsSync(path.join(dir, "LICENSE-three.txt")));
   assert.ok(fs.readFileSync(path.join(raiz, ".gitignore"), "utf8").includes("public/mapa3d/racas/"));
 });
+
+test("app: a mesa ganha os corpos e o cenário, sem mexer no resto; sem mapa, nada muda", () => {
+  const mesa = { periodo: "noite", clima: "", combate: { inimigos: [{ id: "i1", nome: "Goblin 1", pv: 7 }], mapa: { colunas: 10, linhas: 14, descricao: "Clareira na floresta", terreno: [] } } };
+  P.mapa3dDoApp(mesa);
+  assert.equal(mesa.combate.inimigos[0].figura.raca, "goblin");
+  assert.equal(mesa.combate.inimigos[0].pv, 7);
+  assert.deepEqual([mesa.combate.mapa.cenario.lugar, mesa.combate.mapa.cenario.clima], ["floresta", "noite"]);
+  const semMapa = { combate: { inimigos: [{ id: "i1", nome: "Goblin" }] } };
+  P.mapa3dDoApp(semMapa); P.mapa3dDoApp({}); P.mapa3dDoApp(null);
+  assert.deepEqual(semMapa, { combate: { inimigos: [{ id: "i1", nome: "Goblin" }] } });
+  assert.deepEqual(P.figuraDaFicha(null), { raca: null }, "ficha estranha não derruba a resposta");
+});
+
+test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não chama nada de fora", () => {
+  const html = fs.readFileSync(path.join(raiz, "public", "mapa3d", "app.html"), "utf8");
+  for (const s of ["leve: true", "aoTocar:", "window.MesaViva.postMessage", "window.MV = {", "s.src = 'mapa3d.js?v=", "touch-action: none"]) assert.ok(html.includes(s), s);
+  assert.ok(!/https?:\/\//.test(html), "nenhum endereço de fora");
+  assert.ok(!/innerHTML|eval\(|document\.write/.test(html), "o que o app manda nunca vira código");
+  // as mensagens que o app manda (mapa_3d.dart) têm quem as atenda
+  for (const m of ["comecar", "estado", "marcas", "camera", "margens", "efeitos", "visivel", "numero", "golpe", "efeito"]) assert.match(html, new RegExp(`\\n    ${m}: function`), m);
+  const js = fs.readFileSync(path.join(raiz, "public", "mapa3d", "mapa3d.js"), "utf8");
+  for (const s of ["pointerdown", "destaques", "aoTocar"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
+  // versão no endereço: sem isto, quem já abriu o 3D ficaria com o arquivo antigo por horas depois de uma publicação
+  const versao = require("node:crypto").createHash("sha256").update(js.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
+  for (const p of ["mapa3d/app.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
+});

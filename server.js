@@ -2266,6 +2266,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
   if (EN.idiomaDoPedido(req) === "en") mesaEmIngles(mesa, tema, codigo);
+  try { require("./projecao").mapa3dDoApp(mesa); } catch (e) { console.error("[mapa3d]", e.message); }   // 0.2.31: a vista 3D do combate (corpos e cenário)
   res.json(mesa);
 });
 
@@ -2292,7 +2293,8 @@ function mesaEmIngles(mesa, tema, codigo) {
 app.get("/api/mesa/:codigo/fichas", authMw, (req, res) => {
   const codigo = mesaDoMembro(req, res); if (!codigo) return;
   const fichas = {};
-  for (const r of db.prepare("SELECT * FROM fichas WHERE codigo = ?").all(codigo)) fichas[r.uid] = R.normalizarFicha(json(r.dados), r.uid);
+  for (const r of db.prepare("SELECT * FROM fichas WHERE codigo = ?").all(codigo)) fichas[r.uid] = { ...R.normalizarFicha(json(r.dados), r.uid) };
+  for (const f of Object.values(fichas)) f.figura = require("./projecao").figuraDaFicha(f);   // 0.2.31: o corpo no mapa 3D
   res.json(fichas);
 });
 
