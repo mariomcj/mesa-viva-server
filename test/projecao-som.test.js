@@ -38,16 +38,35 @@ function carregar({ guardado = null, comVoz = true } = {}) {
 test("projeção com som: cada efeito tem o arquivo em public/sons, com a mesma escolha de som do app", () => {
   const { S } = carregar();
   for (const arq of [...Object.values(S.ARQUIVOS), ...Object.values(S.FAIXAS)]) assert.ok(fs.existsSync(path.join(PUBLIC, "sons", arq)), arq);
-  assert.equal(S.somDoAtaque("corpo", "lamina"), "ataqueCorpo");
-  assert.equal(S.somDoAtaque("distancia", "tiro"), "ataqueTiro");
-  assert.equal(S.somDoAtaque("magia", "bola"), "ataqueMagia");
-  assert.equal(S.somDoImpacto(false, "fogo", "bola"), "esquiva");
-  assert.equal(S.somDoImpacto(true, "gelo", ""), "impactoGelo");
-  assert.equal(S.somDoImpacto(true, "", "relampago"), "impactoRaio");
-  assert.equal(S.somDoImpacto(true, "", "mordida"), "impactoPesado");
-  assert.equal(S.somDoImpacto(true, "", "lamina"), "impacto");
-  assert.equal(S.somDoEfeito("cura"), "cura");
-  assert.equal(S.somDoEfeito("sono"), "ataqueMagia");
+  for (const nome of Object.keys(S.GOLPES)) for (let v = 1; v <= S.VERSOES; v++) assert.ok(fs.existsSync(path.join(PUBLIC, "sons", "golpes", `${nome}_${v}.mp3`)), `${nome}_${v}`);
+  // toda forma que o servidor manda tem um som de saída e um de chegada que existem
+  const AN = require("../animacoes");
+  for (const [tipo, formas] of Object.entries(AN.FORMAS)) for (const forma of [...formas, ""]) for (const elemento of [undefined, "fogo", "gelo", "raio", "veneno", "luz", "sombra"]) {
+    const g = { tipo, forma, elemento };
+    for (const n of [S.saida(g, forma), ...S.chegada(g, forma, true, true), ...S.chegada(g, forma, false, false)]) assert.ok(n in S.GOLPES, `${tipo} ${forma} ${elemento}: ${n}`);
+  }
+  // (as listas nascem no navegador de mentira: comparar como texto)
+  const chega = (g, acertou = true, critico = false) => S.chegada(g, g.forma, acertou, critico).join("+");
+  assert.equal(S.saida({ tipo: "corpo" }, "lamina"), "golpe_lamina");
+  assert.equal(S.saida({ tipo: "distancia" }, "tiro"), "golpe_tiro");
+  assert.equal(S.saida({ tipo: "magia" }, "bola"), "magia_fogo");
+  assert.equal(S.saida({ tipo: "magia", elemento: "gelo" }, "raio"), "magia_gelo");
+  assert.equal(S.saida({ tipo: "corpo" }, "toque"), "magia_arcana");
+  assert.equal(chega({ tipo: "magia", forma: "bola" }, false), "errou");
+  assert.equal(chega({ tipo: "corpo", forma: "lamina" }), "acerto_corte");
+  assert.equal(chega({ tipo: "corpo", forma: "lamina", material: "metal" }, true, true), "acerto_metal+critico");
+  assert.equal(chega({ tipo: "distancia", forma: "flecha", material: "osso" }), "acerto_osso");
+  assert.equal(chega({ tipo: "corpo", forma: "lamina", material: "metal", elemento: "fogo" }), "acerto_fogo", "a lâmina em chamas queima");
+  assert.equal(chega({ tipo: "corpo", forma: "pesada", material: "metal" }), "acerto_pesado");
+  assert.equal(chega({ tipo: "magia", forma: "relampago" }), "acerto_raio");
+  assert.equal(chega({ tipo: "magia", forma: "misseis" }), "acerto_arcano");
+  // o ataque começa antes, para terminar junto com o acerto; no mapa 3D a corda do arco soa quando a flecha sai
+  assert.equal(S.atraso("golpe_lamina", "lamina", 525, false), 305);
+  assert.equal(S.atraso("golpe_lamina", "lamina", 100, true), 0);
+  assert.equal(S.atraso("golpe_flecha", "flecha", 400, true), 400);
+  assert.equal(S.atraso("golpe_flecha", "flecha", 525, false), 265);
+  assert.equal(S.doEfeito("cura"), "cura");
+  assert.equal(S.doEfeito("sono"), "magia_arcana");
   const longa = Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1} da narração, com algumas palavras a mais.`).join(" ");
   const partes = S.pedacos(longa);
   assert.ok(partes.length > 1 && partes.every((p) => p.length <= 230), JSON.stringify(partes.map((p) => p.length)));
@@ -62,10 +81,15 @@ test("projeção com som: nada toca antes do clique; depois, música, efeitos e 
   assert.deepEqual(tocados, ["combate_geral.ogg@0.22"], "o clique libera a música que já devia tocar");
   S.efeito("golpe"); S.efeito("rolagem");
   assert.deepEqual(tocados.slice(1), ["golpe.wav@0.80", "rolagem.wav@0.85"]);
+  for (let i = 0; i < 6; i++) S.golpe("acerto_corte");
+  S.golpe("nome-que-nao-existe");
+  const cortes = tocados.splice(3);
+  assert.equal(cortes.length, 6);
+  for (const [i, c] of cortes.entries()) { assert.match(c, /^acerto_corte_[123]\.mp3@0\.80$/); assert.notEqual(c, cortes[i - 1], "não repete a versão"); }
   S.narrar("O *lobo* uiva. Os goblins correm!", "pt");
   assert.deepEqual(falas, ["cancelou", { t: "O lobo uiva. Os goblins correm!", lang: "pt-BR", voz: "Microsoft Antonio Online (Natural)" }]);
   assert.equal(S.alternar("efeitos"), false);
-  S.efeito("golpe");
+  S.efeito("golpe"); S.golpe("critico");
   assert.equal(tocados.length, 3, "efeitos desligados");
   S.alternar("narracao");
   S.narrar("De novo.", "pt");

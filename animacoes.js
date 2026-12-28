@@ -101,6 +101,20 @@ function golpeDoInimigo(inimigo = {}) {
   return { tipo: "corpo", forma: "lamina" };
 }
 
+/** Do que o alvo é feito, só para o som do golpe: "osso" (também pedra e madeira), "metal" ou "" (carne e couro). */
+const RE_MATERIAL = {
+  osso: /\b(esquelet|skelet|caveir|ossada|lich\b|draugr|gargul|gargoyle|treant|arvore|espantalho|estatua|statue|pedra|rocha|stone)/,
+  metal: /\b(robo|robot|droide|droid|android|androide|drone|automato|automaton|constructo|ciborgue|cyborg|torreta|turret|mech|tanque|cavaleir|knight|armadura|armou?r|paladin|templari|blindad|couracad|ferro\b|aco\b|bronze|metal|iron|steel|legionari|centuriao|gladiador)/,
+};
+function materialDoInimigo(inimigo = {}) {
+  const t = chave(`${inimigo.tipo || ""} ${inimigo.nome || ""}`);
+  if (tem(t, RE_MATERIAL.osso)) return "osso";
+  if (tem(t, RE_MATERIAL.metal)) return "metal";
+  return tem(t, /\bgolem/) && !tem(t, /\b(carne|flesh|barro|clay)\b/) ? "osso" : "";
+}
+/** O golpe com o material de quem recebe (o app antigo não lê o campo). */
+const comMaterial = (golpe, material) => (material ? { ...golpe, material } : golpe);
+
 const EFEITO_POR_NOME = [
   // leva 25: Engrenagem Protetora, Armadura Infundida, Defesa Paciente, Rede de Aço, Bomba de Fumaça, Infundir Arma, Passo do Vento
   [/\b(escudo|muralha|parede|barreira|protecao|armadura mag|shield|wall|engrenagem protetora|armadura infundida|defesa paciente)\b/, "escudo"],
@@ -120,4 +134,4 @@ function efeitoDaMagia(m = {}, catalogo = null) {
   return "magia";
 }
 
-module.exports = { formaDoGolpe, golpeDoInimigo, efeitoDaMagia, FORMAS, EFEITOS };
+module.exports = { formaDoGolpe, golpeDoInimigo, materialDoInimigo, comMaterial, efeitoDaMagia, FORMAS, EFEITOS };

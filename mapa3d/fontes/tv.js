@@ -129,7 +129,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
       if (centro && forma !== 'giro') { const c = mapa.centro(centro.x, centro.y); a.p.virar(c.x - a.g.position.x, c.z - a.g.position.z); apaga = marcar(casas, P[0], 6); } else if (b && b !== a) { encarar(a, b); if (!b.p.caido && !b.dorme) encarar(b, a); alvo = b; }
       await fx.espera(calmo ? .05 : .28); if (!gente.has(a.id)) return;
       const arma = armaPara(a, forma), clipe = clipeDe(arma, forma); a.p.empunhar3(arma); const n = a.p.impactos(clipe), longe = !perto; let voo = null;
-      await a.p.tocar(clipe, (i) => {
+      const feito = a.p.tocar(clipe, (i) => {
         if (!gente.has(a.id)) return; const mao = peito(a), dir = V(Math.sin(a.p.angulo), 0, Math.cos(a.p.angulo)); mao.addScaledVector(dir, .3);
         if (casas.length && forma !== 'giro') { if (i) return; voo = area(o, a, mao, centro, casas, forma, elem, P).then(() => { apaga(); for (const id of new Set([o.para, ...(o.atingidos || [])])) { const q = gente.get(id); if (q) impacto(o, a, q, P, id !== o.para); } o.aoAcertar?.(); }); return; }
         if (!b) { fx.anel(mao, P[0], { ate: .8, dur: .5 }); return; }
@@ -137,6 +137,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
         if (i === n - 1) { if (forma === 'giro') { fx.anel(a.g.position.clone().setY(a.g.position.y + .5), '#ffe0a0', { de: .5, ate: 1.7, dur: .45 }); for (const id of o.atingidos || []) { const q = gente.get(id); if (q && q !== b) impacto(o, a, q, P, true); } } impacto(o, a, b, P); o.aoAcertar?.(); }
         else if (o.acertou) { b.p.tocar('dano'); fx.fagulhas(peito(b), 5, ['#ffcf8a', '#fff1d0'], { tam: .07 }); } else b.p.tocar('esquiva');
       });
+      o.aoSair?.(Math.round(ateOGolpe(a.p, longe || (casas.length > 0 && forma !== 'giro')) * 1000)); await feito;
       await voo; await fx.espera(.3);
     } finally { apaga(); solta.forEach((e) => { e.ocupado--; }); olhar = null; alvo = null; }
   }
@@ -156,6 +157,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     if (o.acertou || tabela) { if (!b.p.caido) b.p.tocar('dano'); fx.fagulhas(peito(b), o.critico && !tabela ? 26 : 12, a && o.elemento ? P : ['#ffcf8a', '#fff1d0', '#e8573a'], { vel: 1.9, sobe: 1.7, tam: .08 }); if (o.elemento === 'fogo' && comEfeitos) b.fogo = Math.max(b.fogo, 1); if (o.critico && !calmo && !tabela) { tremor = .12; luzQueSome(peito(b), '#ffe0a0', 24, .4); } }
     else if (!b.p.caido) b.p.tocar('esquiva');
   }
+  /** Segundos do começo do movimento até o golpe chegar (de perto) ou sair (de longe): o som do ataque se acerta por aqui. */
+  function ateOGolpe(p, longe) { const q = p.ret || p, h = q.clipe?.c?.hits; return h ? (longe ? h[0] : h[h.length - 1]) || 0 : q.clipe?.hit ?? q.acao?.hit ?? 0; }
   function armaPara(a, forma) {
     const c = a.cfg; if (!c) return ''; const longe = c.longe && c.longe !== 'arremesso' ? c.longe : null;
     if (forma === 'flecha') return longe === 'arco' || !longe ? 'arco' : longe; if (forma === 'virote') return 'besta'; if (forma === 'tiro') return longe && longe !== 'arco' ? longe : 'pistola'; if (forma === 'punho' && c.base !== 'garras') return 'punhos';

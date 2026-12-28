@@ -86,3 +86,18 @@ test("a rolagem do ataque leva a forma; o inimigo também", () => {
   const rol = { id: "1", jogador: "u1", tipo: "ataque", rotulo: "Machado de batalha vs Goblin", motivo: "Machado de batalha", bonus: 5, cd: 10, dano: "1d8", alvo: "g1" };
   assert.deepEqual(R.resolverRolagem(rol, 15, combate, "Ana").dados.golpe, { tipo: "corpo", forma: "pesada" });
 });
+
+test("material do alvo: metal, osso e pedra, ou carne (só o som do golpe)", () => {
+  const m = (nome, tipo = "") => AN.materialDoInimigo({ nome, tipo });
+  for (const n of ["Cavaleiro negro", "Robô de segurança", "Armadura animada", "Golem de ferro"]) assert.equal(m(n), "metal", n);
+  for (const n of ["Esqueleto 2", "Cavaleiro esqueleto", "Gárgula", "Golem de pedra", "Golem", "Árvore viva"]) assert.equal(m(n), "osso", n);
+  for (const n of ["Goblin 1", "Lobo", "Golem de carne", "Vespa gigante", ""]) assert.equal(m(n), "", n);
+  const c = { inimigos: [{ id: "e1", nome: "Esqueleto", tipo: "esqueleto", pv: 30, pvMax: 30, ca: 13 }, { id: "g1", nome: "Goblin", tipo: "goblin", pv: 30, pvMax: 30, ca: 13 }] };
+  const rol = (alvo) => ({ id: "r", tipo: "ataque", alcance: "corpo", alvo, rotulo: "Espada longa vs X", motivo: "Espada longa", bonus: 5, cd: 13, dano: "1d8" });
+  assert.deepEqual(R.resolverRolagem(rol("e1"), 15, c, "Ana").dados.golpe, { tipo: "corpo", forma: "lamina", material: "osso" });
+  assert.deepEqual(R.resolverRolagem(rol("g1"), 15, c, "Ana").dados.golpe, { tipo: "corpo", forma: "lamina" });
+  const EQ = require("../equipamentos");
+  const f = { classe: "Guerreiro", inventario: [{ nome: "Cota velha", qtd: 1, tipo: "equipamento", peca: { base: "Cota de malha", bonus: 1 } }], equipados: { peito: "Cota velha" } };
+  assert.equal(EQ.materialDaArmadura(f), "metal");
+  assert.equal(EQ.materialDaArmadura({ ...f, equipados: {} }), "");
+});

@@ -1,0 +1,2 @@
+Sons dos golpes do Mesa Viva: montados com gravações em domínio público (CC0), de doze pacotes do opengameart.org
+(entre eles sons de Kenney, Kronbits e lentikula). A receita de cada som está no repositório do app, em tool/montar_sons_golpe.py.

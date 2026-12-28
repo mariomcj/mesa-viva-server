@@ -131,7 +131,8 @@ test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não cha
   // as mensagens que o app manda (mapa_3d.dart) têm quem as atenda
   for (const m of ["comecar", "estado", "marcas", "camera", "margens", "efeitos", "visivel", "numero", "golpe", "efeito"]) assert.match(html, new RegExp(`\\n    ${m}: function`), m);
   const js = fs.readFileSync(path.join(raiz, "public", "mapa3d", "mapa3d.js"), "utf8");
-  for (const s of ["pointerdown", "destaques", "aoTocar"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
+  assert.ok(html.includes("t: 'saida'"), "avisa quando o golpe começa, para o som do ataque (0.2.33)");
+  for (const s of ["pointerdown", "destaques", "aoTocar", "aoSair"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
   // versão no endereço: sem isto, quem já abriu o 3D ficaria com o arquivo antigo por horas depois de uma publicação
   const versao = require("node:crypto").createHash("sha256").update(js.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
   for (const p of ["mapa3d/app.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);

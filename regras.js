@@ -1198,7 +1198,7 @@ function resolverRolagem(rol, natural, combate, nomeAtacante, opcoes = {}) {
   // para o app animar o d20 e os dados de dano
   resultado.dados = { d20: natural, bonus: rol.bonus || 0, alvo: rol.cd || 13, contra: rol.tipo === "ataque" ? "CA" : "CD", total,
     ...(fontes.length ? { fontes: fontes.map((x) => ({ nome: String(x.nome).slice(0, 40), valor: Number(x.valor) })) } : {}),
-    ...(rol.tipo === "ataque" ? { golpe: golpeDaRolagem(rol) } : {}),
+    ...(rol.tipo === "ataque" ? { golpe: AN.comMaterial(golpeDaRolagem(rol), AN.materialDoInimigo(combate?.inimigos?.find((i) => i.id === rol.alvo || i.nome === rol.alvo))) } : {}),
     ...(rolado && dano !== undefined ? { dano: resumoDano(rolado.r, dano, rolado.critico) } : {}) };
   if (opcoes.selo) { const selo = opcoes.selo(rol, resultado, ajuste?.selo || ""); if (selo) resultado.selo = selo; }
   if (ajuste?.avisos?.length) resultado.avisos = ajuste.avisos;
@@ -1384,7 +1384,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       alvo.pv = Math.max(0, alvo.pv - dano);
     }
     const dados = { d20: nat, bonus: (inimigo.ataque || 0) + extraAtq, alvo: caFinal, contra: "CA", total, ...(rolado ? { dano: resumoDano(rolado, dano, nat === 20) } : {}),
-      golpe: AN.golpeDoInimigo(inimigo), inimigo: true };
+      golpe: AN.comMaterial(AN.golpeDoInimigo(inimigo), EQ.materialDaArmadura(alvo)), inimigo: true };
     const extras = acertou && opcoes.aoAcertar ? opcoes.aoAcertar(inimigo, alvo, dano, c) || [] : [];
     const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${caFinal}${textoBonusCA ? ` (${textoBonusCA})` : bonusCA ? ` (cobertura +${bonusCA})` : ""}${textoProtecao ? ` (${textoProtecao})` : ""}${textoReacao ? ` (${textoReacao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });

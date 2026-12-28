@@ -13,11 +13,19 @@
   var ARQUIVOS = {
     rolagem: 'rolagem.wav', sucesso: 'sucesso.wav', falha: 'falha.wav', critico: 'critico.wav', falhaCritica: 'falha_critica.wav',
     combate: 'combate_entrada.wav', golpe: 'golpe.wav', queda: 'queda.wav', vitoria: 'vitoria.wav', derrota: 'derrota.wav', nivel: 'nivel.wav',
-    ataqueCorpo: 'ataque_corpo.wav', ataqueDistancia: 'ataque_distancia.wav', ataqueMagia: 'ataque_magia.wav', ataqueTiro: 'ataque_tiro.wav',
-    impacto: 'impacto.wav', impactoFogo: 'impacto_fogo.wav', impactoGelo: 'impacto_gelo.wav', impactoRaio: 'impacto_raio.wav',
-    impactoPesado: 'impacto_pesado.wav', impactoVeneno: 'impacto_veneno.wav', esquiva: 'esquiva.wav',
-    cura: 'cura.wav', bencao: 'bencao.wav', escudo: 'escudo.wav', teleporte: 'teleporte.wav',
+    esquiva: 'esquiva.wav',
   };
+  // Os golpes (0.2.33): gravações, três versões de cada (sons/golpes/<nome>_1.mp3 a _3), sorteadas sem repetir a última.
+  // O número é quanto o som começa antes de o golpe chegar (ms); 0 começa no acerto. Igual ao app (sons_golpe.dart).
+  var GOLPES = {
+    golpe_lamina: 220, golpe_pesada: 300, golpe_estocada: 150, golpe_chicote: 270, golpe_punho: 140, golpe_garra: 300, golpe_mordida: 360,
+    golpe_flecha: 260, golpe_virote: 220, golpe_arremesso: 300, golpe_tiro: 130,
+    magia_arcana: 450, magia_fogo: 480, magia_gelo: 460, magia_raio: 420, magia_veneno: 400,
+    acerto_corte: 0, acerto_pesado: 0, acerto_perfura: 0, acerto_punho: 0, acerto_mordida: 0, acerto_metal: 0, acerto_osso: 0, acerto_tiro: 0,
+    acerto_arcano: 0, acerto_fogo: 0, acerto_gelo: 0, acerto_raio: 0, acerto_veneno: 0, errou: 0, critico: 0,
+    cura: 0, bencao: 0, escudo: 0, teleporte: 0,
+  };
+  var VERSOES = 3, ultima = {};
   // a mesma mixagem do app (Sons: _baseMusica, _baseCombate, _baseDado, _baseResultado; fatorAbafado)
   var DO_DADO = { rolagem: 1 }, DO_RESULTADO = { sucesso: 1, falha: 1, critico: 1, falhaCritica: 1 };
   var BASE_MUSICA = 0.22, BASE_COMBATE = 0.8, BASE_DADO = 0.85, BASE_RESULTADO = 0.9, ABAFADO = 0.3;
@@ -32,7 +40,7 @@
 
   // ── Efeitos ──
   function audio(nome) {
-    if (!cache[nome]) { var a = new Audio('/sons/' + ARQUIVOS[nome]); a.preload = 'auto'; cache[nome] = a; }
+    if (!cache[nome]) { var a = new Audio('/sons/' + (ARQUIVOS[nome] || nome + '.mp3')); a.preload = 'auto'; cache[nome] = a; }
     return cache[nome];
   }
   function volumeDe(nome) {
@@ -43,6 +51,19 @@
     if (!cfg.efeitos || !ativado || !ARQUIVOS[nome]) return;
     try {
       var a = audio(nome).cloneNode(true);
+      a.volume = volumeDe(nome);
+      var p = a.play(); if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+
+  /** Toca um som de golpe (GOLPES), uma das três versões. */
+  function golpe(nome) {
+    if (!cfg.efeitos || !ativado || !(nome in GOLPES)) return;
+    var v = 1 + Math.floor(Math.random() * VERSOES);
+    if (v === ultima[nome]) v = v % VERSOES + 1;
+    ultima[nome] = v;
+    try {
+      var a = audio('golpes/' + nome + '_' + v).cloneNode(true);
       a.volume = volumeDe(nome);
       var p = a.play(); if (p && p.catch) p.catch(function () {});
     } catch (e) {}
@@ -137,27 +158,47 @@
   function ativar() {
     if (ativado) return;
     ativado = true;
+    Object.keys(GOLPES).forEach(function (n) { for (var v = 1; v <= VERSOES; v++) audio('golpes/' + n + '_' + v); });
     Object.keys(ARQUIVOS).forEach(audio);                                 // baixa os efeitos agora, para não atrasar o primeiro golpe
     ajustarMusica();
     avisar();
   }
   ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) { document.addEventListener(t, ativar, { capture: true, passive: true }); });
 
-  // ── Qual som para cada golpe (igual ao app: Sons.somDoAtaque, somDoImpacto, somDoEfeito) ──
-  function somDoAtaque(tipo, forma) {
-    if (forma === 'tiro') return 'ataqueTiro';
-    return tipo === 'distancia' ? 'ataqueDistancia' : tipo === 'magia' ? 'ataqueMagia' : 'ataqueCorpo';
+  // ── Qual som para cada golpe (igual ao app: sons_golpe.dart) ──
+  var ELEMENTO = { fogo: 'fogo', gelo: 'gelo', raio: 'raio', veneno: 'veneno' };
+  function elementoDe(g, forma) { return ELEMENTO[g.elemento] || (forma === 'bola' ? 'fogo' : forma === 'relampago' ? 'raio' : ''); }
+  var SAIDA = { lamina: 'lamina', giro: 'lamina', pesada: 'pesada', estocada: 'estocada', chicote: 'chicote', punho: 'punho', garra: 'garra', mordida: 'mordida',
+    flecha: 'flecha', virote: 'virote', arremesso: 'arremesso', pedra: 'arremesso', tiro: 'tiro' };
+  /** O golpe saindo. */
+  function saida(g, forma) {
+    if (g.tipo !== 'magia' && SAIDA[forma]) return 'golpe_' + SAIDA[forma];
+    if (g.tipo !== 'magia' && !forma) return g.tipo === 'distancia' ? 'golpe_flecha' : 'golpe_lamina';
+    return 'magia_' + (elementoDe(g, forma) || 'arcana');
   }
-  function somDoImpacto(acertou, elemento, forma) {
-    if (!acertou) return 'esquiva';
-    var porElemento = { fogo: 'impactoFogo', gelo: 'impactoGelo', raio: 'impactoRaio', veneno: 'impactoVeneno' }[elemento];
-    if (porElemento) return porElemento;
-    if (forma === 'relampago') return 'impactoRaio';
-    if (forma === 'bola') return 'impactoFogo';
-    if (forma === 'pesada' || forma === 'punho' || forma === 'mordida') return 'impactoPesado';
-    return 'impacto';
+  /** Quanto o som da saída começa antes de `ms` (o tempo até o golpe chegar; no mapa 3D, de longe, até ele sair da mão). */
+  function atraso(nome, forma, ms, aoSairDaMao) {
+    var solta = aoSairDaMao && /^golpe_(flecha|virote|arremesso|tiro)$/.test(nome);   // a corda ou o tiro soam quando a flecha parte
+    return Math.max(0, ms - (solta ? 0 : GOLPES[nome] || 0));
   }
-  function somDoEfeito(tipo) { return { cura: 'cura', bencao: 'bencao', escudo: 'escudo', teleporte: 'teleporte' }[tipo] || 'ataqueMagia'; }
+  var CORTE = { lamina: 1, giro: 1, garra: 1, chicote: 1 }, PONTA = { estocada: 1, flecha: 1, virote: 1, arremesso: 1 };
+  /** O golpe chegando: um som, e mais o peso do crítico. */
+  function chegada(g, forma, acertou, critico) {
+    if (!acertou) return ['errou'];
+    var f = forma || (g.tipo === 'distancia' ? 'flecha' : g.tipo === 'magia' ? '' : 'lamina'), e = elementoDe(g, f), nome;
+    if (e) nome = 'acerto_' + e;
+    else if (g.tipo === 'magia') nome = 'acerto_arcano';
+    else if (f === 'tiro') nome = 'acerto_tiro';
+    else if (f === 'pesada') nome = 'acerto_pesado';
+    else if (f === 'punho' || f === 'pedra') nome = 'acerto_punho';
+    else if (f === 'mordida') nome = 'acerto_mordida';
+    else if ((CORTE[f] || PONTA[f]) && (g.material === 'metal' || g.material === 'osso')) nome = 'acerto_' + g.material;
+    else if (CORTE[f]) nome = 'acerto_corte';
+    else if (PONTA[f]) nome = 'acerto_perfura';
+    else nome = 'acerto_arcano';
+    return critico ? [nome, 'critico'] : [nome];
+  }
+  function doEfeito(tipo) { return { cura: 'cura', bencao: 'bencao', escudo: 'escudo', teleporte: 'teleporte' }[tipo] || 'magia_arcana'; }
 
   window.ProjecaoSom = {
     efeito: efeito, musica: musica, narrar: narrar, calar: calar, alternar: alternar,
@@ -165,7 +206,7 @@
     disponivel: function (tipo) { return tipo !== 'narracao' || temVoz; },
     ativado: function () { return ativado; },
     aoMudar: function (f) { ouvintes.push(f); },
-    somDoAtaque: somDoAtaque, somDoImpacto: somDoImpacto, somDoEfeito: somDoEfeito, FAIXAS: FAIXAS,
+    golpe: golpe, saida: saida, atraso: atraso, chegada: chegada, doEfeito: doEfeito, GOLPES: GOLPES, VERSOES: VERSOES, FAIXAS: FAIXAS,
     ARQUIVOS: ARQUIVOS, pedacos: pedacos,
   };
 })();

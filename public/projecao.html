@@ -534,6 +534,13 @@
   var AM = window.AnimacaoMesa || null;  // cena do golpe (projecao-golpe.js); sem ela, fica a animação simples
   var SOM = window.ProjecaoSom || null;  // efeitos, música e narração (projecao-som.js); sem ele, a tela fica muda
   var som = function (nome) { if (SOM) SOM.efeito(nome); };
+  /** O som do ataque, no tempo certo para terminar junto com o golpe que chega daqui a `ms` (no mapa 3D, `mao`: que sai da mão). */
+  var somSaida = function (g, forma, ms, mao) {
+    if (!SOM) return;
+    var nome = SOM.saida(g, forma), ger = geracaoFila;
+    setTimeout(function () { if (ger === geracaoFila) SOM.golpe(nome); }, SOM.atraso(nome, forma, ms, mao));
+  };
+  var somChegada = function (g, forma, acertou, critico) { if (SOM) SOM.chegada(g, forma, acertou, critico).forEach(SOM.golpe); };
   var GUARDA_MAPA = 'mesaviva.projecao.mapaGrande';
   var mapaGrande = false;
   var GUARDA_CHAT = { acoes: 'mesaviva.projecao.chatAcoes', narr: 'mesaviva.projecao.chatNarr' };
@@ -1048,7 +1055,7 @@
     if (!window.Mapa3D) {
       if (m3Script) return;
       aviso3d(tr('Carregando o mapa 3D…', 'Loading the 3D map…'));
-      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=df7d67ca';
+      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=1676f0a9';
       m3Script.onload = function () { m3Script = null; if (window.Mapa3D) arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); else falhar3d('carga'); };
       m3Script.onerror = function () { m3Script = null; falhar3d('carga'); };
       document.head.appendChild(m3Script);
@@ -1126,8 +1133,9 @@
     return M3.golpe({ de: ev.de, para: ev.para, forma: forma, elemento: g && AM ? AM.elementoDe(g) : '', cor: g && AM ? AM.corCss(g) : '', acertou: !!ev.acertou, critico: !!ev.critico && !!ev.acertou,
       destino: ate && (ehInimigo || junto) ? ate : null, zona: d && d.zona || null, atingidos: (d && d.area || []).map(function (x) { return x.id; }),
       chao: mesmo && d && d.zona ? { superficies: c.mapa.superficies || [], rodada: c.rodada } : null,
+      aoSair: function (ms) { if (g) somSaida(g, forma, ms, true); },
       aoAcertar: function () {
-        if (SOM && g) som(SOM.somDoImpacto(!!ev.acertou, g.elemento || '', forma)); else som(ev.acertou ? 'golpe' : 'esquiva');
+        if (SOM && g) somChegada(g, forma, !!ev.acertou, !!ev.critico); else som(ev.acertou ? 'golpe' : 'esquiva');
         if (ev.critico && ev.acertou) { clarao('critico'); flutuar(ev.para, tr('CRÍTICO!', 'CRITICAL!'), 'critico'); }
         else if (!ev.acertou) flutuar(ev.para, tr('errou', 'miss'), 'erro');
       } });
@@ -1665,7 +1673,7 @@
           mostrarEfeito(ev, function () { if (ge !== geracaoFila) return; filaRodando = false; rodarFila(); });
           return;
         }
-        if (SOM && ev.l && ev.l.dados && ev.l.dados.efeito) som(SOM.somDoEfeito(efeitoDe(ev.l.dados.efeito).tipo));
+        if (SOM && ev.l && ev.l.dados && ev.l.dados.efeito) SOM.golpe(SOM.doEfeito(efeitoDe(ev.l.dados.efeito).tipo));
         if (ev.linha) evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || '');
         espera = 300;
       }
@@ -1830,7 +1838,6 @@
     /** O golpe desenhado entre o d20 e o dano (forma e elemento vêm do servidor): o tabuleiro bate junto. */
     var faseGolpe = function () {
       if (em3d()) {                                                      // no mapa 3D quem mostra o golpe é o personagem: a caixa dos dados sai da frente
-        if (SOM) som(SOM.somDoAtaque(d.golpe.tipo, AM ? AM.formaDe(d.golpe) : ''));
         var quem = ev.golpe || { de: idDoNome(String(l.nome || l.texto || ''), anterior || mostrado, mostrado), para: d.area && d.area[0] ? d.area[0].id : '', acertou: true, critico: false };
         fundo.classList.add('some');
         comLimite(golpe3d(quem, d.golpe, d), 7500, function () { if (feito) return; fundo.classList.remove('some'); depois(120, faseDano); });
@@ -1839,14 +1846,14 @@
       var acertou = passou(d), critico = acertou && (d.d20 === 20 || !!(dano && dano.critico));
       var nomes = AM.nomes(tituloRolagem(l)), forma = AM.formaDe(d.golpe);
       var duracao = critico ? AM.DURACAO_CRITICO : AM.DURACAO, impactou = false;
-      if (SOM) som(SOM.somDoAtaque(d.golpe.tipo, forma));
+      somSaida(d.golpe, forma, duracao * 0.5, false);
       if (ev.golpe) timers.push(setTimeout(function () { if (!feito) golpe(ev.golpe, d.golpe); }, Math.max(0, duracao * 0.5 - 300)));
       else if (critico) timers.push(setTimeout(function () { if (!feito) clarao('critico'); }, duracao * 0.5));
       tocarCena({ tipo: 'golpe', golpe: d.golpe, acertou: acertou, critico: critico, atacante: nomes[0], alvo: nomes[1], doInimigo: d.inimigo === true,
         imagemAtacante: retratoDe(nomes[0]), imagemAlvo: retratoDe(nomes[1]), fundo: (mostrado && mostrado.mesa.fundo) || '', textoCritico: tr('CRÍTICO!', 'CRITICAL!') },
         duracao, d20.pd.caixa,
         function (k) {
-          if (!impactou && k >= 0.5) { impactou = true; if (SOM) som(SOM.somDoImpacto(acertou, d.golpe.elemento || '', forma)); }
+          if (!impactou && k >= 0.5) { impactou = true; somChegada(d.golpe, forma, acertou, critico); }
           var p = AM.tremor(k, acertou, critico, forma); caixa.style.transform = p.x || p.y ? 'translate(' + (p.x * 1.6).toFixed(1) + 'px,' + (p.y * 1.6).toFixed(1) + 'px)' : ''; },
         faseDano);
     };
@@ -1861,7 +1868,7 @@
           anuncio.textContent = tituloRolagem(l, true) + '. ' + contaD20(d) + '. ' + seloD20(d) + '.';
           if (d.zona) zonaNoMapa(d.zona);                          // magia de área: as casas atingidas piscam no mapa
           if ((comCena() || em3d()) && d.golpe && typeof d.golpe === 'object') { depois(550, faseGolpe); return; }
-          if (SOM && d.golpe && typeof d.golpe === 'object') som(SOM.somDoImpacto(passou(d), d.golpe.elemento || '', AM ? AM.formaDe(d.golpe) : ''));
+          if (d.golpe && typeof d.golpe === 'object') somChegada(d.golpe, AM ? AM.formaDe(d.golpe) : '', passou(d), passou(d) && d.d20 === 20);
           if (ev.golpe) golpe(ev.golpe, d.golpe); else if (d.d20 === 20) clarao('critico');
           depois(t.l20, faseDano);
         });
@@ -1871,7 +1878,7 @@
     // cura (poção, magia): primeiro a cena do efeito, depois os dados
     if ((comCena() || em3d()) && d.efeito && d.efeito.tipo) {
       var ef = efeitoDe(d.efeito);
-      if (SOM) som(SOM.somDoEfeito(ef.tipo));
+      if (SOM) SOM.golpe(SOM.doEfeito(ef.tipo));
       if (em3d()) { fundo.classList.add('some'); comLimite(efeito3d(ef), 5000, function () { if (feito) return; fundo.classList.remove('some'); depois(100, comecar); }); }
       else       tocarCena({ tipo: 'efeito', efeito: ef, imagemDe: retratoDe(ef.quem), imagemPara: retratoDe(ef.emQuem), fundo: (mostrado && mostrado.mesa.fundo) || '' },
         AM.DURACAO_EFEITO, null, null, comecar);
@@ -1900,10 +1907,10 @@
       if (ev.linha) { try { evento(ev.linha.classe || '', ev.linha.nome || '', ev.linha.texto, ev.linha.res || ''); } catch (x) {} }
       fim();
     };
-    if (tres) { if (SOM) som(SOM.somDoEfeito(ef.tipo)); comLimite(efeito3d(ef), 5000, function () { setTimeout(acabar, 250); }); return; }
+    if (tres) { if (SOM) SOM.golpe(SOM.doEfeito(ef.tipo)); comLimite(efeito3d(ef), 5000, function () { setTimeout(acabar, 250); }); return; }
     // no tabuleiro, a peça de quem recebe brilha quando o efeito chega
     setTimeout(function () { var id = idDoNome(ef.emQuem, anterior || mostrado, mostrado); if (!feito && id) pulsar(pecas[id], 'brilho', 820); }, AM.DURACAO_EFEITO * (ef.emSi ? 0.15 : 0.42));
-    if (SOM) som(SOM.somDoEfeito(ef.tipo));
+    if (SOM) SOM.golpe(SOM.doEfeito(ef.tipo));
     cena.tocar(AM.DURACAO_EFEITO, null, function () { setTimeout(acabar, 220); });
     setTimeout(acabar, 6000);
   }

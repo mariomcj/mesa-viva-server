@@ -16,6 +16,7 @@
 const R = require("./regras");
 const MP = require("./mapa");
 const AN = require("./animacoes");
+const EQ = require("./equipamentos");
 
 const INCAPAZ = ["adormecido", "atordoado"];
 const temStatus = (a, tipo) => R.statusValidos(a?.status).some((s) => s.tipo === tipo);
@@ -91,7 +92,7 @@ function aoMoverHeroi(c, f, caminho, { caDe = (x) => x.ca, rng = null } = {}) {
     const g = rolarGolpe(bonus, ini.dano || "1d4", ca, f, rng);
     // ok: bom para o grupo (o inimigo errou)
     entradas.push({ tipo: "roll", ok: !g.acertou, texto: linhaDoGolpe(ini.nome, f, "", g, bonus, ca),
-      dados: dadosDoGolpe(g, bonus, ca, { golpe: AN.golpeDoInimigo(ini), inimigo: true }) });
+      dados: dadosDoGolpe(g, bonus, ca, { golpe: AN.comMaterial(AN.golpeDoInimigo(ini), EQ.materialDaArmadura(f)), inimigo: true }) });
     if (f.pv <= 0) return { entradas, parada: { x: caminho[i].x, y: caminho[i].y } };
   }
   return { entradas, parada: null };

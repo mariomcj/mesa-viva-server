@@ -262,6 +262,9 @@ function vestidas(f) {
   return lista;
 }
 
+/** "metal" se o herói veste cota de malha (o som do golpe nele), senão "". */
+const materialDaArmadura = (f) => (vestidas(f).some((v) => v.peca.base === "Cota de malha") ? "metal" : "");
+
 /**
  * Bônus somado das peças vestidas, com teto por tipo: { ca, ataque, magia, resistencia, iniciativa, pericia, fontes }.
  * `fontes` explica de onde veio cada ponto: [{ nome, categoria, valor }].
@@ -344,5 +347,5 @@ function resumoParaMestre(f) {
 module.exports = {
   RARIDADES, ESPACOS, NOME_ESPACO, CATEGORIAS, NOME_CATEGORIA, LIMITE_POR_CATEGORIA, BONUS_DA_RARIDADE, EPITETO, VALOR_DA_PECA,
   CHANCE_PECA_DA_CLASSE, PECAS, PECAS_NOVAS, PESOS_LEGADO, REGRAS_LEGADO, sorteioFixo, sortearLegado, pecaBase, veste, servePara, pecaValida, pecaLegada, pecaDoItem, textoDaPeca, nomeDaPeca, itemDaPeca, gerarPeca,
-  equipadosValidos, vestidas, bonusDoEquipamento, equipar, desequipar, painelDeEquipamento, resumoParaMestre,
+  equipadosValidos, vestidas, materialDaArmadura, bonusDoEquipamento, equipar, desequipar, painelDeEquipamento, resumoParaMestre,
 };
