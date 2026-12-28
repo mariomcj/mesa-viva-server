@@ -118,3 +118,9 @@ test("projeção com som: a música do combate é a do lugar da luta, e troca qu
   S.musica(true, "lugar-estranho");
   assert.deepEqual(tocados, ["combate_floresta.ogg@0.22", "combate_masmorra.ogg@0.22", "combate_geral.ogg@0.22"]);
 });
+
+test("o endereço do projecao-som.js leva a versão do conteúdo (o Cloudflare guarda por horas)", () => {
+  const js = fs.readFileSync(path.join(PUBLIC, "projecao-som.js"), "utf8").replace(/\r\n/g, "\n");
+  const versao = require("node:crypto").createHash("sha256").update(js).digest("hex").slice(0, 8);
+  assert.ok(fs.readFileSync(path.join(PUBLIC, "projecao.html"), "utf8").includes(`/projecao-som.js?v=${versao}"`), `use ?v=${versao}`);
+});
