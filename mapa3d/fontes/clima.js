@@ -40,18 +40,18 @@ const vazio = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); vazio
 export const U = {
   uRuido: { value: ruidoTex() }, uOcl: { value: vazio }, uNev: { value: new THREE.Vector4(0, 2.4, 0, 0) },       // densidade, altura, tempo, copas
   uNevCor: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector4() },                                      // penumbra, cantos, molhado, força dos feixes
-  uMapa: { value: new THREE.Vector4(1, 1, 1, 1) }, uEscala: { value: 500 },
+  uMapa: { value: new THREE.Vector4(1, 1, 1, 1) }, uEscala: { value: 500 }, uPiso: { value: 0 },                 // uPiso: altura do andar em que se está (masmorra)
 };
 
 // Todo material com "fog" passa por este trecho; assim a névoa também cobre os pés dos personagens.
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vNevoa;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vNevoa = transpose(mat3(viewMatrix)) * mvPosition.xyz + cameraPosition;\n#endif';
-THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vNevoa; uniform sampler2D uRuido, uOcl; uniform vec4 uNev, uAmb, uMapa; uniform vec3 uNevCor;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vNevoa; uniform sampler2D uRuido, uOcl; uniform vec4 uNev, uAmb, uMapa; uniform vec3 uNevCor; uniform float uPiso;\n#endif';
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-  { vec3 p = vNevoa; vec2 q = p.xz * .1; float t = uNev.z; vec4 oc = texture2D(uOcl, p.xz * uMapa.xy + .5);
+  { vec3 p = vNevoa; float alto = p.y - uPiso; vec2 q = p.xz * .1; float t = uNev.z; vec4 oc = texture2D(uOcl, p.xz * uMapa.xy + .5);
     vec3 cor = gl_FragColor.rgb; float claro = dot(cor, vec3(.3, .59, .11));
     float n1 = texture2D(uRuido, q + vec2(t * .010, t * .006)).r, n2 = texture2D(uRuido, q * 2.7 + vec2(-t * .016, t * .009) + p.y * .12).r, n = smoothstep(.26, .8, n1 * .62 + n2 * .38);
-    cor *= 1. - uAmb.y * oc.r * exp(-max(p.y, 0.) * 3.2) * (1. - smoothstep(.5, .95, claro) * .6);                    // sombra de contato junto às peças
+    cor *= 1. - uAmb.y * oc.r * exp(-max(alto, 0.) * 3.2) * (1. - smoothstep(.5, .95, claro) * .6);                    // sombra de contato junto às peças
     float copa = smoothstep(.4, .62, texture2D(uRuido, p.xz * .075 + vec2(t * .006, sin(t * .35) * .006)).r); 
     #ifdef FIGURA
       cor *= 1. - uNev.w * copa * .5; cor *= 1. + uAmb.x * 1.1;                                                      // quem luta nunca some no escuro
@@ -63,7 +63,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
     #ifndef FIGURA
       cor *= 1. - uAmb.x * longe * (1. - smoothstep(.3, .75, claro));
     #endif
-    vec3 olho = normalize(cameraPosition - p); float coluna = exp(-max(p.y + .08, 0.) * uNev.y) / max(.42, olho.y);
+    vec3 olho = normalize(cameraPosition - p); float coluna = exp(-max(alto + .08, 0.) * uNev.y) / max(.42, olho.y);
     float f = 1. - exp(-uNev.x * coluna * (.45 + 1.7 * n * n) * (1. + oc.g * 1.6 + longe * 1.1) * 3.);
     gl_FragColor.rgb = mix(cor, uNevCor * (.82 + .3 * n), clamp(f, 0., .74)); }
 #endif`;

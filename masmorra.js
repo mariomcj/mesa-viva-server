@@ -100,6 +100,47 @@ function distancias(m, de) {
   while (fila.length) { const a = fila.shift(); for (const v of vizinhasDe(m, a)) if (!d.has(v.id)) { d.set(v.id, d.get(a) + 1); fila.push(v.id); } }
   return d;
 }
+
+// ── níveis: cada sala fica numa altura, e os corredores viram escadas ──
+// Nada disto é guardado: sai da própria planta, então as masmorras já sorteadas também ganham escadas.
+const DEGRAU = 1.08;                                                       // metros do mapa entre um nível e o outro
+/** O nível de cada sala (0 = a entrada, −1 = um lance abaixo). Vizinhas ficam a no máximo um lance, quando dá. */
+function niveis(m) {
+  const n = new Map([[m.salas[0].id, 0]]), fila = [m.salas[0].id];
+  while (fila.length) {
+    const a = fila.shift();
+    for (const v of vizinhasDe(m, a)) if (!n.has(v.id)) {
+      const s = salaDe(m, v.id), sorte = (s.x * 7 + s.y * 13 + s.l * 5 + s.a * 3) % 8, quer = n.get(a) + (sorte < 5 ? -1 : sorte < 7 ? 1 : 0);      // mais para baixo que para cima
+      const perto = vizinhasDe(m, v.id).filter((w) => n.has(w.id)).map((w) => n.get(w.id)), nota = (q) => Math.max(...perto.map((w) => Math.abs(w - q)));
+      n.set(v.id, [quer, n.get(a) - 1, n.get(a) + 1, n.get(a)].reduce((x, y) => (nota(x) > 1 && nota(y) < nota(x) ? y : x)));
+      fila.push(v.id);
+    }
+  }
+  return n;
+}
+/** O corredor em trechos [x, y, l, a, altura no começo, altura no fim], do oeste para o leste ou do norte para o sul. A escada fica nas partes retas. */
+function trechos(k, h0, h1) {
+  const deitado = k.lado === "l", e = deitado ? 0 : 1, f = 1 - e, [p, meio, q] = k.caixas, l = [];
+  const fatia = (c, i, a, b) => l.push(deitado ? [i, c[1], 1, c[3], a, b] : [c[0], i, c[2], 1, a, b]);
+  const retas = []; const fim = (c) => c[e] + c[e + 2];
+  if (!meio) for (let i = p[e]; i < fim(p); i++) retas.push([p, i]);
+  else { for (let i = p[e]; i < meio[e]; i++) retas.push([p, i]); for (let i = meio[e] + 2; i < fim(q); i++) retas.push([q, i]); }
+  const quer = Math.min(retas.length, 2 * Math.round(Math.abs(h1 - h0) / DEGRAU)), ordem = retas.map((_, i) => i);
+  if (meio) { const na = meio[e] - p[e]; ordem.sort((a, b) => ((a < na) === (na * 2 >= retas.length) ? 0 : 1) - ((b < na) === (na * 2 >= retas.length) ? 0 : 1) || Math.abs(a - na + .5) - Math.abs(b - na + .5)); }
+  // reta: a escada começa logo na porta de quem está mais alto
+  else if (h1 > h0) ordem.reverse();
+  const escada = new Set(ordem.slice(0, quer)); let h = h0; const passo = quer ? (h1 - h0) / quer : 0;
+  retas.forEach(([c, i], n) => { if (meio && i === meio[e] + 2 && c === q) l.push([...meio, h, h]); const b = escada.has(n) ? h + passo : h; fatia(c, i, h, b); h = b; });
+  if (meio && !l.some((t) => t[2] === meio[2] && t[3] === meio[3] && t[0] === meio[0] && t[1] === meio[1])) l.push([...meio, h, h]);
+  return l;
+}
+const recortar = (l, c) => l.map(([x, y, w, h, a, b]) => { const x0 = Math.max(x, c[0]), y0 = Math.max(y, c[1]), x1 = Math.min(x + w, c[0] + c[2]), y1 = Math.min(y + h, c[1] + c[3]); return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0, a, b] : null; }).filter(Boolean);
+/** O estrado do altar e o da estátua: dois degraus acima da sala, se não atrapalhar uma saída. */
+function estrado(m, s) {
+  const p = s.p.find((q) => /^(Altar|Estátua antiga|Baú)$/.test(q.nome)); if (!p) return [];
+  const x0 = Math.max(s.x, p.x - 1), x1 = Math.min(s.x + s.l, p.x + p.l + 1), a = Math.min(2, s.a - 3), cabe = !soleiras(s, m.ligacoes).some(([x, y]) => x >= x0 && x < x1 && y < s.y + a);
+  return a > 0 && cabe && !s.p.some((q) => q.tipo === "abismo" && q.y < s.y + a) ? [peca("alto", "Estrado de pedra", x0, s.y, x1 - x0, a)] : [];
+}
 /** As casas da sala encostadas em cada saída. */
 function soleiras(s, ligacoes) {
   const l = [];
@@ -195,11 +236,12 @@ function bloco(mesa) {
     + (m.vistas.length ? "" : `Se a história JÁ se passa lá dentro, mande "sala": "s1" agora, sem narrar outra chegada: continue a cena de onde ela está e, daqui em diante, siga as salas deste mapa. `)
     + `Enquanto ele estiver do lado de fora, não mande "sala".`;
   const s = salaDe(m, m.sala), viz = vizinhasDe(m, s.id), vistas = new Set(m.vistas);
-  const saida = (v) => { const d = salaDe(m, v.id); return `${LADOS[v.lado][0]}: ${vistas.has(d.id) ? `${d.id} = ${nomeDaSala(m, d, en)} (já visitada)` : `${dizer(d)}${d.t === "fim" ? ", a sala mais funda: bom lugar para o ponto alto" : ""} (NÃO explorada: os jogadores ainda não sabem o que há lá)`}`; };
+  const nv = niveis(m), escada = (d) => { const q = nv.get(d) - nv.get(s.id); return q < 0 ? ", escada que desce" : q > 0 ? ", escada que sobe" : ""; };
+  const saida = (v) => { const d = salaDe(m, v.id); return `${LADOS[v.lado][0]}${escada(d.id)}: ${vistas.has(d.id) ? `${d.id} = ${nomeDaSala(m, d, en)} (já visitada)` : `${dizer(d)}${d.t === "fim" ? ", a sala mais funda: bom lugar para o ponto alto" : ""} (NÃO explorada: os jogadores ainda não sabem o que há lá)`}`; };
   const longe = m.vistas.filter((id) => id !== s.id && !viz.some((v) => v.id === id)).map((id) => `${id} = ${nomeDaSala(m, salaDe(m, id), en)}`);
   return `\n\nMASMORRA (os jogadores veem o grupo andar neste mapa; o norte fica no alto):`
     + `\n- O grupo está em: ${dizer(s)}`
-    + `\n- Saídas: ${viz.map(saida).join(" | ")}${s.id === "s1" ? " | sul: a saída para fora" : ""}`
+    + `\n- Saídas: ${viz.map(saida).join(" | ")}${s.id === "s1" ? " | sul: a escada que sobe para fora" : ""}`
     + (longe.length ? `\n- Já visitadas, mais longe: ${longe.join(", ")}` : "")
     + `\nQuando o grupo PASSAR para outra sala, acrescente ao JSON "sala": "id" (só o id) e descreva a sala como está aqui. Uma sala não explorada por vez; às já visitadas dá para voltar direto. Se ele sair da masmorra, "sala": "fora". `
     + `Se ninguém mudou de sala, não mande "sala". Não invente outras saídas nem salas, e não conte o que há nas não exploradas antes de o grupo chegar.`;
@@ -214,12 +256,13 @@ function comeco(k, s) {
 /** Só as salas visitadas, os corredores entre elas e o começo dos outros. null = o grupo não está numa masmorra. */
 function publica(mesa, idioma) {
   const l = lugarDe(mesa), m = l && guardadas(mesa)[l.id]; if (!l || !valida(m) || !m.dentro) return null;
-  const en = idioma === "en", vistas = new Set(m.vistas);
+  const en = idioma === "en", vistas = new Set(m.vistas), nv = niveis(m), h = (id) => nv.get(id) * DEGRAU, alt = (k) => trechos(k, h(k.de), h(k.para));
+  // `h` e `alt` são as alturas (0.2.36 e a TV antiga não leem): eixo x = o corredor vai do oeste para o leste; y = do norte para o sul
   return { id: `${mesa.codigo || ""}-${l.id}`, lugar: l.chamado(en), colunas: COLUNAS, linhas: LINHAS, sala: m.sala, nome: nomeDaSala(m, salaDe(m, m.sala), en),
-    salas: m.vistas.map((id) => { const s = salaDe(m, id); return { id, nome: nomeDaSala(m, s, en), entrada: s.t === "entrada", x: s.x, y: s.y, l: s.l, a: s.a, pecas: s.p }; }),
-    corredores: m.ligacoes.filter((k) => vistas.has(k.de) && vistas.has(k.para)).map((k) => ({ de: k.de, para: k.para, caixas: k.caixas })),
-    saidas: [...m.salas.filter((s) => s.t === "entrada" && vistas.has(s.id)).map((s) => ({ de: s.id, lado: "s", caixa: [s.x + (s.l >> 1) - 1, s.y + s.a, 2, 2], fecho: "" })),      // a saída para fora, no sul
-      ...m.ligacoes.filter((k) => vistas.has(k.de) !== vistas.has(k.para)).map((k) => { const s = salaDe(m, vistas.has(k.de) ? k.de : k.para), c = comeco(k, s); return { de: s.id, ...c, fecho: c.lado === "n" ? k.fecho : "" }; })] };
+    salas: m.vistas.map((id) => { const s = salaDe(m, id); return { id, nome: nomeDaSala(m, s, en), entrada: s.t === "entrada", x: s.x, y: s.y, l: s.l, a: s.a, h: h(id), pecas: [...s.p, ...estrado(m, s)] }; }),
+    corredores: m.ligacoes.filter((k) => vistas.has(k.de) && vistas.has(k.para)).map((k) => ({ de: k.de, para: k.para, caixas: k.caixas, eixo: k.lado === "l" ? "x" : "y", alt: alt(k) })),
+    saidas: [...m.salas.filter((s) => s.t === "entrada" && vistas.has(s.id)).map((s) => ({ de: s.id, lado: "s", caixa: [s.x + (s.l >> 1) - 1, s.y + s.a, 2, 2], fecho: "", eixo: "y", alt: [0, 1].map((i) => [s.x + (s.l >> 1) - 1, s.y + s.a + i, 2, 1, h(s.id) + DEGRAU * i / 2, h(s.id) + DEGRAU * (i + 1) / 2]) })),      // a saída para fora, no sul
+      ...m.ligacoes.filter((k) => vistas.has(k.de) !== vistas.has(k.para)).map((k) => { const s = salaDe(m, vistas.has(k.de) ? k.de : k.para), c = comeco(k, s); return { de: s.id, ...c, fecho: c.lado === "n" ? k.fecho : "", eixo: k.lado === "l" ? "x" : "y", alt: recortar(alt(k), c.caixa) }; })] };
 }
 
 /** `d`: { db, salvarMesa }. */
@@ -250,4 +293,4 @@ function instalar({ db, salvarMesa }) {
   return { aoNarrar };
 }
 
-module.exports = { COLUNAS, LINHAS, SALAS, TEMAS, TIPOS, gerar, vizinhasDe, distancias, soleiras, lugarDe, atual, chega, destino, lutaDentro, bloco, publica, instalar };
+module.exports = { COLUNAS, LINHAS, SALAS, TEMAS, TIPOS, gerar, vizinhasDe, distancias, soleiras, niveis, trechos, lugarDe, atual, chega, destino, lutaDentro, bloco, publica, instalar };

@@ -374,6 +374,27 @@ function mapaPadrao(cena = "", rng = Math.random) {
   return { colunas, linhas, descricao: lugar ? `${lugar}: terreno aberto com alguns obstáculos` : "Campo aberto com alguns obstáculos", terreno, imagem: "" };
 }
 
+/**
+ * Mapa sem nenhuma parte alta ganha uma (o Mestre costuma esquecer): 3×2 ou 2×2, encostada num dos lados, entre as
+ * largadas, só em casas livres. Subir não custa a mais, então ninguém fica preso. Altera e devolve o mapa.
+ */
+function garantirAlto(mapa, { cena = "", rng = Math.random } = {}) {
+  if (mapa.terreno.some((t) => t.tipo === "alto") || mapa.terreno.length >= MAX_PECAS) return mapa;
+  const cheia = new Set(); for (const t of mapa.terreno) for (let y = t.y; y < t.y + t.a; y++) for (let x = t.x; x < t.x + t.l; x++) cheia.add(chave(x, y));
+  const sobra = Math.floor(mapa.colunas * mapa.linhas * MAX_TERRENO) - cheia.size, lugares = [];
+  for (const [l, a] of [[3, 2], [2, 2]]) {
+    if (lugares.length || l * a > sobra) continue;
+    for (let y = 3; y + a <= mapa.linhas - 3; y++) for (const x of [0, mapa.colunas - l]) {
+      let ok = true; for (let j = y; j < y + a; j++) for (let i = x; i < x + l; i++) if (cheia.has(chave(i, j))) ok = false;
+      if (ok) lugares.push({ x, y, l, a });
+    }
+  }
+  if (!lugares.length) return mapa;
+  const lugar = AMB.ambienteDoCombate(mapa, cena), nome = { floresta: "Barranco", taverna: "Tablado", masmorra: "Estrado de pedra" }[lugar] || "Plataforma";
+  mapa.terreno.push({ tipo: "alto", ...lugares[Math.floor(rng() * lugares.length)], nome });
+  return mapa;
+}
+
 // ── Posições ──
 
 /** Zona de largada: jogadores nas 2 últimas linhas, inimigos nas 3 primeiras. */
@@ -461,7 +482,7 @@ function garantirConexao(mapa, posicoes) {
  */
 function prepararCombate(c, bruto, { cena = "", rng = Math.random, inimigosIA = [] } = {}) {
   const b = bruto && typeof bruto === "object" ? bruto : {};
-  c.mapa = normalizarMapa(b.mapa, { cena }) || mapaPadrao(cena, rng);
+  c.mapa = garantirAlto(normalizarMapa(b.mapa, { cena }) || mapaPadrao(cena, rng), { cena, rng });
   const pedidas = b.posicoes && typeof b.posicoes === "object" && !Array.isArray(b.posicoes) ? b.posicoes : {};
   const novos = [];
   for (const o of c.ordem || []) {
@@ -662,6 +683,6 @@ module.exports = {
   letra, rotulo, distancia, dentro, casas, deslocamentoBase, comCondicoes, alcanceDoAtaque,
   celulas, tipoEm, bloqueia, custoEntrar, passavel, pecaEm, casasNaLinha, linhaDeVisao, temCobertura,
   ocupantes, restricoes, explorar, podeParar, caminho, alcancaveis, planejarMovimento, planejarTeleporte, aproximar, proporcaoDaImagem,
-  normalizarMapa, mapaPadrao, rngComSemente, casaLivre, posicionarNovos, conectado, garantirConexao, prepararCombate, completarPosicoes,
+  normalizarMapa, mapaPadrao, garantirAlto, rngComSemente, casaLivre, posicionarNovos, conectado, garantirConexao, prepararCombate, completarPosicoes,
   turnoInimigo, criarTatica, descreverSituacao, terrenoEmIngles,
 };

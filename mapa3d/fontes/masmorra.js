@@ -2,7 +2,7 @@
 // O servidor (masmorra.js, na raiz) sorteia a planta e só manda as salas já visitadas; aqui só se desenha.
 import * as THREE from 'three';
 
-const VIZ = [[1, 0], [-1, 0], [0, 1], [0, -1]], SETE = [[0, 0], ...VIZ, [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const VIZ = [[1, 0], [-1, 0], [0, 1], [0, -1]], ZERO = [0, 0, ''], SETE = [[0, 0], ...VIZ, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Luz de cada casa, lida por todos os materiais do cenário: o que o grupo não vê fica preto. */
 export const LUZ = { uLuz: { value: null }, uLuzT: { value: new THREE.Vector2(1, 1) } };
@@ -15,27 +15,39 @@ export function lerPlanta(d) {
   for (const c of d.corredores) for (const q of c.caixas) encher(q, { corredor: [c.de, c.para] });
   // o começo de um corredor que ninguém percorreu some aos poucos no escuro
   for (const e of d.saidas) encher(e.caixa, (x, y) => ({ saida: e.de, longe: e.lado === 'l' ? x - e.caixa[0] : e.lado === 'o' ? e.caixa[0] + e.caixa[2] - 1 - x : e.lado === 's' ? y - e.caixa[1] : e.caixa[1] + e.caixa[3] - 1 - y, fecho: e.fecho }));
+  // alturas: cada sala no seu nível; no corredor, cada casa sobe ou desce um pedaço (servidor antigo não manda: tudo em 0)
+  const alt = new Map(), subir = (l, eixo) => { for (const [x, y, w, h, a, b] of l || []) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (!alt.has(k(i, j))) alt.set(k(i, j), [a, b, eixo]); };
+  for (const s of salas) subir([[s.x, s.y, s.l, s.a, s.h || 0, s.h || 0]], ''); for (const c of [...d.corredores, ...d.saidas]) subir(c.alt, c.eixo);
+  const alturas = (x, y) => alt.get(k(x, y)) || ZERO;
   const em = (x, y) => (x < 0 || y < 0 || x >= C || y >= L ? null : dona[k(x, y)]), sala = (id) => salas.find((s) => s.id === id);
-  return { C, L, salas, saidas: d.saidas, em, sala, tem: (x, y) => !!em(x, y), salaEm: (x, y) => { const q = em(x, y); return q && q.sala ? sala(q.sala) : null; },
+  return { nivel: (x, y) => { const a = alturas(x, y); return (a[0] + a[1]) / 2; }, piso: (x, y) => Math.min(...alturas(x, y).slice(0, 2)), topo: (x, y) => Math.max(...alturas(x, y).slice(0, 2)),
+    /** [altura no começo, altura no fim, eixo] se a casa é de escada; senão null. */
+    degrau: (x, y) => { const a = alturas(x, y); return a[0] === a[1] ? null : a; },
+    /** A casa mais alta de cada escada, do lado do oeste ou do norte: ali vai a tocha. */
+    lances: [...d.corredores.map((c) => [c, c.de]), ...d.saidas.map((c) => [c, c.de])].map(([c, sala]) => { const q = (c.alt || []).filter((t) => t[4] !== t[5]).sort((a, b) => Math.max(b[4], b[5]) - Math.max(a[4], a[5]))[0]; return q && { x: q[0], y: q[1], eixo: c.eixo, sala }; }).filter(Boolean),
+    C, L, salas, saidas: d.saidas, em, sala, tem: (x, y) => !!em(x, y), salaEm: (x, y) => { const q = em(x, y); return q && q.sala ? sala(q.sala) : null; },
     /** Só se anda no que já foi visto; o corredor escuro é o convite, não o caminho. */
     anda: (x, y) => { const q = em(x, y); return !!q && !q.saida; } };
 }
 
 /** Paredes em volta do piso: altas ao fundo e dos lados, baixas na frente, para nunca tapar quem está na sala. */
 export function paredes(pl, X, Z, { alto = 2, baixo = .34 } = {}) {
-  const { C, L, tem } = pl, h = new Float32Array((C + 2) * (L + 2)), H = (x, y) => (x < -1 || y < -1 || x > C || y > L ? 0 : h[(y + 1) * (C + 2) + x + 1]);
+  const { C, L, tem } = pl, h = new Float32Array((C + 2) * (L + 2)).fill(NaN), pe = new Float32Array((C + 2) * (L + 2)), k = (x, y) => (y + 1) * (C + 2) + x + 1, fora = (x, y) => x < -1 || y < -1 || x > C || y > L;
+  // até onde a face de uma parede desce: o topo da vizinha, o piso ao lado ou, para o lado de fora, o próprio pé
+  const H = (x, y, meu) => (fora(x, y) ? meu : tem(x, y) ? pl.piso(x, y) : Number.isNaN(h[k(x, y)]) ? meu : h[k(x, y)]);
   for (let y = -1; y <= L; y++) for (let x = -1; x <= C; x++) {
     if (tem(x, y) || !SETE.some(([a, b]) => tem(x + a, y + b))) continue;
     const frente = tem(x, y - 1), lado = tem(x - 1, y) || tem(x + 1, y), fundo = tem(x, y + 1) || tem(x - 1, y + 1) || tem(x + 1, y + 1);
-    h[(y + 1) * (C + 2) + x + 1] = frente ? baixo : lado || fundo ? alto : baixo;
+    const viz = SETE.map(([a, b]) => [x + a, y + b]).filter(([a, b]) => tem(a, b)), perto = viz.filter(([a, b]) => a === x || b === y), base = frente ? [[x, y - 1]] : perto.length ? perto : viz;
+    pe[k(x, y)] = Math.min(...viz.map(([a, b]) => pl.piso(a, b))); h[k(x, y)] = Math.max(...base.map(([a, b]) => pl.topo(a, b))) + (frente ? baixo : lado || fundo ? alto : baixo);
   }
   const P = [], U = [], N = [], K = [], I = [], TP = [], TU = [], TN = [], TK = [], TI = [];
   const face = (topo, a, uv, n, c) => { const [p, u, nn, k, i] = topo ? [TP, TU, TN, TK, TI] : [P, U, N, K, I], b = p.length / 3; a.forEach((v, q) => { p.push(...v); u.push(...uv[q]); nn.push(...n); k.push(c[q], c[q], c[q]); }); i.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   for (let y = -1; y <= L; y++) for (let x = -1; x <= C; x++) {
-    const t = H(x, y); if (!t) continue; const a = X(x) - .5, b = Z(y) - .5, r = 2.6;
-    face(true, [[a, t, b], [a, t, b + 1], [a + 1, t, b + 1], [a + 1, t, b]], [[a / 2, b / 2], [a / 2, (b + 1) / 2], [(a + 1) / 2, (b + 1) / 2], [(a + 1) / 2, b / 2]], [0, 1, 0], t > 1 ? [.34, .34, .34, .34] : [.62, .62, .62, .62]);
+    const t = h[k(x, y)]; if (Number.isNaN(t)) continue; const alta = t - pe[k(x, y)] > 1, a = X(x) - .5, b = Z(y) - .5, r = 2.6;
+    face(true, [[a, t, b], [a, t, b + 1], [a + 1, t, b + 1], [a + 1, t, b]], [[a / 2, b / 2], [a / 2, (b + 1) / 2], [(a + 1) / 2, (b + 1) / 2], [(a + 1) / 2, b / 2]], [0, 1, 0], alta ? [.34, .34, .34, .34] : [.62, .62, .62, .62]);
     for (const [dx, dy, p, q] of [[1, 0, [a + 1, b + 1], [a + 1, b]], [-1, 0, [a, b], [a, b + 1]], [0, 1, [a, b + 1], [a + 1, b + 1]], [0, -1, [a + 1, b], [a, b]]]) {
-      const v = H(x + dx, y + dy); if (v >= t) continue; const u = (w) => (dx ? w[1] : w[0]) / r;
+      const v = H(x + dx, y + dy, pe[k(x, y)] - .1); if (v >= t) continue; const u = (w) => (dx ? w[1] : w[0]) / r;
       face(false, [[p[0], t, p[1]], [p[0], v, p[1]], [q[0], v, q[1]], [q[0], t, q[1]]], [[u(p), -t / r], [u(p), -v / r], [u(q), -v / r], [u(q), -t / r]], [dx, 0, dy], [1, .62, .62, 1]);
     }
   }
@@ -52,6 +64,8 @@ export function tochas(pl) {
     for (const x of new Set(pos)) if (x !== undefined) l.push({ x, y: s.y, nx: 0, nz: -1, sala: s.id });
     if (pos.every((x) => x === undefined) || s.a > 6) for (const [x, nx] of [[s.x, -1], [s.x + s.l - 1, 1]]) { const y = s.y + (s.a >> 1); if (!pl.tem(x + nx, y) && !pl.tem(x + nx, y - 1) && !pl.tem(x + nx, y + 1) && (x < meio) === (nx < 0)) l.push({ x, y, nx, nz: 0, sala: s.id }); }
   }
+  // cada escada tem a sua, na parede que a câmera vê (oeste ou norte), no alto do primeiro lance
+  for (const q of pl.lances) { const n = q.eixo === 'x' ? [0, -1] : [-1, 0]; if (!pl.tem(q.x + n[0], q.y + n[1])) l.push({ x: q.x, y: q.y, nx: n[0], nz: n[1], sala: q.sala }); }
   return l;
 }
 
@@ -66,7 +80,7 @@ export function criarLuz(pl, vistas) {
   function mirar(x, y) {
     const q = pl.em(x, y), aqui = q ? (q.sala || (q.corredor || []).join('+') || q.saida) : ''; if (aqui && aqui === onde) return; if (aqui) onde = aqui; if (q && q.sala) vistas.add(q.sala);
     const salas = new Set(q && q.corredor ? q.corredor : [onde]), v = (i, j) => { const e = pl.em(i, j); if (!e) return 0; if (e.sala) return !vistas.has(e.sala) ? .05 : salas.has(e.sala) && !(q && q.corredor) ? 1 : salas.has(e.sala) ? .85 : .62;
-      if (e.corredor) return q && q.corredor && e.corredor.join('+') === onde ? 1 : e.corredor.some((s) => s === onde) ? .85 : e.corredor.some((s) => vistas.has(s)) ? .62 : .05; return e.saida === onde ? [1, .6, .2][e.longe] ?? 0 : [.45, .2, .04][e.longe] ?? 0; };
+      if (e.corredor) return q && q.corredor && e.corredor.join('+') === onde ? 1 : e.corredor.some((s) => s === onde) ? .85 : e.corredor.some((s) => vistas.has(s)) ? .62 : .05; return e.saida === onde ? [1, .82, .4][e.longe] ?? 0 : [.5, .3, .1][e.longe] ?? 0; };
     for (let j = -1; j <= L; j++) for (let i = -1; i <= C; i++) { let m = v(i, j); if (!m && !pl.em(i, j)) for (const [a, b] of SETE) m = Math.max(m, v(i + a, j + b)); alvo[(j + 1) * W + i + 1] = m; } parada = false;
   }
   function andar(dt, ja) {

@@ -54,7 +54,7 @@
     visivel: function (o) { if (M) M.visivel(!!o.sim); }
   };
   window.MV = { receber: function (texto) { var o = JSON.parse(texto); if (FAZ.hasOwnProperty(o.t)) FAZ[o.t](o); }, mapa: function () { return M; } };
-  var s = document.createElement('script'); s.src = 'mapa3d.js?v=2785bd71';
+  var s = document.createElement('script'); s.src = 'mapa3d.js?v=a49636dc';
   s.onload = function () { manda({ t: 'pagina' }); }; s.onerror = function () { falhou('carga'); };
   document.head.appendChild(s);
 })();

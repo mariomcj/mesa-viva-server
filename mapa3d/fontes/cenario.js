@@ -5,6 +5,7 @@ import { U, MOLHADO } from './clima.js';
 
 import { BASE, comVersao } from './base.js';
 import { LUZ, paredes, tochas } from './masmorra.js';
+import { acharEntradas, fazerPassagem, degrausDoAlto, caminhoDeFora } from './entradas.js';
 const PI = Math.PI, aqui = BASE + 'cenario/';
 const T = (tipo, nome, x, y, l = 1, a = 1) => ({ tipo, nome, x, y, l, a });
 
@@ -151,9 +152,10 @@ export function montarMapa(dados, render) {
   for (const t of dados.terreno) for (let y = t.y; y < t.y + t.a; y++) for (let x = t.x; x < t.x + t.l; x++) { if (x < 0 || y < 0 || x >= C || y >= L) continue; const i = y * C + x; if (t.tipo === 'alto') noAlto[i] = 1; if (!grade[i] || PRIORIDADE[t.tipo] > PRIORIDADE[grade[i]]) { grade[i] = t.tipo; dono[i] = t; } }
   if (pl) for (let y = 0; y < L; y++) for (let x = 0; x < C; x++) if (!pl.tem(x, y)) grade[y * C + x] = 'obstaculo';
   const tipo = (x, y) => (x < 0 || y < 0 || x >= C || y >= L ? 'abismo' : grade[y * C + x]);
-  const X = (x) => x - (C - 1) / 2, Z = (y) => y - (L - 1) / 2, ALTO = A.macio ? .5 : .36, FUNDO = A.macio ? -.26 : -.2;
-  const chao = (x, y) => (noAlto[y * C + x] && tipo(x, y) !== 'agua' ? ALTO : 0) + (tipo(x, y) === 'agua' ? FUNDO : 0);
+  const X = (x) => x - (C - 1) / 2, Z = (y) => y - (L - 1) / 2, ALTO = A.macio ? .85 : .54, FUNDO = A.macio ? -.26 : -.2;
+  const chao = (x, y) => (pl && x >= 0 && y >= 0 && x < C && y < L ? pl.nivel(x, y) : 0) + (noAlto[y * C + x] && tipo(x, y) !== 'agua' ? ALTO : 0) + (tipo(x, y) === 'agua' ? FUNDO : 0);
   const vidro = new THREE.MeshBasicMaterial({ color: '#ffdf9f', fog: false }), janelas = [], chamas = [], lados = [], soltas = new Map();
+  const alto = (x, y) => !!noAlto[y * C + x], entradas = pl ? {} : acharEntradas({ C, L, tipo, noAlto: alto }), aberta = (l) => (l === 0 ? entradas.ini : l === 2 ? entradas.pj : null), vaoDe = (l) => { const e = aberta(l); return e ? X(e.x) + .5 : null; };
   let sem = C * 131 + L * 17 + dados.descricao.length; const ac = (a = 0, b = 1) => { sem = (sem * 16807) % 2147483647; return a + (sem / 2147483647) * (b - a); };
 
   // ── colocar peças (as iguais são desenhadas de uma vez só) ──
@@ -171,6 +173,8 @@ export function montarMapa(dados, render) {
     chamas.push({ g, l, luz, tam, h, forca: luz, p: new THREE.Vector3(x, y, z), s: x * 3 + z });
   }
   for (const [nx, nz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const g = new THREE.Group(); raiz.add(g); lados.push({ g, nx, nz }); }
+  // na vista deitada da TV, as paredes das pontas (0 e 2) dão lugar a estas, baixas, para a passagem aparecer
+  for (const [l, nz] of [[0, -1], [2, 1]]) { const g = new THREE.Group(); raiz.add(g); lados.push({ g, nx: 0, nz, baixa: true }); if (vaoDe(l) !== null) lados[l].troca = true; }
 
   // ── chão ──
   const W = C + 2 * B, H = L + 2 * B, chaoMat = material(A.piso, { fura: false, cor: A.tomPiso, piso2: A.piso2, grade: true, tinta: true, rug: lugar === 'masmorra' ? .72 : .9 });
@@ -185,7 +189,8 @@ export function montarMapa(dados, render) {
     const nx = Math.round(W * 7), nz = Math.round(H * 7), P = [], U = [], K = [], M = [], I = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = -W / 2 + W * i / nx, z = -H / 2 + H * j / nz, a = mA(x, z), y = altura(x, z), molhado = 1 - .5 * suave(.12, .5, a), k = (.86 + onda(x * .6 + 3, z * .6) * .3) * molhado; P.push(x, y, z); U.push(x / 3.2, z / 3.2);
-      K.push(k, k, k); M.push(Math.min(1, .75 * suave(.42, .68, onda(x * .55, z * .55 + 20)) + .9 * suave(.1, .5, a) + .5 * mM(x, z) + 1.2 * mB(x, z)));
+      K.push(k, k, k); const trilho = [entradas.pj, entradas.ini].reduce((m, e) => (e ? Math.max(m, suave(1.15, .5, Math.abs(x - X(e.x) - .5 + (onda(z * .7, 3) - .5) * .8)) * suave(4.2, 1.2, e.s * (e.s * H / 2 - z))) : m), 0);
+      M.push(Math.min(1, 1.1 * trilho + .75 * suave(.42, .68, onda(x * .55, z * .55 + 20)) + .9 * suave(.1, .5, a) + .5 * mM(x, z) + 1.2 * mB(x, z)));
       if (i < nx && j < nz) { const o = j * (nx + 1) + i; I.push(o, o + nx + 1, o + 1, o + 1, o + nx + 1, o + nx + 2); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.setAttribute('mistura', new THREE.Float32BufferAttribute(M, 1)); g.setIndex(I); g.computeVertexNormals();
@@ -193,13 +198,26 @@ export function montarMapa(dados, render) {
   } else {
     // piso reto: cada casa na sua altura, com laterais de pedra (ou madeira, no palco)
     const P = [], U = [], K = [], Nn = [], I = [], P2 = [], U2 = [], K2 = [], N2 = [], I2 = [], rep = lugar === 'taverna' ? 2.6 : 3;
-    const nivel = (x, y) => (x < 0 || y < 0 || x >= C || y >= L ? 0 : tipo(x, y) === 'abismo' ? -3 : chao(x, y));
+    const nivel = (x, y) => (x < 0 || y < 0 || x >= C || y >= L ? 0 : tipo(x, y) === 'abismo' ? (pl ? pl.nivel(x, y) : 0) - 3 : chao(x, y));
     const face = (a, uv, k, n, lat) => { const [p, u, c, nn, id] = lat ? [P2, U2, K2, N2, I2] : [P, U, K, Nn, I], b = p.length / 3; a.forEach((v, i) => { p.push(...v); u.push(...uv[i]); c.push(k[i], k[i], k[i]); nn.push(...n); }); id.push(b, b + 1, b + 2, b, b + 2, b + 3); };
     const quadro = (x0, z0, x1, z1, y, k) => face([[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]], [[x0 / rep, z0 / rep], [x0 / rep, z1 / rep], [x1 / rep, z1 / rep], [x1 / rep, z0 / rep]], [k, k, k, k], [0, 1, 0]);
+    /** Uma casa de escada: três degraus de h0 a h1 ao longo do eixo. A quina clara deixa ler a escada de cima. */
+    const escada = (x, y, h0, h1, eixo) => {
+      const n = Math.max(2, Math.round(Math.abs(h1 - h0) / .18)), a = X(x) - .5, b = Z(y) - .5, d = (h1 - h0) / n, sobe = h1 > h0;
+      for (let i = 0; i < n; i++) {
+        const h = h0 + d * (i + 1), p0 = i / n, p1 = (i + 1) / n, k = 1.35 + ruido(x * 3 + i, y) * .2, bico = Math.min(.06, .2 / n), c0 = sobe ? p0 : p1 - bico, c1 = sobe ? p0 + bico : p1, f0 = sobe ? c1 : p0, f1 = sobe ? p1 : c0;
+        const chapa = (u0, u1, l) => (eixo === 'x' ? quadro(a + u0, b, a + u1, b + 1, h, l) : quadro(a, b + u0, a + 1, b + u1, h, l)); chapa(f0, f1, k); chapa(c0, c1, k * 1.9);
+        const e = p0, alto = Math.max(h, h - d), baixo = Math.min(h, h - d), cor = [.5, .3, .3, .5], uv = [[0, 0], [0, .1], [.45, .1], [.45, 0]];
+        if (eixo === 'x') { const px = a + e; face(sobe ? [[px, alto, b], [px, baixo, b], [px, baixo, b + 1], [px, alto, b + 1]] : [[px, alto, b + 1], [px, baixo, b + 1], [px, baixo, b], [px, alto, b]], uv, cor, [sobe ? -1 : 1, 0, 0], true); }
+        else { const pz = b + e; face(sobe ? [[a + 1, alto, pz], [a + 1, baixo, pz], [a, baixo, pz], [a, alto, pz]] : [[a, alto, pz], [a, baixo, pz], [a + 1, baixo, pz], [a + 1, alto, pz]], uv, cor, [0, 0, sobe ? -1 : 1], true); }
+      }
+    };
     for (let y = 0; y < L; y++) for (let x = 0; x < C; x++) {
       if (pl && !pl.tem(x, y)) continue;
+      if (pl && pl.degrau(x, y)) { escada(x, y, ...pl.degrau(x, y)); continue; }
       const h = nivel(x, y), a = X(x) - .5, b = Z(y) - .5, k = tipo(x, y) === 'abismo' ? .02 : (tipo(x, y) === 'agua' ? .55 : 1) * (.9 + ruido(x, y) * .18); quadro(a, b, a + 1, b + 1, h, k);
       for (const [dx, dy, p0, p1] of [[1, 0, [a + 1, b + 1], [a + 1, b]], [-1, 0, [a, b], [a, b + 1]], [0, 1, [a, b + 1], [a + 1, b + 1]], [0, -1, [a + 1, b], [a, b]]]) {
+        if (pl && x + dx >= 0 && y + dy >= 0 && x + dx < C && y + dy < L && (!pl.tem(x + dx, y + dy) || pl.degrau(x + dx, y + dy))) continue;      // ali quem faz a face é a parede ou o degrau
         const v = nivel(x + dx, y + dy); if (v >= h) continue; const luz = v < -1 ? .12 : .8, q = (p, yy) => [(p[0] + p[1]) / 2.2, -yy / 2.2];
         face([[p0[0], h, p0[1]], [p0[0], v, p0[1]], [p1[0], v, p1[1]], [p1[0], h, p1[1]]], [q(p0, h), q(p0, v), q(p1, v), q(p1, h)], [.95, luz, luz, .95], [dx, 0, dy], true);
       }
@@ -213,12 +231,12 @@ export function montarMapa(dados, render) {
   let aguaMat = null;
   if (casasAgua.size) {
     texAgua ||= relevoAgua(); aguaMat = new THREE.MeshStandardMaterial({ color: A.agua, roughness: .1, metalness: .15, transparent: true, opacity: .62, normalMap: texAgua, normalScale: new THREE.Vector2(.3, .3), envMapIntensity: 2.2 });
-    const P = [], U = [], I = [], lim = (v, m) => Math.max(-m, Math.min(m, v)); for (const k of casasAgua) { const [x, y] = k.split(',').map(Number), a = lim(X(x) - .5, W / 2), b = lim(Z(y) - .5, H / 2), c = lim(X(x) + .5, W / 2), d = lim(Z(y) + .5, H / 2), o = P.length / 3; P.push(a, 0, b, a, 0, d, c, 0, d, c, 0, b); U.push(a / 2, b / 2, a / 2, d / 2, c / 2, d / 2, c / 2, b / 2); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    const P = [], U = [], I = [], lim = (v, m) => Math.max(-m, Math.min(m, v)); for (const k of casasAgua) { const [x, y] = k.split(',').map(Number), a = lim(X(x) - .5, W / 2), b = lim(Z(y) - .5, H / 2), c = lim(X(x) + .5, W / 2), d = lim(Z(y) + .5, H / 2), o = P.length / 3, h = pl ? pl.nivel(x, y) : 0; P.push(a, h, b, a, h, d, c, h, d, c, h, b); U.push(a / 2, b / 2, a / 2, d / 2, c / 2, d / 2, c / 2, b / 2); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(I); const o = new THREE.Mesh(g, aguaMat); o.position.y = A.macio ? -.12 : -.06; o.receiveShadow = true; raiz.add(o);
   }
   // ── moldura da mesa ──
   const tabua = material('weathered_planks', { fura: false, cor: '#a5744b', rug: .7 });
-  if (!pl) for (const s of [-1, 1]) { solido(caixa(W + .6, .5, .3, 2), tabua, 0, -.2, s * (H / 2 + .15)); solido(vertical(caixa(.3, .5, H, 2)), tabua, s * (W / 2 + .15), -.2, 0); }
+  if (!pl) for (const s of [-1, 1]) { const v = vaoDe(s < 0 ? 0 : 2), m = W / 2 + .3; for (const [a, b] of v === null ? [[-m, m]] : [[-m, v - 1.2], [v + 1.2, m]]) solido(caixa(b - a, .5, .3, 2), tabua, (a + b) / 2, -.2, s * (H / 2 + .15)); solido(vertical(caixa(.3, .5, H, 2)), tabua, s * (W / 2 + .15), -.2, 0); }
 
   // ── peças do terreno, pelo nome ──
   const pedra = material(lugar === 'floresta' ? 'mossy_rock' : 'japanese_stone_wall', { rug: .92 }), lavrada = material('medieval_blocks_03', { rug: .9 }), madeira = material('weathered_planks', { rug: .8, cor: '#b98a63' }), viga = material('weathered_planks', { rug: .85, cor: '#7d5a40' });
@@ -265,41 +283,48 @@ export function montarMapa(dados, render) {
   const POR_TIPO = { obstaculo: rochas, cobertura: (t) => (lugar === 'floresta' ? FORMAS[4][1](t) : casas(t).forEach((c) => caixotes(c))), dificil: (t) => (lugar === 'floresta' ? FORMAS[5][1](t) : FORMAS.find((f) => f[0].test('escombros'))[1](t)) };
   for (const t of dados.terreno) { if (['agua', 'abismo', 'alto'].includes(t.tipo)) continue; const n = simples(t.nome); (FORMAS.find(([r]) => r.test(n))?.[1] || POR_TIPO[t.tipo])(t); }
 
+  const kit = { C, L, H, X, Z, A, ALTO, lugar, tipo, noAlto: alto, chaoY: chao, altura, material, solido, por, fogo, caixa, vertical, madeira, viga, lavrada, onda, ac, raiz };
+  degrausDoAlto(kit); for (const l of ['pj', 'ini']) if (entradas[l]) fazerPassagem(kit, l, entradas[l]);
+
   // ── em volta: some o lado que fica na frente da câmera ──
   const borda = (lado, p) => { const { nx, nz } = lados[lado]; return nx ? { x: nx * (C / 2 + B * .5), z: p } : { x: p, z: nz * (L / 2 + B * .5) }; };
   if (pl) {
     // masmorra: paredes em volta de cada sala e corredor, batentes nas passagens, portas fechadas e tochas
     const w = paredes(pl, X, Z), a = new THREE.Mesh(w.lados, material('japanese_stone_wall', { rug: .92, tinta: true })), b = new THREE.Mesh(w.topos, material('medieval_blocks_03', { rug: .95, tinta: true })); for (const o of [a, b]) { o.castShadow = o.receiveShadow = true; raiz.add(o); }
-    const batente = (x, z, h) => { solido(caixa(.3, h, .3, 2), lavrada, x, h / 2, z); solido(caixa(.4, .14, .4, 2), lavrada, x, h + .04, z); };
+    const batente = (x, z, h, y) => { solido(caixa(.3, h, .3, 2), lavrada, x, y + h / 2, z); solido(caixa(.4, .14, .4, 2), lavrada, x, y + h + .04, z); };
     for (const s of pl.salas) for (const [nx, nz] of [[1, 0], [-1, 0], [0, -1]]) {      // na frente a parede é baixa: sem batente
       const n = nx ? s.a : s.l, fora = (i) => (nx ? [nx > 0 ? s.x + s.l : s.x - 1, s.y + i] : [s.x + i, s.y - 1]);
       for (let i = 0; i < n; i++) if (pl.tem(...fora(i))) {
         let f = i; while (f + 1 < n && pl.tem(...fora(f + 1))) f++;
-        const [x0, y0] = fora(i), [x1, y1] = fora(f), q = pl.em(x0, y0), alt = 2.05;
-        for (const [px, pz] of nx ? [[X(x0) - nx * .32, Z(y0) - .5], [X(x1) - nx * .32, Z(y1) + .5]] : [[X(x0) - .5, Z(y0) + .32], [X(x1) + .5, Z(y1) + .32]]) batente(px, pz, alt);
-        if (nz) solido(caixa(f - i + 1.3, .26, .34, 2), lavrada, (X(x0) + X(x1)) / 2, alt + .2, Z(y0) + .32);
-        if (q.fecho) por(q.fecho, (X(x0) + X(x1)) / 2, Z(y0) + .2, { e: q.fecho === 'grade' ? (f - i + 1) / 3 : (f - i + 1) * .95 / 2, ey: q.fecho === 'grade' ? .72 : .7, y: 0 });
+        const [x0, y0] = fora(i), [x1, y1] = fora(f), q = pl.em(x0, y0), alt = 2.05, hs = s.h || 0;
+        for (const [px, pz] of nx ? [[X(x0) - nx * .32, Z(y0) - .5], [X(x1) - nx * .32, Z(y1) + .5]] : [[X(x0) - .5, Z(y0) + .32], [X(x1) + .5, Z(y1) + .32]]) batente(px, pz, alt, hs);
+        if (nz) solido(caixa(f - i + 1.3, .26, .34, 2), lavrada, (X(x0) + X(x1)) / 2, hs + alt + .2, Z(y0) + .32);
+        if (q.fecho) por(q.fecho, (X(x0) + X(x1)) / 2, Z(y0) + .2, { e: q.fecho === 'grade' ? (f - i + 1) / 3 : (f - i + 1) * .95 / 2, ey: q.fecho === 'grade' ? .72 : .7, y: hs });
         i = f;
       }
     }
-    for (const q of tochas(pl)) { const x = X(q.x) + q.nx * .42, z = Z(q.y) + q.nz * .42; solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, x, 1.16, z); fogo(x - q.nx * .03, 1.32, z - q.nz * .03, .42, 5, 6); }
+    for (const q of tochas(pl)) { const x = X(q.x) + q.nx * .42, z = Z(q.y) + q.nz * .42, hs = pl.nivel(q.x, q.y); solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, x, hs + 1.16, z); fogo(x - q.nx * .03, hs + 1.32, z - q.nz * .03, .42, 5, 6); }
   } else if (lugar === 'floresta') {
-    lados.forEach(({ nx }, l) => { const n = nx ? L : C, molhado = (p) => nx && tipo(l === 1 ? C - 1 : 0, Math.round(p + (L - 1) / 2)) === 'agua';
-      for (let i = 0; i < n + 1; i++) { const p = -n / 2 + i + ac(-.25, .25), c = { ...borda(l, p), y: 0 }; if (molhado(p) || Math.abs(p) > n / 2 + .3) continue; const h = altura(c.x, c.z), q = ac();
+    lados.slice(0, 4).forEach(({ nx }, l) => { const n = nx ? L : C, molhado = (p) => nx && tipo(l === 1 ? C - 1 : 0, Math.round(p + (L - 1) / 2)) === 'agua';
+      for (let i = 0; i < n + 1; i++) { const p = -n / 2 + i + ac(-.25, .25), c = { ...borda(l, p), y: 0 }; if (molhado(p) || Math.abs(p) > n / 2 + .3 || (vaoDe(l) !== null && Math.abs(p - vaoDe(l)) < 1.35)) continue; const h = altura(c.x, c.z), q = ac();
         if (q < .28 && l !== 2) por(q < .16 ? 'pinheiro_b' : 'pinheiro_a', c.x, c.z, { e: ac(.36, .46), ey: ac(.42, .52), r: ac(0, 6), y: h - .04, lado: l }); else if (q < .6) por(['samambaia_a', 'samambaia_b', 'samambaia_c'][i % 3], c.x, c.z, { e: ac(.7, .95), r: ac(0, 6), y: h }); else if (q < .8) por(['rocha_a', 'rocha_c', 'rocha_d'][i % 3], c.x, c.z, { e: ac(.18, .28), r: ac(0, 6), y: h }); grama({ ...c }, 3, 1.1, .3); } });
     // miudezas rasteiras, que não atrapalham andar
     for (let y = 0; y < L; y++) for (let x = 0; x < C; x++) { if (tipo(x, y) && tipo(x, y) !== 'alto') continue; const q = ruido(x + 40, y + 7), px = X(x) + ac(-.42, .42), pz = Z(y) + ac(-.42, .42); if (q < .5) grama({ x: px, z: pz, y: 0 }, 2, .85, .12); else if (q < .66) por('folhagem_b', px, pz, { e: 1.7, r: ac(0, 6), y: altura(px, pz) + .01 }); else if (q < .8) por('rocha_c', px, pz, { e: .07, r: ac(0, 6), y: altura(px, pz) }); }
     for (let i = 0; i < 9; i++) { const l = dados.terreno.filter((t) => t.tipo === 'agua'); if (!l.length) break; const t = l[i % l.length], x = X(t.x) + ac(-.4, t.l - .6), z = Z(t.y) + (i % 2 ? -.5 : t.a - .5) + ac(-.1, .1); por(['rocha_a', 'rocha_d'][i % 2], x, z, { e: ac(.1, .2), r: ac(0, 6), y: -.12, tom: .7 }); }
   } else {
     const casario = lugar === 'taverna' || lugar === 'cidade', alt = casario ? 1.9 : 2, matP = casario ? material(A.parede, { cor: new THREE.Color('#ffdfb0').multiplyScalar(lugar === 'cidade' ? 1.25 : 2.1), rug: .95 }) : material('japanese_stone_wall', { rug: .92 }), E = .24;
-    lados.forEach(({ nx, nz }, l) => {
-      const n = (nx ? L : C) + 2 * B, d = nx ? C / 2 + B - E / 2 : L / 2 + B - E / 2, x = nx * d, z = nz * d; solido(nx ? caixa(E, alt, n, 2.6) : caixa(n, alt, E, 2.6), matP, x, alt / 2, z, { lado: l });
-      if (casario) { solido(nx ? vertical(caixa(E + .1, .16, n, 1.4)) : caixa(n, .16, E + .1, 1.4), viga, x, alt - .04, z, { lado: l }); solido(nx ? vertical(caixa(E + .08, .5, n, 1.4)) : vertical(caixa(n, .5, E + .08, 1.4)), madeira, x, .25, z, { lado: l }); for (let p = -n / 2 + .15; p <= n / 2; p += (n - .3) / Math.round(n / 2.4)) solido(vertical(caixa(.2, alt, .2, 1.4)), viga, nx ? x - nx * .1 : p, alt / 2, nx ? p : z - nz * .1, { lado: l }); }
+    for (const [l, i] of [[0, 4], [2, 5]]) if (vaoDe(l) !== null) {
+      const nz = lados[l].nz, z = nz * (L / 2 + B - E / 2), vao = vaoDe(l), h = casario ? .78 : .7, m = C / 2 + B;
+      for (const [a, b] of [[-m, vao - 1.05], [vao + 1.05, m]]) { solido(casario ? vertical(caixa(b - a, h, E, 1.4)) : caixa(b - a, h, E, 2.6), casario ? madeira : matP, (a + b) / 2, h / 2, z, { lado: i }); solido(caixa(b - a, .12, E + .12, casario ? 1.4 : 2), casario ? viga : lavrada, (a + b) / 2, h + .03, z, { lado: i }); }
+    }
+    lados.slice(0, 4).forEach(({ nx, nz }, l) => {
+      const n = (nx ? L : C) + 2 * B, d = nx ? C / 2 + B - E / 2 : L / 2 + B - E / 2, x = nx * d, z = nz * d, vao = vaoDe(l), pedacos = vao === null ? [[-n / 2, n / 2]] : [[-n / 2, vao - 1.05], [vao + 1.05, n / 2]];
+      for (const [a, b] of pedacos) solido(nx ? caixa(E, alt, b - a, 2.6) : caixa(b - a, alt, E, 2.6), matP, nx ? x : (a + b) / 2, alt / 2, nx ? (a + b) / 2 : z, { lado: l }); if (vao !== null) solido(caixa(2.1, alt - 1.6, E, 2.6), matP, vao, (alt + 1.6) / 2, z, { lado: l });
+      if (casario) { solido(nx ? vertical(caixa(E + .1, .16, n, 1.4)) : caixa(n, .16, E + .1, 1.4), viga, x, alt - .04, z, { lado: l }); for (const [a, b] of pedacos) solido(nx ? vertical(caixa(E + .08, .5, b - a, 1.4)) : vertical(caixa(b - a, .5, E + .08, 1.4)), madeira, nx ? x : (a + b) / 2, .25, nx ? (a + b) / 2 : z, { lado: l }); for (let p = -n / 2 + .15; p <= n / 2; p += (n - .3) / Math.round(n / 2.4)) if (vao === null || Math.abs(p - vao) > 1.2) solido(vertical(caixa(.2, alt, .2, 1.4)), viga, nx ? x - nx * .1 : p, alt / 2, nx ? p : z - nz * .1, { lado: l }); }
       else solido(nx ? caixa(E + .1, .14, n, 2) : caixa(n, .14, E + .1, 2), lavrada, x, alt, z, { lado: l });
       // enfeites na parede, longe das peças
-      const dentro = E / 2 + .08; for (const f of casario ? [-.36, .3] : [-.34, .34]) { const p = f * n, px = nx ? x - nx * dentro : p, pz = nx ? p : z - nz * dentro; if (casario) { por('lanterna', px - nx * .1, pz - nz * .1, { e: .8, y: 1.05, lado: l }); fogo(px - nx * .1, 1.12, pz - nz * .1, .18, l % 2 ? 3 : 0, 4.5, l); } else { solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, px - nx * .08, 1.02, pz - nz * .08, { lado: l }); fogo(px - nx * .08, 1.18, pz - nz * .08, .42, l % 2 ? 4 : 0, 5, l); } }
+      const dentro = E / 2 + .08; for (const f of casario ? [-.36, .3] : [-.34, .34]) { const p = f * n; if (vao !== null && Math.abs(p - vao) < 1.35) continue; const px = nx ? x - nx * dentro : p, pz = nx ? p : z - nz * dentro; if (casario) { por('lanterna', px - nx * .1, pz - nz * .1, { e: .8, y: 1.05, lado: l }); fogo(px - nx * .1, 1.12, pz - nz * .1, .18, l % 2 ? 3 : 0, 4.5, l); } else { solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, px - nx * .08, 1.02, pz - nz * .08, { lado: l }); fogo(px - nx * .08, 1.18, pz - nz * .08, .42, l % 2 ? 4 : 0, 5, l); } }
       if (casario && nx) { const xs = [-.08, .12].map((f) => ({ x: x - nx * (E / 2 + .02), y: 1.12, z: f * n, nx })); janelas.push([lados[l], xs]); for (const j of xs) { const v = new THREE.Mesh(new THREE.PlaneGeometry(.62, .7), vidro); v.position.set(j.x, j.y, j.z); v.rotation.y = -nx * PI / 2; lados[l].g.add(v); for (const [w, h, dz, dy] of [[.06, .82, -.33, 0], [.06, .82, .33, 0], [.72, .06, 0, .38], [.76, .08, 0, -.38], [.035, .7, 0, 0], [.62, .035, 0, .05]]) solido(caixa(.09, h, w, 1.4), viga, j.x - nx * .02, j.y + dy, j.z + dz, { lado: l }); } }
-      if (l === 2) por('porta', x, z - nz * (E / 2 + .02), { e: .8, ey: .58, r: nz > 0 ? PI : 0, y: 0, lado: l });
     });
   }
 
@@ -315,7 +340,7 @@ export function montarMapa(dados, render) {
   // peças feitas aqui, do mesmo material: uma malha só
   for (const onde of [raiz, ...lados.map((l) => l.g)]) {
     const g = new Map(); for (const o of onde.children) if (o.isMesh && !o.isInstancedMesh && o.castShadow && o.geometry.index && !o.geometry.attributes.mistura) { if (!g.has(o.material)) g.set(o.material, []); g.get(o.material).push(o); }
-    for (const [mat, l] of g) { if (l.length < 2) continue; const P = [], N = [], U = [], I = []; for (const o of l) { o.updateMatrix(); const q = o.geometry.clone().applyMatrix4(o.matrix), b = P.length / 3; for (const x of q.attributes.position.array) P.push(x); for (const x of q.attributes.normal.array) N.push(x); for (const x of q.attributes.uv.array) U.push(x); for (const x of q.index.array) I.push(x + b); onde.remove(o); o.geometry.dispose(); } const u = new THREE.BufferGeometry(); u.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); u.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); u.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); u.setIndex(I); const o = new THREE.Mesh(u, mat); o.castShadow = o.receiveShadow = true; onde.add(o); }
+    for (const [mat, l] of g) { if (l.length < 2) continue; const P = [], N = [], U = [], Q = [], I = []; for (const o of l) { o.updateMatrix(); const q = o.geometry.clone().applyMatrix4(o.matrix), b = P.length / 3; for (const x of q.attributes.position.array) P.push(x); for (const x of q.attributes.normal.array) N.push(x); for (const x of q.attributes.uv.array) U.push(x); if (q.attributes.color) for (const x of q.attributes.color.array) Q.push(x); for (const x of q.index.array) I.push(x + b); onde.remove(o); o.geometry.dispose(); } const u = new THREE.BufferGeometry(); u.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); u.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); u.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (Q.length) u.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); u.setIndex(I); const o = new THREE.Mesh(u, mat); o.castShadow = o.receiveShadow = true; onde.add(o); }
   }
 
   comLuz = false;
@@ -325,7 +350,9 @@ export function montarMapa(dados, render) {
 
   const cobre = (x, y) => tipo(x, y) === 'cobertura';
   return {
-    raiz, C, L, W, H, A, lugar, env, dados, chamas, janelas, vidro, fogo: 1, halo: .6, tipo, noAlto: (x, y) => !!noAlto[y * C + x],
+    raiz, C, L, W, H, A, lugar, env, dados, chamas, janelas, vidro, fogo: 1, halo: .6, tipo, noAlto: alto,
+    /** Por onde cada lado chega: { x, y, casas, fora(x) } ou null (parede fechada). */
+    entrada: (lado) => { const e = entradas[lado]; return e ? { ...e, fora: (x) => caminhoDeFora(kit, lado, e, x) } : null; },
     planta: pl, custo: (x, y) => { if (pl && !pl.anda(x, y)) return Infinity; const t = tipo(x, y); return t === 'obstaculo' || t === 'abismo' ? Infinity : t === 'dificil' || t === 'agua' || t === 'cobertura' ? 2 : 1; },
     /** Onde ficam os pés de quem está na casa. Na cobertura, a pessoa fica atrás da peça. */
     pes: (x, y) => { const px = X(x), pz = Z(y) + (cobre(x, y) ? .3 : 0); return new THREE.Vector3(px, x < 0 || y < 0 || x >= C || y >= L ? 0 : A.macio ? altura(px, pz) : chao(x, y), pz); },
@@ -337,7 +364,7 @@ export function montarMapa(dados, render) {
     chao: (x, y) => (A.macio ? altura(X(x), Z(y)) : chao(x, y)), centro: (x, y) => new THREE.Vector3(X(x), A.macio ? altura(X(x), Z(y)) : chao(x, y), Z(y)),
     atualizar(tempo, az, deCima, parado) {
       if (pl) vista3d.uGrade.value.set(0, 0, 0, 0); else vista3d.uGrade.value.set(C / 2 + .02, L / 2 + .02, C % 2 ? .5 : 0, L % 2 ? .5 : 0);
-      for (const l of lados) l.g.visible = deCima || Math.sin(az) * l.nx + Math.cos(az) * l.nz < .35;
+      const deitado = Math.abs(Math.sin(az)) > .7; for (const l of lados) l.g.visible = l.baixa || l.troca ? !!l.baixa === deitado && (deitado || deCima || Math.cos(az) * l.nz < .35) : deCima || Math.sin(az) * l.nx + Math.cos(az) * l.nz < .35;
       if (parado) { for (const f of chamas) { f.h.material.opacity = Math.min(1, this.halo); if (f.l) f.l.intensity = f.luz * this.fogo; } return; } vista3d.uTempo.value = tempo;
       if (aguaMat) { texAgua.offset.set(tempo * .035, tempo * .02); }
       for (const f of chamas) { const k = 1 + Math.sin(tempo * 11 + f.s) * .1 + Math.sin(tempo * 17 + f.s * 2) * .07; f.h.material.opacity = Math.min(1, this.halo * k); f.g.children.forEach((s, i) => { if (i > 2) return; s.scale.y = .8 * f.tam * (k + Math.sin(tempo * 13 + i * 2 + f.s) * .13); s.scale.x = .42 * f.tam * (1 + Math.sin(tempo * 9 + i * 3) * .08); }); if (f.l) f.l.intensity = f.luz * k * this.fogo; }

@@ -19,6 +19,7 @@ const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIP
 const CORPO = new Set(['lamina', 'pesada', 'estocada', 'chicote', 'punho', 'garra', 'mordida', 'giro', 'toque']), INCLINA = [.74, .82, .9, .98, 1.05];   // do mais deitado ao mais de cima: usa o que melhor enche o espaço livre
 const PALETA = { fogo: ['#ff6a1a', '#ffc04a', '#fff3c8'], gelo: ['#5fb8f0', '#b8e6ff', '#ffffff'], raio: ['#ffd84a', '#fff3a8', '#ffffff'], veneno: ['#6fb83a', '#b6e86a', '#efffd0'], luz: ['#ffd98a', '#fff1c4', '#ffffff'], sombra: ['#7a4fc4', '#b48af0', '#eadcff'], '': ['#5aa6e0', '#a9dcff', '#ffffff'] };
 let carga = null;
+const jaChegaram = new Set();      // lutas cuja chegada já foi mostrada: abrir o 3D de novo não repete
 const inteiro = (v, p = 0) => (Number.isFinite(+v) ? Math.round(+v) : p);
 
 function pode() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; g.getExtension('WEBGL_lose_context')?.loseContext(); return true; } catch { return false; } }
@@ -81,6 +82,16 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     for (const [a, b] of passos) { if (!dentro(a, b)) return; const de = e.g.position.clone(), ate = mapa.pes(a, b); if (!e.p.caido) e.p.virar(ate.x - de.x, ate.z - de.z); e.x = a; e.y = b; if (chao.tipoEm(a, b) === 'fogo' && comEfeitos) e.fogo = Math.max(e.fogo, .5); await fx.anima(Math.max(.05, Math.min(1.1, de.distanceTo(ate) * .26 * (mapa.custo(a, b) > 1 ? 1.25 : 1) * pressa)), (f) => e.g.position.lerpVectors(de, ate, f)); if (!gente.has(e.id)) return; }
     e.p.andando = 0;
   }
+  /** Entra andando pela passagem do seu lado: de fora até a casa da entrada; dali, `andar` leva à casa de verdade. */
+  function chegar(e, atraso) {
+    const q = mapa.entrada(e.heroi ? 'pj' : 'ini'); if (!q || calmo || e.p.caido) return; const qualquer = mapa, x = q.x + (e.x > q.x ? 1 : 0), l = q.fora(x);
+    e.x = x; e.y = q.y; e.g.position.copy(l[0]); e.p.virar(0, -q.s); e.p.angulo = e.p.alvoAngulo; e.rot.style.visibility = 'hidden'; e.chegando = true;
+    emFila(e, async () => {
+      if (atraso) await fx.espera(atraso); e.p.andando = 1; const passos = [...l.slice(1), mapa.pes(x, q.y)];
+      for (const ate of passos) { if (!gente.has(e.id) || mapa !== qualquer) return; const de = e.g.position.clone(); await fx.anima(Math.max(.08, de.distanceTo(ate) * .32), (f) => e.g.position.lerpVectors(de, ate, f)); }
+      e.p.andando = 0; e.chegando = false; e.rot.style.visibility = '';
+    });
+  }
   const emFila = (e, f) => (e.fila = e.fila.then(f).catch((x) => console.error(x)));
   const encarar = (a, b) => a.p.virar(b.g.position.x - a.g.position.x, b.g.position.z - a.g.position.z);
   const alturaDe = (e, k) => { const v = e.g.position.clone(); v.y += e.p.caido ? .25 : e.alt * k; return v; }, peito = (e) => alturaDe(e, .62), topo = (e) => alturaDe(e, 1.06);
@@ -98,7 +109,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   /** A cada quadro: a câmera vai com quem está na frente, a luz acende onde o grupo pisa e as tochas perto dele iluminam de verdade. */
   function passear(dt, ja) {
     const l = [...gente.values()], guia = l[0]; if (!guia || !salaAlvo) return; const c = mapa.casa(guia.g.position); luz.mirar(c.x, c.y); luz.andar(dt, ja);
-    const s = mapa.planta.salaEm(c.x, c.y); focoAlvo.copy(guia.g.position); if (s && s.id === salaAlvo.id) focoAlvo.lerp(meioDaSala(s), guia.p.andando ? .5 : .85); focoAlvo.y = 0; foco.lerp(focoAlvo, ja || calmo ? 1 : 1 - Math.exp(-dt * 2.2));
+    const s = mapa.planta.salaEm(c.x, c.y); focoAlvo.copy(guia.g.position); if (s && s.id === salaAlvo.id) focoAlvo.lerp(meioDaSala(s), guia.p.andando ? .5 : .85); focoAlvo.y = mapa.chao(c.x, c.y); foco.lerp(focoAlvo, ja || calmo ? 1 : 1 - Math.exp(-dt * 2.2));
     const perto = mapa.chamas.map((f) => [f, f.p.distanceToSquared(foco)]).filter((x) => x[0].forca && x[1] < 130 && acesa(x[0]) > .5).sort((a, b) => a[1] - b[1]);
     tochasVivas.forEach((t, i) => { const f = perto[i]?.[0]; if (!f) { t.intensity *= .9; return; } if (t.dona !== f) { t.dona = f; t.intensity = 0; t.position.copy(f.p); t.position.y += .45; } const q = f.forca * .8 * mapa.fogo * (calmo ? 1 : 1 + Math.sin(tempo * 11 + f.s) * .1); t.intensity += (q - t.intensity) * Math.min(1, dt * 4 + (ja ? 1 : 0)); });
     cam.inc = .92; cam.az = 0; const h = 10.6, w = leve ? 11 : 14, k = Math.tan(camera.fov * PI / 360); cam.d = Math.max(h / (2 * k) * .92, w / (2 * k * camera.aspect));
@@ -108,28 +119,31 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   function limparMapa(d) { const l = (Array.isArray(d.terreno) ? d.terreno : []).filter((t) => t && TIPOS.includes(t.tipo)).map((t) => ({ tipo: t.tipo, nome: String(t.nome || t.tipo), x: inteiro(t.x), y: inteiro(t.y), l: Math.max(1, inteiro(t.l, 1)), a: Math.max(1, inteiro(t.a, 1)) })); return { colunas: Math.min(40, Math.max(3, inteiro(d.colunas, 10))), linhas: Math.min(40, Math.max(3, inteiro(d.linhas, 14))), descricao: String(d.descricao || ''), lugar: d.lugar, terreno: l, ...(d.planta ? { planta: d.planta, colunas: d.planta.C, linhas: d.planta.L } : {}) }; }
   function estado(e) { ultimo = e; if (pronto && !morto) desenhar(e); }
   function desenhar(e) {
-    if (!e) return;
+    if (!e) return; let mapaNovo = false;
     if (e.chave !== qualMapa) {
       const planta = e.mapa.planta, continua = !!planta && e.base === base; base = planta ? e.base : '';
       if (!continua) fx.limpar(); if (!continua) for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; cheio = e.figuras.length > 8; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0); sol.target.position.set(0, 0, 0); sol.target.updateMatrixWorld();
-      mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3)))));
-      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); if (planta) vestirMasmorra(e, !continua); else { luzesDaMasmorra(false); luz?.t.dispose(); luz = null; } chao.mapa(mapa); medir(); toque?.mapaNovo(); primeira = !continua;
+      mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3))))); for (const l of ['pj', 'ini']) { const q = mapa.entrada(l); if (q) for (const dx of [-.6, 1.6]) cantos.push(V(mapa.centro(q.x, 0).x + dx, .3, q.s * (mapa.H / 2 + 1.3))); }
+      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); if (planta) vestirMasmorra(e, !continua); else { luzesDaMasmorra(false); luz?.t.dispose(); luz = null; } chao.mapa(mapa); medir(); toque?.mapaNovo(); primeira = !continua; mapaNovo = !planta;
     }
     if (mapa.planta && salaAlvo && salaAlvo.id !== e.sala.id) { mao.zoom = 1; mao.c.set(0, 0, 0); }      // o grupo mudou de sala: a câmera volta para ele
     salaAlvo = mapa.planta ? e.sala : null;
     const c = !comEfeitos ? 'limpo' : CLIMAS[mapa.lugar][e.clima] ? e.clima : Object.keys(CLIMAS[mapa.lugar])[0]; if (c !== mapa.usando) { mapa.usando = c; clima.usar(mapa, c); }
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
     const vistos = new Set(); let saem = 0;
+    // no começo da luta os dois lados entram andando; depois, só quem chega de reforço (no vídeo, ninguém: ele começa no primeiro golpe)
+    const comeco = mapaNovo && e.rodada <= 1 && !jaChegaram.has(e.chave) && e.figuras.every((f) => f.pv >= f.pvMax || f.lado === 'pj'), entram = { pj: 0, ini: 0 }; if (mapaNovo) jaChegaram.add(e.chave);
     for (const f of e.figuras) {
       vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(comArte(cfg, visual())); if (a === cfg.longe) q.p.empunhar3(a); detalhar(q); } }
-      if (!q) { q = nascer(f); gente.set(f.id, q); } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
+      if (!q) { q = nascer(f); gente.set(f.id, q); if (!mapa.planta && (comeco || !mapaNovo) && e.chave !== 'filme') { chegar(q, entram[f.lado === 'pj' ? 'pj' : 'ini']++ * .38); if (q.chegando) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y).then(() => gente.has(q.id) && q.p.virar(0, q.heroi ? -1 : 1))); } } } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; const espera = mapa.planta ? saem++ * .34 : 0; emFila(q, async () => { if (espera) await fx.espera(espera); await andar(q, f.x, f.y); if (mapa.planta && gente.has(q.id)) q.p.virar(((f.x * 7 + f.y * 3) % 5 - 2) * .25, 1); }); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
       const cai = f.pv <= 0; if (cai !== q.p.caido) { q.p.caido = cai; if (!cai) { q.morto = 0; q.g.visible = true; q.g.position.copy(mapa.pes(q.x, q.y)); } }
       q.rot.classList.toggle('vez', f.id === vez && !cai); toque?.vestir(q);
     }
-    for (const q of [...gente.values()]) if (!vistos.has(q.id) && !q.saindo) { q.saindo = true; if (q.p.caido) { sumir(q); continue; } emFila(q, async () => { const s = mapa.pes(q.x, q.y), b = [[q.x + 1, V(-1, 0, 0)], [mapa.C - q.x, V(1, 0, 0)], [q.y + 1, V(0, 0, -1)], [mapa.L - q.y, V(0, 0, 1)]].sort((m, n) => m[0] - n[0])[0]; q.p.virar(b[1].x, b[1].z); q.p.andando = 1; await fx.anima(Math.min(2.2, b[0] * .22), (f) => q.g.position.copy(s).addScaledVector(b[1], b[0] * f)); }).then(() => gente.has(q.id) && sumir(q)); }
+    for (const q of [...gente.values()]) if (!vistos.has(q.id) && !q.saindo) { q.saindo = true; if (q.p.caido) { sumir(q); continue; } emFila(q, async () => { const porta = mapa.entrada?.(q.heroi ? 'pj' : 'ini'), rota = porta && !calmo && qualMapa !== 'filme' ? caminho(q, porta.x, porta.y) : null; if (rota && rota.length < 9) { await andar(q, porta.x, porta.y); q.p.virar(0, porta.s); q.p.andando = 1; for (const ate of porta.fora(porta.x).reverse()) { const de = q.g.position.clone(); await fx.anima(Math.max(.05, de.distanceTo(ate) * .22), (f) => q.g.position.lerpVectors(de, ate, f)); } return; }
+      const s = mapa.pes(q.x, q.y), b = [[q.x + 1, V(-1, 0, 0)], [mapa.C - q.x, V(1, 0, 0)], [q.y + 1, V(0, 0, -1)], [mapa.L - q.y, V(0, 0, 1)]].sort((m, n) => m[0] - n[0])[0]; q.p.virar(b[1].x, b[1].z); q.p.andando = 1; await fx.anima(Math.min(2.2, b[0] * .22), (f) => q.g.position.copy(s).addScaledVector(b[1], b[0] * f)); }).then(() => gente.has(q.id) && sumir(q)); }
   }
 
   // ── golpes ──
@@ -269,7 +283,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
     tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); if (mapa.planta) { camera.clearViewOffset(); posicionar(cam.d / mao.zoom, foco.clone().add(mao.c)); } else mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
     const daVez = gente.get(vez), guia = daVez?.heroi && !daVez.p.caido ? daVez : [...gente.values()].find((e) => e.heroi && !e.p.caido);
-    clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); if (mapa.planta) { ambiente.intensity *= 2.1; UC.uAmb.value.x *= .3; lanterna.intensity *= .4; sol.position.add(foco); sol.target.position.copy(foco); sol.target.updateMatrixWorld(); for (const f of mapa.chamas) { const q = acesa(f); f.g.visible = q > .12; f.h.material.opacity *= Math.min(1, q * 1.3); } } chao.atualizar(dt, calmo);
+    clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); UC.uPiso.value = mapa.planta ? foco.y : 0; mapa.atualizar(tempo, cam.az, false, calmo); if (mapa.planta) { ambiente.intensity *= 2.1; UC.uAmb.value.x *= .3; lanterna.intensity *= .4; sol.position.add(foco); sol.target.position.copy(foco); sol.target.updateMatrixWorld(); for (const f of mapa.chamas) { const q = acesa(f); f.g.visible = q > .12; f.h.material.opacity *= Math.min(1, q * 1.3); } } chao.atualizar(dt, calmo);
     for (let i = marcas.length - 1; i >= 0; i--) { const q = marcas[i]; q.t += dt; q.o.material.opacity = Math.min(1, q.t / .15, Math.max(0, (q.dur - q.t) / .35)) * (.42 + (calmo ? 0 : Math.sin(q.t * 7) * .1)); if (q.t >= q.dur) { cena.remove(q.o); q.o.dispose(); q.o.material.dispose(); marcas.splice(i, 1); } }
     for (const e of gente.values()) {
       if (e.p.caido && !e.heroi) { e.morto += dt; if (e.morto > 2.4) e.g.position.y -= dt * .7; e.g.visible = e.morto < 4.6; }
