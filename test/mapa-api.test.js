@@ -164,7 +164,7 @@ test("sem mapa da IA: o servidor monta um campo aberto com 2 a 4 peças, sem iso
   await post("/api/agir", { codigo, texto: "Vejo um goblin sem mapa e ataco" }, { token: mario.token });
   const c = lerCombate(codigo);
   assert.deepEqual([c.mapa.colunas, c.mapa.linhas], [10, 14]);
-  assert.ok(c.mapa.terreno.length >= 2 && c.mapa.terreno.length <= 4);
+  assert.ok(c.mapa.terreno.length >= 2 && c.mapa.terreno.length <= 5);   // as 2 a 4 sorteadas e, se faltar, o terreno alto
   assert.ok(MP.conectado(c.mapa, c.posicoes));
   for (const j of [mario, lucia]) assert.ok(c.posicoes[j.id].y >= 12, "jogador fora da largada");
   for (const i of c.inimigos) assert.ok(c.posicoes[i.id].y <= 2 + 6, "inimigo longe demais da largada");   // pode ter andado 6 casas
