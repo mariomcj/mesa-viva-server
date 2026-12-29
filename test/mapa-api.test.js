@@ -118,7 +118,8 @@ test("combate começa com o mapa da IA: terreno, posições, alcance, deslocamen
   const m = (await get(`/api/mesa/${codigo}`, { token: lucia.token })).d;
   const c = m.combate;
   assert.deepEqual([c.mapa.colunas, c.mapa.linhas, c.mapa.descricao], [10, 14, "Trilha de pedra entre pilares caídos"]);
-  assert.deepEqual(c.mapa.terreno.map((t) => t.nome), ["Pilar caído", "Caixotes", "Poça funda"]);
+  assert.deepEqual(c.mapa.terreno.filter((t) => t.tipo !== "alto").map((t) => t.nome), ["Pilar caído", "Caixotes", "Poça funda"]);
+  assert.equal(c.mapa.terreno.filter((t) => t.tipo === "alto").length, 1, "o Mestre não mandou terreno alto: o servidor põe um");
   assert.equal(typeof c.mapa.imagem, "string");
   // as casas pedidas pela IA valem (a ordem dos personagens no contexto pode variar)
   assert.deepEqual([c.posicoes[mario.id], c.posicoes[lucia.id]].map((p) => `${p.x},${p.y}`).sort(), ["4,12", "5,12"]);
@@ -140,7 +141,7 @@ test("combate começa com o mapa da IA: terreno, posições, alcance, deslocamen
   const quem = atual === mario.id ? mario : lucia;
   await post("/api/agir", { codigo, texto: "Olho em volta" }, { token: quem.token });
   assert.match(registro.ultimoPrompt, /Mapa 10×14 .*: Trilha de pedra entre pilares caídos\./);
-  assert.match(registro.ultimoPrompt, /Terreno: Pilar caído \(A5–B6, obstáculo\); Caixotes \(I6, cobertura\); Poça funda \(A2–C2, água\)\./);
+  assert.match(registro.ultimoPrompt, /Terreno: Pilar caído \(A5–B6, obstáculo\); Caixotes \(I6, cobertura\); Poça funda \(A2–C2, água\); [^;.]+ \([^)]*alto[^)]*\)\./);
   assert.match(registro.ultimoPrompt, /Posições: (Mário|Lúcia) [A-J]\d+/);
   assert.match(registro.ultimoPrompt, /Goblin 1 \[id ini_0\]: PV \d+\/7, CA 13, corpo a corpo/);
 });
@@ -176,7 +177,7 @@ test("mapa errado da IA é corrigido: grade, tipos, muralha que isola, posiçõe
   await post("/api/agir", { codigo, texto: "Vejo um goblin torto e ataco" }, { token: mario.token });
   const c = lerCombate(codigo);
   assert.deepEqual([c.mapa.colunas, c.mapa.linhas], [12, 10]);
-  assert.deepEqual(c.mapa.terreno, [], "lava (tipo inválido), muralha que isola e peça fora da grade saem");
+  assert.deepEqual(c.mapa.terreno.filter((t) => t.tipo !== "alto"), [], "lava (tipo inválido), muralha que isola e peça fora da grade saem");
   for (const j of [mario, lucia]) assert.ok(c.posicoes[j.id].y >= 8 && c.posicoes[j.id].y <= 9);
   for (const i of c.inimigos) { assert.equal(i.alcance, "corpo"); assert.ok(MP.dentro(c.mapa, c.posicoes[i.id].x, c.posicoes[i.id].y)); }
   const casas = Object.values(c.posicoes).map((p) => `${p.x},${p.y}`);

@@ -85,19 +85,19 @@ test("isolamento: muralha ou abismo de lado a lado sai; peças que não isolam f
   for (const tipo of ["obstaculo", "abismo"]) {
     const c = { ordem: [{ id: "a", tipo: "pj" }, { id: "ini_0", tipo: "ini" }], inimigos: [{ id: "ini_0", pv: 7 }] };
     MP.prepararCombate(c, { mapa: { terreno: [peca("cobertura", 3, 9, 2, 1, "Mureta"), peca(tipo, 0, 7, 10, 1, "Muralha"), peca("obstaculo", 7, 3, 1, 1, "Pilar")] } });
-    assert.deepEqual(c.mapa.terreno.map((t) => t.nome), ["Mureta", "Pilar"], tipo);
+    assert.deepEqual(c.mapa.terreno.filter((t) => t.tipo !== "alto").map((t) => t.nome), ["Mureta", "Pilar"], tipo);   // o alto é o que toda luta ganha
     assert.ok(MP.conectado(c.mapa, c.posicoes));
   }
   // com uma passagem, a muralha fica
   const c = { ordem: [{ id: "a", tipo: "pj" }, { id: "ini_0", tipo: "ini" }], inimigos: [{ id: "ini_0", pv: 7 }] };
   MP.prepararCombate(c, { mapa: { terreno: [peca("obstaculo", 0, 7, 4, 1, "Muralha O"), peca("obstaculo", 5, 7, 5, 1, "Muralha L")] } });
-  assert.equal(c.mapa.terreno.length, 2);
+  assert.equal(c.mapa.terreno.filter((t) => t.tipo !== "alto").length, 2);
   // jogador num canto cercado por obstáculos também é liberado
   const d = { ordem: [{ id: "a", tipo: "pj" }, { id: "ini_0", tipo: "ini" }], inimigos: [{ id: "ini_0", pv: 7 }] };
   MP.prepararCombate(d, { mapa: { terreno: [peca("obstaculo", 1, 12, 1, 2, "Pedra 1"), peca("obstaculo", 0, 11, 2, 1, "Pedra 2")] }, posicoes: { a: { x: 0, y: 13 } } });
   assert.deepEqual(d.posicoes.a, { x: 0, y: 13 });
   assert.ok(MP.conectado(d.mapa, d.posicoes));
-  assert.ok(d.mapa.terreno.length < 2);
+  assert.ok(d.mapa.terreno.filter((t) => t.tipo !== "alto").length < 2);
 });
 
 test("mapa padrão: 2 a 4 peças no meio do campo, longe das largadas, reproduzível e sem isolar ninguém", () => {
