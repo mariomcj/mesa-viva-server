@@ -157,6 +157,7 @@
   #masmorra { position: absolute; left: calc(var(--u) * 2.4); right: calc(var(--u) * 31); top: calc(var(--u) * 10); bottom: calc(var(--alturaBaixo, 30vh) + var(--u) * 3.4); overflow: hidden;
     border-radius: calc(var(--u) * 1.2); border: 2px solid var(--linha); background: #000; box-shadow: 0 10px 40px rgba(0,0,0,.45); opacity: 0; transition: opacity .8s ease; }
   #masmorra.mostra { opacity: 1; }
+  #masmorra.mostra.atras { opacity: 0; }
   #masmorra .m3Rot i { display: none; }
   #masmorra .masNome { position: absolute; z-index: 2; left: calc(var(--u) * 1.2); top: calc(var(--u) * .9); padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: rgba(17,21,24,.82); color: var(--ambar); font-size: calc(var(--u) * 1.3); }
   #palco.grupoDuplo #masmorra { right: calc(var(--u) * 48); }
@@ -916,7 +917,7 @@
     if (!combate && grupo.parentNode === col) { palco.insertBefore(grupo, col.nextSibling); palco.insertBefore(baixo, grupo.nextSibling); }
   }
   /** Mapa do mundo: só na aventura e fora do combate. Desligado no menu, ele ainda aparece por uns segundos quando o grupo viaja. */
-  var GUARDA_MUNDO = 'mesaviva.projecao.mundo', mundoLigado = true, mundoTv = null, mundoTimer = null, mundoBreve = false;
+  var GUARDA_MUNDO = 'mesaviva.projecao.mundo', mundoLigado = true, mundoTv = null, mundoTimer = null, mundoBreve = false, mundoNaFrente = false;
   try { mundoLigado = localStorage.getItem(GUARDA_MUNDO) !== '0'; } catch (e) {}
   var baixoLigado = false;
   function medirBaixo() { $('#palco').style.setProperty('--alturaBaixo', $('#baixo').offsetHeight + 'px'); }
@@ -928,15 +929,18 @@
       if (!mundoTv) {
         mundoTv = new MundoTV($('#mundo'));
       }
-      if (mundoTv.estado(v) && !primeira && !mundoLigado) {
+      // o grupo viajou: o mapa do mundo aparece uns segundos, também por cima da cena 3D do lugar (não ao entrar numa masmorra)
+      if (mundoTv.estado(v) && !primeira && (!mundoLigado || (masmorraLigada && e.mesa.cena3d))) {
         mundoBreve = true; clearTimeout(mundoTimer);
-        mundoTimer = setTimeout(function () { mundoBreve = false; mostrarMundo(); }, 12000);
+        mundoTimer = setTimeout(function () { mundoBreve = false; mostrarMundo(); }, 9000);
       }
     }
-    arrumarMasmorra(e); textoMundo(); mostrarMundo();
+    arrumarMasmorra(e); if (!v || !MM) mundoNaFrente = false; textoMundo(); mostrarMundo();
   }
+  /** Com o 3D aberto, o mapa do mundo só vem para a frente quando o grupo viaja ou quando alguém pede (tecla M). */
   function mostrarMundo() {
-    var c = $('#mundo'), sim = !$('#mundoBt').hidden && !$('#masmorra').classList.contains('mostra') && (mundoLigado || mundoBreve);
+    var com3d = $('#masmorra').classList.contains('mostra'), breve = mundoBreve && !(masDados && !masDados.m.aberta), c = $('#mundo'), sim = !$('#mundoBt').hidden && (com3d ? breve || mundoNaFrente : mundoLigado || mundoBreve);
+    $('#masmorra').classList.toggle('atras', com3d && sim);
     $('#palco').classList.toggle('semMapa', !sim && !MM);
     if (!mundoTv) return;
     if (sim) { c.hidden = false; mundoTv.visivel(true); requestAnimationFrame(function () { c.classList.add('mostra'); }); }
@@ -944,18 +948,19 @@
   }
   /**
    * Masmorra em 3D (masmorra.js no servidor): dentro de um lugar fechado, as salas já visitadas tomam o lugar do mapa do mundo.
+   * Fora dela, a mesma tela mostra o cenário do lugar onde a narração deixou o grupo (cena3d.js no servidor).
    * Só há um mapa 3D aberto por vez: o do combate é solto quando este abre, e este quando a luta começa.
    */
   var GUARDA_MASMORRA = 'mesaviva.projecao.masmorra', masmorraLigada = true, masmorraFalhou = false, MM = null, masPronta = false, masDados = null;
   try { masmorraLigada = localStorage.getItem(GUARDA_MASMORRA) !== '0'; } catch (e) {}
   function arrumarMasmorra(e) {
-    masDados = e.mesa.fase === 'jogo' && !e.combate && e.mesa.masmorra ? { m: e.mesa.masmorra, fichas: e.fichas } : null;
+    var lugar3d = e.mesa.masmorra || e.mesa.cena3d; masDados = e.mesa.fase === 'jogo' && !e.combate && lugar3d ? { m: lugar3d, fichas: e.fichas } : null;
     var b = $('#masmorraBt'); b.hidden = !masDados || masmorraFalhou;
-    b.textContent = masmorraLigada ? tr('Masmorra 3D ligada', '3D dungeon on') : tr('Masmorra 3D desligada', '3D dungeon off');
-    b.title = tr('Mostra as salas por onde o grupo passou (tecla D). Desligada, fica o mapa do mundo.', 'Shows the rooms the party has been through (key D). When off, the world map stays.');
+    b.textContent = masmorraLigada ? tr('Cena 3D ligada', '3D scene on') : tr('Cena 3D desligada', '3D scene off');
+    b.title = tr('Mostra em 3D o lugar onde o grupo está (tecla D). Desligada, fica o mapa do mundo.', 'Shows the place where the party is in 3D (key D). When off, the world map stays.');
     b.setAttribute('aria-pressed', masmorraLigada ? 'true' : 'false');
     if (!masDados || !masmorraLigada || masmorraFalhou) { fecharMasmorra(); return; }
-    var titulo = masDados.m.lugar + ' · ' + masDados.m.nome; $('#masmorra .masNome').textContent = titulo; $('#masmorra').setAttribute('aria-label', titulo);
+    var iguais = masDados.m.lugar === masDados.m.nome, titulo = [masDados.m.lugar, iguais ? '' : masDados.m.nome].filter(Boolean).join(' · '); $('#masmorra .masNome').textContent = titulo; $('#masmorra').setAttribute('aria-label', titulo);
     if (!window.Mapa3D) { baixar3d(function (ok) { if (!ok) masmorraFalhou = true; if (mostrado) arrumarMundo(mostrado); }); return; }
     if (!window.Mapa3D.pode()) { masmorraFalhou = true; b.hidden = true; return; }
     if (!MM) {
@@ -980,12 +985,13 @@
     if (mostrado) { arrumarMundo(mostrado); if (!mostrado.combate) $('#efeitos3dBt').hidden = !MM; } mostrarBotoesUmPouco();
   }
   function textoMundo() {
-    var b = $('#mundoBt');
-    b.textContent = mundoLigado ? tr('Mapa do mundo ligado', 'World map on') : tr('Mapa do mundo desligado', 'World map off');
+    var b = $('#mundoBt'), ligado = MM ? mundoNaFrente : mundoLigado;
+    b.textContent = MM ? (ligado ? tr('Voltar para a cena 3D', 'Back to the 3D scene') : tr('Ver o mapa do mundo', 'See the world map')) : mundoLigado ? tr('Mapa do mundo ligado', 'World map on') : tr('Mapa do mundo desligado', 'World map off');
     b.title = tr('Mostra onde o grupo está entre as lutas (tecla M). Desligado, ele aparece só quando o grupo viaja.', 'Shows where the party is between fights (key M). When off, it appears only when the party travels.');
-    b.setAttribute('aria-pressed', mundoLigado ? 'true' : 'false');
+    b.setAttribute('aria-pressed', ligado ? 'true' : 'false');
   }
   function alternarMundo() {
+    if (MM) { mundoNaFrente = !(mundoNaFrente || mundoBreve); mundoBreve = false; textoMundo(); mostrarMundo(); mostrarBotoesUmPouco(); return; }      // por cima da cena 3D, só desta vez
     mundoLigado = !mundoLigado; mundoBreve = false;
     try { localStorage.setItem(GUARDA_MUNDO, mundoLigado ? '1' : '0'); } catch (e) {}
     textoMundo(); mostrarMundo(); mostrarBotoesUmPouco();
@@ -1225,7 +1231,7 @@
   function baixar3d(f) {
     m3Espera.push(f); if (m3Script) return;
     var fim = function () { var l = m3Espera; m3Espera = []; m3Script = null; l.forEach(function (g) { g(!!window.Mapa3D); }); };
-    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=93bd2f7b'; m3Script.onload = m3Script.onerror = fim;
+    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=3d72012b'; m3Script.onload = m3Script.onerror = fim;
     document.head.appendChild(m3Script);
   }
   function ligar3d() {

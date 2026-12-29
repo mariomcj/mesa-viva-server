@@ -1,6 +1,7 @@
 // Ambiente do mapa: névoa rente ao chão, penumbra, sombra nos cantos, raios de luz, fumaça, poeira, vaga-lumes e chuva.
 // É só visual: nada aqui muda regra, alcance ou mira.
 import * as THREE from 'three';
+import { ABERTOS } from './lugares.js';
 
 const PI = Math.PI;
 const BASE = { amb: 1, env: 1, contra: .5, nev: 0, k: 2.4, copa: 0, treva: 0, ao: .55, feixe: 0, poeira: 0, vaga: 0, chuva: 0, fogo: 1, fumaca: .5, heroi: 0, expo: 1.2, vin: .35, halo: .6, molhado: 0, janela: 1 };
@@ -25,6 +26,9 @@ export const CLIMAS = {
 };
 // na rua, as mesmas horas do dia da mata, sem copas nem vaga-lumes
 CLIMAS.cidade = Object.fromEntries(Object.entries(CLIMAS.floresta).map(([k, v]) => [k, { ...v, copa: 0, feixe: 0, vaga: 0, nev: v.nev * .8 }]));
+// os lugares de fora do combate seguem a luz da rua, da mata ou da caverna; as janelas só acendem quando escurece
+for (const [k, a] of Object.entries(ABERTOS)) CLIMAS[k] = Object.fromEntries(Object.entries(CLIMAS[a.clima === 'aberto' ? 'cidade' : a.clima]).map(([h, v]) => [h, { ...v, sol: h === 'dia' ? [a.sol[0], a.sol[1], a.sol[2]] : v.sol, poeira: a.clima === 'aberto' ? .3 : v.poeira }]));
+const familia = (m) => ({ aberto: 'cidade' }[m.A.clima] || m.A.clima || m.lugar);
 // efeitos desligados no menu: o mesmo mapa, claro e limpo
 for (const k in CLIMAS) { const b = CLIMAS[k].dia || CLIMAS[k].claro; CLIMAS[k].limpo = { ...b, nome: 'Sem efeitos', amb: 1.1, nev: 0, treva: 0, ao: 0, copa: 0, feixe: 0, poeira: 0, vaga: 0, chuva: 0, fumaca: 0, heroi: 0, molhado: 0, vin: 0 }; }
 export const CLIMA_INICIAL = { floresta: 'nevoa', taverna: 'penumbra', masmorra: 'escuro' };
@@ -137,22 +141,22 @@ export function criarClima({ cena, render, luzes, aoVinheta, mao = false }) {
   cena.fog = new THREE.Fog('#000', 1, 100);
   const vec = (cfg) => ({ n: Object.fromEntries(NUM.map((k) => [k, cfg[k]])), sol: new THREE.Color(cfg.sol[0]), solI: cfg.sol[1], solP: new THREE.Vector3(...cfg.sol[2]), h0: new THREE.Color((cfg.hemi || mapa.A.hemi)[0]), h1: new THREE.Color((cfg.hemi || mapa.A.hemi)[1]), cor: new THREE.Color(cfg.cor) });
   function preparar(m) {
-    if (m.clima) return; const o = oclusao(m), g = new THREE.Group(), acaso = (a) => (Math.random() - .5) * a; m.raiz.add(g); m.clima = { ocl: o, g };
+    if (m.clima) return; const fam = familia(m); const o = oclusao(m), g = new THREE.Group(), acaso = (a) => (Math.random() - .5) * a; m.raiz.add(g); m.clima = { ocl: o, g };
     const solta = (n, y0, y1) => Array.from({ length: n }, () => [acaso(m.W), y0 + Math.random() * (y1 - y0), acaso(m.H)]);
     if (m.planta) m.clima.ocl.uv.z = m.clima.ocl.uv.w = 0;      // masmorra: o escuro vem da luz de cada casa, não da distância ao meio
     else g.add(pontos('poeira', solta(150, .1, 2.6), forcas.poeira), saia(m));
     const fogos = m.chamas.filter((f) => f.tam > .3); if (fogos.length) { g.add(pontos('brasa', fogos.flatMap((f) => Array.from({ length: Math.round(16 * f.tam) + 2 }, () => [f.p.x + acaso(.2 * f.tam), f.p.y + .1, f.p.z + acaso(.2 * f.tam)])), forcas.brasa)); if (!m.planta) g.add(pontos('fumaca', fogos.flatMap((f) => Array.from({ length: Math.round(7 * f.tam) + 1 }, () => [f.p.x, f.p.y + .25 * f.tam, f.p.z])), forcas.fumaca)); }
-    if (m.lugar === 'floresta') {
+    if (fam === 'floresta') {
       g.add(pontos('vaga', solta(46, .1, .7), forcas.vaga), chuva(m, forcas.chuva)); const l = [], d = new THREE.Vector3(-9, 8, 5).normalize();
       for (let i = 0; i < 9; i++) { const x = -m.W * .42 + m.W * .84 * ((i * .618) % 1), z = -m.H * .44 + m.H * .88 * (i + .5) / 9; l.push({ de: [x + d.x * 6.2, d.y * 6.2, z + d.z * 6.2], ate: [x, -.2, z], larg: .8 + (i % 3) * .45 }); }
       g.add(feixes(l, '#ffe7ba', forcas.feixe));
-    } else if (m.planta) { /* sem raio de luz: nada entra de cima */ } else if (m.lugar === 'cidade') g.add(chuva(m, forcas.chuva));
-    else if (m.lugar === 'masmorra') {
+    } else if (m.planta) { /* sem raio de luz: nada entra de cima */ } else if (fam === 'cidade') g.add(chuva(m, forcas.chuva));
+    else if (fam === 'masmorra') {
       const f = m.dados.terreno.find((t) => t.tipo === 'abismo') || m.dados.terreno[0] || { x: m.C >> 1, y: m.L >> 1, l: 1, a: 1 }, p = m.centro(f.x, f.y).add(new THREE.Vector3((f.l - 1) / 2, 0, (f.a - 1) / 2)); p.y = -1.2;
       g.add(feixes([0, 1, 2].map((i) => ({ de: [p.x - 1.3 + i * .16, 5.6, p.z - .7], ate: [p.x + (i - 1) * .4, p.y, p.z + (i - 1) * .25], larg: 1.9 - i * .4 })), '#b4d3ee', forcas.feixe));
     } else for (const [l, xs] of m.janelas) l.g.add(feixes(xs.flatMap(({ x, y, z, nx }) => [0, 1].map((i) => ({ de: [x, y + .15, z + (i - .5) * .22], ate: [x - nx * 3.4, -.05, z + (i - .5) * .5 - .5], larg: .62 }))), '#ffdca6', forcas.feixe));
     // uma tocha de cada lugar fechado projeta a sombra de quem passa
-    if (m.lugar !== 'floresta' && m.lugar !== 'cidade' && !leve) { const f = m.chamas.filter((x) => x.l).sort((a, b) => b.luz - a.luz)[0]; if (f) { f.l.castShadow = true; f.l.shadow.mapSize.set(512, 512); f.l.shadow.camera.near = .15; f.l.shadow.bias = -.012; f.l.shadow.normalBias = .05; f.l.shadow.radius = 3; f.l.shadow.autoUpdate = false; m.clima.tocha = f.l; } }
+    if (fam !== 'floresta' && fam !== 'cidade' && !leve) { const f = m.chamas.filter((x) => x.l).sort((a, b) => b.luz - a.luz)[0]; if (f) { f.l.castShadow = true; f.l.shadow.mapSize.set(512, 512); f.l.shadow.camera.near = .15; f.l.shadow.bias = -.012; f.l.shadow.normalBias = .05; f.l.shadow.radius = 3; f.l.shadow.autoUpdate = false; m.clima.tocha = f.l; } }
   }
   let quadros = 0;
   return {

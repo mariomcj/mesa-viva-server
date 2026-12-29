@@ -86,9 +86,9 @@ test("cena e mapa desencontrados: o mapa do mundo vai para o lugar que a cena no
   const v = await narrar(codigo, {}); assert.equal(JSON.parse(linha(codigo).viagem).lugar, "cripta-dos-reis"); assert.equal(v.sala, "s1");
 });
 
-test("app 0.2.36: a mesa leva as salas vistas e o grupo; versões anteriores não recebem nada", async () => {
+test("app 0.2.36: a mesa leva as salas vistas e o grupo, e o cenário do lugar fora dela; versões anteriores não recebem nada", async () => {
   const codigo = await mesaEm("cripta-dos-reis"), pedir = (build, id = "pt") => api("GET", `/api/mesa/${codigo}`, null, { "x-app-build": String(build), "x-idioma": id });
-  assert.equal((await pedir(47)).masmorra, undefined, "ainda não entrou");
+  const fora = (await pedir(47)).masmorra; assert.ok(fora.aberta && fora.cenario.terreno.length, "ainda não entrou: o lado de fora");
   await narrar(codigo, { sala: "s1" }); const m = JSON.parse(linha(codigo).masmorra)["cripta-dos-reis"], r = await pedir(47);
   assert.deepEqual([r.masmorra.sala, r.masmorra.nome, r.masmorra.salas.length], ["s1", "Entrada", 1]); const [f] = r.masmorra.fichas;
   assert.equal(f.nome, "Ana"); assert.ok(f.pv > 0 && f.pvMax >= f.pv); assert.equal(f.figura.classe, "guerreiro"); assert.ok(!("imagem" in f));
@@ -148,5 +148,5 @@ test("TV: a página tem o quadro da masmorra, o botão e um só endereço do map
   const html = fs.readFileSync(path.join(raiz, "public/projecao.html"), "utf8"), js = fs.readFileSync(path.join(raiz, "public/mapa3d/mapa3d.js"), "utf8");
   for (const s of ['id="masmorra"', 'id="masmorraBt"', "Mapa3D.masmorra(", "arrumarMasmorra(e)"]) assert.ok(html.includes(s), s);
   assert.equal(html.match(/mapa3d\.js\?v=/g).length, 1); assert.ok(js.includes("corredores"), "rode node mapa3d/empacotar.mjs");
-  assert.match(fs.readFileSync(path.join(raiz, "projecao.js"), "utf8"), /masmorra: masmorraDe\(mesa\)/);
+  assert.match(fs.readFileSync(path.join(raiz, "projecao.js"), "utf8"), /masmorra = masmorraDe\(mesa\)/);
 });

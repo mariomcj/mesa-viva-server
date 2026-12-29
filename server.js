@@ -72,6 +72,7 @@ const IC = require("./icones");
 const ENC = require("./encontros");
 const MUN = require("./mapa-mundo");
 const MAS = require("./masmorra");
+const C3 = require("./cena3d");
 /** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
 const ICONES = IC.criarIcones({
   db,
@@ -101,6 +102,8 @@ M.acrescentarAoContexto((mesa, fichas, recentes) => {
 M.acrescentarAoContexto((mesa, fichas) => (mesa?.combate && mesa.combate !== "null" ? "" : MUN.bloco(mesa, nivelDoGrupo((fichas || []).filter(Boolean)))));
 // Dentro de uma masmorra: a sala atual, as saídas e o que há nelas (masmorra.js)
 M.acrescentarAoContexto((mesa) => { if (mesa?.combate && mesa.combate !== "null") return ""; try { return MAS.bloco(mesa); } catch (e) { console.error("[masmorra]", e.message); return ""; } });
+// Onde o grupo está, em toda resposta: é o que faz o 3D da TV e do app seguir a narração (cena3d.js)
+M.acrescentarAoContexto((mesa) => { if (mesa?.combate && mesa.combate !== "null") return ""; try { return C3.bloco(mesa, { temSalas: !!MAS.lugarDe(mesa), sala: MAS.salaAtual(mesa) }); } catch (e) { console.error("[cena 3d]", e.message); return ""; } });
 const nivelDoGrupo = (fichas) => Math.max(1, Math.round(fichas.reduce((s, f) => s + (Number(f?.nivel) || 1), 0) / Math.max(1, fichas.length)));
 /** Lutas da mesa ([{ n, tipos }], da mais antiga para a mais nova). Mesa de antes desta memória: as criaturas do bestiário dela. */
 function lutasDaMesa(mesa) {
@@ -171,6 +174,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN fundo TEXT DEFAULT ''"); } catch (e)
 try { db.exec("ALTER TABLE mesas ADD COLUMN lutas TEXT"); } catch (e) {}   // espécies das últimas lutas (encontros.js)
 const VG = MUN.instalar({ db, salvarMesa });                                                // o grupo no mapa do mundo (coluna viagem)
 const MSM = MAS.instalar({ db, salvarMesa });                                               // salas e corredores do lugar fechado (coluna masmorra)
+const CEN = C3.instalar({ db, salvarMesa });                                                // em que tipo de lugar o grupo está (coluna cena3d)
 try { db.exec("CREATE TABLE IF NOT EXISTS reacoes (codigo TEXT NOT NULL, logId INTEGER NOT NULL, uid TEXT NOT NULL, tipo TEXT NOT NULL, PRIMARY KEY (codigo, logId, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS sessoes (codigo TEXT NOT NULL, uid TEXT NOT NULL, resumo TEXT DEFAULT '', criadaEm INTEGER DEFAULT (strftime('%s','now')*1000), PRIMARY KEY (codigo, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS usuarios (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL, criadoEm INTEGER NOT NULL)"); } catch (e) {}
@@ -391,7 +395,7 @@ function carregar(codigo, uid, { sistema = false } = {}) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas", "viagem", "masmorra"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas", "viagem", "masmorra", "cena3d"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -832,7 +836,7 @@ app.post("/api/reiniciar-mesa", authMw, (req, res) => {
     }
     // tema, duração e rumo da história ficam; o arco é apagado e será criado de novo no próximo começo
     salvarMesa(codigo, { fase: "lobby", combate: null, rolagem: null, processando: null, resumo: "", inicio: null, cena: "", fundo: "",
-      arco: null, arcoAjustes: [], ato: 1, arcoConcluido: 0, atoInicio: 0, dia: 1, diaNarr: 0, elementos: [], masmorra: null });
+      arco: null, arcoAjustes: [], ato: 1, arcoConcluido: 0, atoInicio: 0, dia: 1, diaNarr: 0, elementos: [], masmorra: null, cena3d: null });
   })();
   NV.aoReiniciar(codigo);
   MH.aoReiniciar(codigo);
@@ -1197,6 +1201,7 @@ app.post("/api/comecar-aventura", authMw, limiteIA, async (req, res) => {
     salvarMesa(codigo, { atoInicio: idAto });
     if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
     try { VG.aoNarrar(ctx, { narracao: r?.narracao }); } catch (e) { console.error("[mapa do mundo]", e.message); }
+    try { CEN.aoNarrar(ctx, { ...r, cena }, {}); } catch (e) { console.error("[cena 3d]", e.message); }
     gerarFundo(codigo, tema, cena);
     NV.pedirPonto(codigo, `Ato 1 — ${a1.nome}`);
     res.json({ ok: true });
@@ -2290,6 +2295,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   // Tema e arco PÚBLICO: os segredos, cenas, desfechos e ajustes do arco nunca saem do servidor
   const tema = T.temaPorId(mesa.tema);
   const arco = M.arcoPublico(mesa);
+  const elementosDaCena = mesa.elementos;                               // privado: do servidor sai só o cenário já montado
   for (const k of ["arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "diaNarr", "elementos"]) delete mesa[k];
   mesa.dia = Math.max(1, Number(mesa.dia) || 1);
   if (mesa.combate) {
@@ -2315,11 +2321,13 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   delete mesa.lutas;
   // a planta inteira (com o que falta explorar) fica no servidor; o app 0.2.36 recebe só as salas já vistas
   let salasVistas = null;
-  if (mesa.masmorra && AVV.buildDoApp(req.get("x-app-build")) >= 47) try {
+  // (fora de uma masmorra vai o cenário do lugar onde o grupo está, no mesmo campo: cena3d.js)
+  if (mesa.fase === "jogo" && AVV.buildDoApp(req.get("x-app-build")) >= 47) try {
     const doGrupo = db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((l) => R.normalizarFicha(json(l.dados), l.uid));
-    salasVistas = require("./projecao").masmorraDoApp(mesa, doGrupo, M.idiomaValido(req.get("x-idioma")));
+    salasVistas = require("./projecao").masmorraDoApp({ ...mesa, elementos: elementosDaCena }, doGrupo, M.idiomaValido(req.get("x-idioma")));
   } catch (e) { console.error("[masmorra]", e.message); }
   if (salasVistas) mesa.masmorra = salasVistas; else delete mesa.masmorra;
+  delete mesa.cena3d;
   try { if (mesa.fase === "jogo") mesa.viagem = VG.garantir(codigo); mesa.viagem = MUN.publica(mesa, M.idiomaValido(req.get("x-idioma"))); } catch (e) { console.error("[mapa do mundo]", e.message); mesa.viagem = null; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
@@ -2489,6 +2497,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
   aplicarNovoDia(ctx, r, combate, narrAntes);
   try { VG.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena }); } catch (e) { console.error("[mapa do mundo]", e.message); }   // o grupo anda no mapa
   try { MSM.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena }); } catch (e) { console.error("[masmorra]", e.message); }
+  try { CEN.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena, dentro: MSM.dentro(codigo) }); } catch (e) { console.error("[cena 3d]", e.message); }   // e o 3D vai junto
 
   let rolagem = null, ataqueCancelado = false;
   const minha = ctx.fichas[uidAtor];

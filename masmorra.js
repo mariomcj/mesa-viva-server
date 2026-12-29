@@ -14,6 +14,7 @@
 const { chave } = require("./regras");
 const { sorteioFixo } = require("./encontros");
 const MUN = require("./mapa-mundo");
+const C3 = require("./cena3d");      // em que tipo de lugar o grupo ficou, pelo "onde" do Mestre ou pela narração
 
 const VERSAO = 1, MAX_GUARDADAS = 12;
 // a planta: 4 × 3 quadros, no máximo uma sala em cada um; a folga entre as salas é sempre de 4 casas ou mais
@@ -190,6 +191,8 @@ function lugarDe(mesa) {
   return l && TIPOS.has(l.tipo) ? { ...l, chamado: (en) => v.nomes?.[l.id] || (en ? l.en : l.nome) } : null;
 }
 const valida = (m) => !!obj(m) && m.v === VERSAO && Array.isArray(m.salas) && Array.isArray(m.ligacoes) && m.salas.some((s) => s.id === m.sala) && m.salas.every((s) => SALAS[s.t]);
+/** Mesa de antes do "onde": ficou marcada como dentro, mas a cena já é na superfície. Conserta-se sozinha na próxima narração. */
+const saiuAntes = (mesa) => !mesa?.cena3d && C3.SUPERFICIE.test(chave(mesa?.cena || ""));
 const guardadas = (mesa) => ler(mesa?.masmorra) || {};
 /** A masmorra do lugar onde o grupo está: a guardada ou a sorteada (ainda sem gravar). */
 function atual(mesa) {
@@ -213,18 +216,26 @@ const FORA = new Set(["estrada", "floresta", "vila", "cidade", "ponte", "montanh
 function destino(m, r, cenaAntes) {
   const pedido = chave(typeof r?.sala === "string" ? r.sala : "").trim(), cena = typeof r?.cena === "string" ? r.cena.trim() : "", mudou = !!cena && chave(cena) !== chave(cenaAntes || "");
   if (/^(fora|saida|sair|rua|outside|out|exit)$/.test(pedido)) return m.dentro ? "fora" : "";
+  const onde = C3.ondeValido(r?.onde), naoEstaNasSalas = !!onde && (C3.aberto(onde) || onde === "interior");
   const porNome = (t, lista) => { const c = chave(t); return c && lista.find((s) => [nomeDaSala(m, s, false), nomeDaSala(m, s, true)].some((n) => ` ${c} `.includes(` ${chave(n)} `))); };
   const id = pedido && (salaDe(m, (pedido.match(/^s\d+/) || [""])[0]) || porNome(pedido, m.salas))?.id;
-  if (!m.dentro) {                                                                              // entra-se sempre pela entrada
+  if (!m.dentro) {                                                                              // entra-se pela entrada; quem já esteve lá pode reaparecer na sala que o Mestre disser
+    if (naoEstaNasSalas) return "";
+    if (id && m.vistas.includes(id)) return id;
+    if (onde === "masmorra") return "s1";
     // nunca entrou neste mapa e a cena, sem mudar, já é lá dentro: a mesa estava na masmorra antes de o mapa existir
-    const jaEstava = !mudou && !m.vistas.length && !r?.lugar, onde = chave(mudou ? cena : jaEstava ? cenaAntes || "" : "");
-    return id || (DENTRO.test(onde) && !PERTO.test(onde)) ? "s1" : "";
+    const jaEstava = !mudou && !m.vistas.length && !r?.lugar, texto = chave(mudou ? cena : jaEstava ? cenaAntes || "" : "");
+    return id || (DENTRO.test(texto) && !PERTO.test(texto)) ? "s1" : "";
   }
   if (id) return id !== m.sala && chega(m, id) ? id : "";
-  if (!mudou) return "";
-  const s = porNome(cena, vizinhasDe(m, m.sala).map((v) => salaDe(m, v.id)));
-  if (s) return s.id;
-  return FORA.has(MUN.tipoDaCena(cena)) && !DENTRO.test(chave(cena)) ? "fora" : "";
+  if (naoEstaNasSalas) return "fora";
+  const vizinhas = vizinhasDe(m, m.sala).map((v) => salaDe(m, v.id));
+  const s = mudou && porNome(cena, vizinhas); if (s) return s.id;
+  if (mudou && (C3.SUPERFICIE.test(chave(cena)) || (FORA.has(MUN.tipoDaCena(cena)) && !DENTRO.test(chave(cena))))) return "fora";
+  if (onde) return "";                                                                          // o Mestre confirmou que o grupo segue lá dentro
+  // ele não disse onde o grupo está: vale o que a narração conta ("Vocês sobem a escada em espiral até a superfície")
+  if (C3.saiuPelaNarracao(r?.narracao)) return "fora";
+  const nova = C3.lugarNarrado(r?.narracao, (t) => porNome(t, vizinhas)); return nova ? nova.id : "";
 }
 
 // ── contexto do Mestre (fora do combate) ──
@@ -234,6 +245,7 @@ function bloco(mesa) {
   const { m } = a, en = mesa.idioma === "en", dizer = (s) => `${s.id} = ${nomeDaSala(m, s, en)} (${SALAS[s.t].ha}${s.p.length ? `; tem: ${listaDePecas(s)}` : ""})`;
   if (!m.dentro) return `\n\nMASMORRA: este lugar tem salas e corredores que os jogadores veem num mapa. Quando o grupo ENTRAR ali, acrescente ao JSON "sala": "s1" e narre a chegada: ${dizer(salaDe(m, "s1"))}. `
     + (m.vistas.length ? "" : `Se a história JÁ se passa lá dentro, mande "sala": "s1" agora, sem narrar outra chegada: continue a cena de onde ela está e, daqui em diante, siga as salas deste mapa. `)
+    + (m.vistas.length ? `Se o grupo voltou a uma sala já visitada, mande o id dela: ${m.vistas.map((id) => `${id} = ${nomeDaSala(m, salaDe(m, id), en)}`).join(", ")}. ` : "")
     + `Enquanto ele estiver do lado de fora, não mande "sala".`;
   const s = salaDe(m, m.sala), viz = vizinhasDe(m, s.id), vistas = new Set(m.vistas);
   const nv = niveis(m), escada = (d) => { const q = nv.get(d) - nv.get(s.id); return q < 0 ? ", escada que desce" : q > 0 ? ", escada que sobe" : ""; };
@@ -243,7 +255,8 @@ function bloco(mesa) {
     + `\n- O grupo está em: ${dizer(s)}`
     + `\n- Saídas: ${viz.map(saida).join(" | ")}${s.id === "s1" ? " | sul: a escada que sobe para fora" : ""}`
     + (longe.length ? `\n- Já visitadas, mais longe: ${longe.join(", ")}` : "")
-    + `\nQuando o grupo PASSAR para outra sala, acrescente ao JSON "sala": "id" (só o id) e descreva a sala como está aqui. Uma sala não explorada por vez; às já visitadas dá para voltar direto. Se ele sair da masmorra, "sala": "fora". `
+    + `\nQuando o grupo PASSAR para outra sala, acrescente ao JSON "sala": "id" (só o id) e descreva a sala como está aqui. Uma sala não explorada por vez; às já visitadas dá para voltar direto. Se ele sair da masmorra, por esta entrada ou por qualquer outro caminho, "sala": "fora". `
+    + `Se a história já tirou o grupo daqui, vale a história: mande "sala": "fora" agora. `
     + `Se ninguém mudou de sala, não mande "sala". Não invente outras saídas nem salas, e não conte o que há nas não exploradas antes de o grupo chegar.`;
 }
 
@@ -255,7 +268,7 @@ function comeco(k, s) {
 }
 /** Só as salas visitadas, os corredores entre elas e o começo dos outros. null = o grupo não está numa masmorra. */
 function publica(mesa, idioma) {
-  const l = lugarDe(mesa), m = l && guardadas(mesa)[l.id]; if (!l || !valida(m) || !m.dentro) return null;
+  const l = lugarDe(mesa), m = l && guardadas(mesa)[l.id]; if (!l || !valida(m) || !m.dentro || saiuAntes(mesa)) return null;
   const en = idioma === "en", vistas = new Set(m.vistas), nv = niveis(m), h = (id) => nv.get(id) * DEGRAU, alt = (k) => trechos(k, h(k.de), h(k.para));
   // `h` e `alt` são as alturas (0.2.36 e a TV antiga não leem): eixo x = o corredor vai do oeste para o leste; y = do norte para o sul
   return { id: `${mesa.codigo || ""}-${l.id}`, lugar: l.chamado(en), colunas: COLUNAS, linhas: LINHAS, sala: m.sala, nome: nomeDaSala(m, salaDe(m, m.sala), en),
@@ -265,21 +278,24 @@ function publica(mesa, idioma) {
       ...m.ligacoes.filter((k) => vistas.has(k.de) !== vistas.has(k.para)).map((k) => { const s = salaDe(m, vistas.has(k.de) ? k.de : k.para), c = comeco(k, s); return { de: s.id, ...c, fecho: c.lado === "n" ? k.fecho : "", eixo: k.lado === "l" ? "x" : "y", alt: recortar(alt(k), c.caixa) }; })] };
 }
 
-/** `d`: { db, salvarMesa }. */
+/** O nome da sala em que o grupo está agora; "" fora da masmorra. */
+function salaAtual(mesa) { const a = atual(mesa); return a && a.m.dentro && !saiuAntes(mesa) ? nomeDaSala(a.m, salaDe(a.m, a.m.sala), mesa.idioma === "en") : ""; }
 /** A luta que esta resposta abre acontece dentro da masmorra? (o lugar sem nome conhecido vira chão de pedra, e não campo) */
 function lutaDentro(mesa, r) {
   const a = atual(mesa); if (!a) return false;
   const p = destino(a.m, r, mesa.cena); return p ? p !== "fora" : !!a.m.dentro;
 }
+/** `d`: { db, salvarMesa }. */
 function instalar({ db, salvarMesa }) {
-  try { db.exec("ALTER TABLE mesas ADD COLUMN masmorra TEXT"); } catch (e) {}
-  const buscar = (codigo) => db.prepare("SELECT codigo, tema, fase, cena, idioma, viagem, masmorra FROM mesas WHERE codigo = ?").get(codigo);
+  for (const c of ["masmorra", "cena3d"]) try { db.exec(`ALTER TABLE mesas ADD COLUMN ${c} TEXT`); } catch (e) {}
+  const buscar = (codigo) => db.prepare("SELECT codigo, tema, fase, cena, idioma, viagem, masmorra, cena3d FROM mesas WHERE codigo = ?").get(codigo);
   /** Depois de cada narração (e de o grupo andar no mapa do mundo): entra, muda de sala ou sai. Devolve true se mudou. */
   function aoNarrar(ctx, r, { combate, cenaAntes } = {}) {
     if (!ligada()) return false;
     const mesa = buscar(ctx.codigo); if (!mesa) return false;
     const todas = guardadas(mesa), l = lugarDe(mesa); let mudou = false;
     for (const [id, m] of Object.entries(todas)) if (id !== l?.id && m?.dentro) { m.dentro = false; mudou = true; }        // foi para outro lugar do mundo
+    if (l && !combate && saiuAntes(mesa) && todas[l.id]?.dentro) { todas[l.id].dentro = false; mesa.masmorra = todas; mudou = true; }
     const a = !combate && l && atual(mesa), para = a ? destino(a.m, r, cenaAntes) : "";
     if (para) {
       const m = a.m;
@@ -290,7 +306,9 @@ function instalar({ db, salvarMesa }) {
     if (mudou) { salvarMesa(ctx.codigo, { masmorra: todas }); ctx.mesa.masmorra = todas; }
     return mudou;
   }
-  return { aoNarrar };
+  /** O grupo está agora nas salas de uma masmorra? */
+  const dentro = (codigo) => { const mesa = buscar(codigo); return !!mesa && !!salaAtual(mesa); };
+  return { aoNarrar, dentro };
 }
 
-module.exports = { COLUNAS, LINHAS, SALAS, TEMAS, TIPOS, gerar, vizinhasDe, distancias, soleiras, niveis, trechos, lugarDe, atual, chega, destino, lutaDentro, bloco, publica, instalar };
+module.exports = { COLUNAS, LINHAS, SALAS, TEMAS, TIPOS, gerar, vizinhasDe, distancias, soleiras, niveis, trechos, lugarDe, atual, chega, destino, lutaDentro, salaAtual, bloco, publica, instalar };

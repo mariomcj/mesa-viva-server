@@ -1,6 +1,7 @@
 // Masmorra fora do combate: o que muda no mapa 3D quando o piso não é um retângulo só (salas, corredores e o que ainda está no escuro).
 // O servidor (masmorra.js, na raiz) sorteia a planta e só manda as salas já visitadas; aqui só se desenha.
 import * as THREE from 'three';
+import { estadoDaCena } from './lugares.js';
 
 const VIZ = [[1, 0], [-1, 0], [0, 1], [0, -1]], ZERO = [0, 0, ''], SETE = [[0, 0], ...VIZ, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -95,7 +96,7 @@ export function criarLuz(pl, vistas) {
 export function criarDedo({ caixa, camera, cam, mao, foco, mapa, medidas }) {
   const dedos = new Map(); let pinca = null;
   function segurar() {
-    const m = mapa(); mao.zoom = Math.min(2.2, Math.max(.5, mao.zoom)); if (!m || !m.planta) return; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    const m = mapa(); mao.zoom = Math.min(2.2, Math.max(.5, mao.zoom)); if (!m || !(m.planta || m.aberta)) return; if (!m.planta) { mao.c.set(Math.max(-m.C / 2 + 3 - foco.x, Math.min(m.C / 2 - 3 - foco.x, mao.c.x)), 0, Math.max(-m.L / 2 + 3 - foco.z, Math.min(m.L / 2 - 3 - foco.z, mao.c.z))); return; } let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
     for (const s of m.planta.salas) { const p = m.centro(s.x, s.y); a = Math.min(a, p.x); b = Math.max(b, p.x + s.l); c = Math.min(c, p.z); d = Math.max(d, p.z + s.a); }      // nunca sai de perto das salas vistas
     mao.c.set(Math.max(a - foco.x, Math.min(b - foco.x, mao.c.x)), 0, Math.max(c - foco.z, Math.min(d - foco.z, mao.c.z)));
   }
@@ -112,6 +113,7 @@ export function criarDedo({ caixa, camera, cam, mao, foco, mapa, medidas }) {
 
 /** O estado da TV no formato do mapa 3D. As posições são sempre as mesmas para a mesma sala e o mesmo grupo. */
 export function estadoDaMasmorra(m, fichas) {
+  if (m.aberta) return estadoDaCena(m, fichas);      // fora da masmorra: o cenário do lugar
   const s = m.salas.find((x) => x.id === m.sala), pl = lerPlanta(m), cheia = new Set();
   for (const p of s.pecas) for (let y = p.y; y < p.y + p.a; y++) for (let x = p.x; x < p.x + p.l; x++) cheia.add(x + ',' + y);
   const cx = s.x + (s.l - 1) / 2, cy = s.y + (s.a - 1) / 2 + .6, casas = []; for (let y = s.y; y < s.y + s.a; y++) for (let x = s.x; x < s.x + s.l; x++) if (!cheia.has(x + ',' + y)) casas.push([x, y]);

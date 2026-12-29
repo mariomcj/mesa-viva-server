@@ -17,6 +17,7 @@ const AMB = require("./ambiente-musica");   // a música do combate pelo lugar d
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
 const MUN = require("./mapa-mundo");   // o grupo no mapa do mundo, fora do combate
 const MAS = require("./masmorra");   // salas e corredores do lugar fechado onde o grupo está
+const C3 = require("./cena3d");   // o cenário 3D de onde o grupo está, fora da masmorra e do combate
 const F3 = require("./figura3d");   // mapa 3D: corpo, armas, lugar e hora
 const RG = require("./regras");
 let qrcode = null;
@@ -91,10 +92,13 @@ function mapa3dDoApp(mesa) {
   for (const i of c.inimigos || []) i.figura = figuraSegura(() => F3.figuraDoInimigo(i));
   c.mapa.cenario = F3.cenario3d(c.mapa, c.ambiente ? AMB.ambienteValido(c.ambiente) : AMB.ambienteDoCombate(c.mapa), mesa.periodo, mesa.clima);
 }
-/** A masmorra na aba Mapa do app (0.2.36): as salas já vistas e o grupo, no formato que a página masmorra.html desenha. Null fora de uma. */
+/**
+ * O 3D da aba Mapa do app (0.2.36), fora do combate, no formato que a página masmorra.html desenha: as salas já vistas da
+ * masmorra ou, fora dela, o cenário do lugar (cena3d.js). `mesa` já é a pública (período e clima), com os elementos da cena.
+ */
 function masmorraDoApp(mesa, fichas, idioma) {
   if (mesa.combate && mesa.combate !== "null") return null;
-  const m = MAS.publica(mesa, idioma); if (!m) return null;
+  const m = MAS.publica(mesa, idioma) || C3.publica(mesa, idioma, { periodo: mesa.periodo, clima: mesa.clima }); if (!m) return null;
   return { ...m, fichas: fichas.map((f) => { const figura = figuraDaFicha(f); return { uid: f.uid, nome: f.nome, pv: f.pv, pvMax: f.pvMax, figura, ...(figura.raca ? {} : { imagem: f.imagem || "" }) }; }) };
 }
 /** O corpo de um herói no mapa 3D do app (vai junto da ficha). */
@@ -215,6 +219,11 @@ function instalar(d) {
     try { return MAS.publica(mesa, mesa.idioma === "en" ? "en" : "pt"); } catch (e) { return null; }
   }
 
+  /** O cenário 3D do lugar onde o grupo está (null dentro da masmorra, que tem o seu). */
+  function cena3dDe(mesa, mundo) {
+    try { return C3.publica(mesa, mesa.idioma === "en" ? "en" : "pt", mundo); } catch (e) { console.error("[cena 3d]", e.message); return null; }
+  }
+
   /** O último cartão dos prêmios da batalha, para a TV mostrar no fim da luta (null sem o premios.js). */
   function premiosDe(mesa) {
     try { return d.premios ? d.premios(mesa) || null : null; } catch (e) { return null; }
@@ -256,7 +265,7 @@ function instalar(d) {
     // mesa em inglês: a tela mostra textoEn/resEn (o texto continua em português, que é o que ela lê)
     const EN = require("./ingles");
     if (mesa.idioma === "en") for (const e of log) EN.entradaEmIngles(e);
-    const luta = json(mesa.combate), combate = comTempoDaVez(combatePublico(luta), luta, mesa);
+    const masmorra = masmorraDe(mesa), luta = json(mesa.combate), combate = comTempoDaVez(combatePublico(luta), luta, mesa);
     if (combate && combate.mapa) combate.mapa.cenario = F3.cenario3d(combate.mapa, combate.ambiente, mundo.periodo, mundo.clima);   // mapa 3D: lugar, hora e tempo
     return {
       pareada: true, agora: t,
@@ -270,7 +279,8 @@ function instalar(d) {
         fim: fimDe(mesa),                                 // tela de fim da aventura
         premios: premiosDe(mesa),                         // cartão dos prêmios da última luta
         viagem: viagemDe(mesa),                           // mapa do mundo (fora do combate)
-        masmorra: masmorraDe(mesa),                       // masmorra em 3D (fora do combate): só o que o grupo já viu
+        masmorra,                                         // masmorra em 3D (fora do combate): só o que o grupo já viu
+        cena3d: masmorra || luta ? null : cena3dDe(mesa, mundo),      // fora dela, o lugar onde o grupo está
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
