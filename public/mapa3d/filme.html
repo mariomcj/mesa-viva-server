@@ -343,7 +343,7 @@
   };
   window.MV = { receber: (texto) => { const o = JSON.parse(texto); if (Object.prototype.hasOwnProperty.call(FAZ, o.t)) FAZ[o.t](o); } };
   if (!window.podeGravar) return;
-  const s = document.createElement('script'); s.src = 'mapa3d.js?v=3d72012b';
+  const s = document.createElement('script'); s.src = 'mapa3d.js?v=9143e748';
   s.onload = () => manda({ t: 'pagina' }); s.onerror = () => falhou('carga');
   document.head.appendChild(s);
 })();

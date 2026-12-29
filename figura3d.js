@@ -223,7 +223,7 @@ function cenario3d(mapa, ambiente, periodo = "", clima = "") {
   let hora;
   if (lugar === "taverna") hora = /\b(fumaca|incendi|smoke)/.test(d) ? "fumaca" : periodo === "manha" || periodo === "tarde" ? "claro" : "penumbra";
   else if (lugar === "masmorra") hora = /\b(nevoa|neblina|umid|pantan|mofo|fog|mist)/.test(d) ? "nevoa" : "escuro";
-  else hora = /\b(chuv|tempestade|temporal|garoa|tormenta|aguaceiro|rain|storm|drizzle)/.test(tudo) ? "chuva" : noite ? "noite" : /\b(nevoa|neblina|nevoeir|brum|nublad|encobert|fog|mist|overcast|cloud)/.test(tudo) ? "nevoa" : "dia";
+  else hora = /\b(chuv|tempestade|temporal|garoa|tormenta|aguaceiro|rain|storm|drizzle)/.test(tudo) ? (noite ? "chuvanoite" : "chuva") : noite ? "noite" : /\b(nevoa|neblina|nevoeir|brum|nublad|encobert|fog|mist|overcast|cloud)/.test(tudo) ? "nevoa" : "dia";
   return { lugar, clima: hora };
 }
 

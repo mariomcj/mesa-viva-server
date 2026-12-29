@@ -82,7 +82,7 @@ test("lugar e hora do mapa", () => {
   const c = (descricao, periodo, clima) => { const r = F.cenario3d({ descricao }, "", periodo, clima); return `${r.lugar}/${r.clima}`; };
   assert.equal(c("Clareira na floresta", "tarde", ""), "floresta/dia");
   assert.equal(c("Clareira na floresta", "madrugada", ""), "floresta/noite");
-  assert.equal(c("Clareira na floresta", "noite", "Chuva forte"), "floresta/chuva");
+  assert.equal(c("Clareira na floresta", "noite", "Chuva forte"), "floresta/chuvanoite");
   assert.equal(c("Cripta antiga", "manha", ""), "masmorra/escuro");
   assert.equal(c("Salão da taverna", "noite", ""), "taverna/penumbra");
   assert.equal(c("Rua estreita da vila", "tarde", ""), "cidade/dia");

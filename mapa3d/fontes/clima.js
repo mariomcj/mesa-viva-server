@@ -12,6 +12,7 @@ export const CLIMAS = {
     nevoa: c('Névoa', { amb: .8, env: .8, hemi: ['#cfdce0', '#4a553c'], sol: ['#ffe2b4', 2.7, [-9, 8, 5]], nev: .085, k: 2.1, cor: '#aebdb9', copa: .4, treva: .35, feixe: .7, poeira: 1, molhado: .35, expo: 1.15 }),
     noite: c('Noite', { amb: .42, env: .3, hemi: ['#7d9cd0', '#26303a'], sol: ['#93b4ee', 1.15, [6, 11, -3]], contra: .5, nev: .06, k: 2.2, cor: '#2b4058', copa: .45, treva: .6, feixe: .35, vaga: 1, heroi: 7, expo: 1.2, vin: .6, molhado: .3 }),
     chuva: c('Chuva', { amb: .85, env: 1, hemi: ['#a9bccb', '#3c4639'], sol: ['#c3d2dd', .9, [-4, 12, 3]], nev: .055, k: 1.4, cor: '#74858b', treva: .4, chuva: 1, molhado: 1, expo: 1.1, vin: .5 }),
+    chuvanoite: c('Chuva à noite', { amb: .4, env: .35, hemi: ['#7089ad', '#232b30'], sol: ['#8aa4cc', .75, [6, 12, -3]], contra: .4, nev: .055, k: 1.6, cor: '#26364a', copa: .3, treva: .62, chuva: 1, heroi: 7, molhado: 1, expo: 1.2, vin: .62 }),
   },
   taverna: {
     claro: c('Claro', { sol: ['#ffd9a6', 1.7, [7, 10, 3]], nev: .004, cor: '#d9b98c', feixe: .8, poeira: .8, heroi: 0, vin: .3 }),

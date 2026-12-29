@@ -116,7 +116,7 @@ const sortearEncontro = (rng = Math.random) => ENCONTROS[Math.floor(rng() * ENCO
 
 // ── Clima e período do dia ──
 const CLIMAS = ["limpo", "chuva", "neblina", "tempestade", "neve", "calor"];
-const PERIODOS = ["manha", "tarde", "noite", "madrugada"];
+const { PERIODOS } = require("./hora");
 const NOME_PERIODO = { manha: "manhã", tarde: "tarde", noite: "noite", madrugada: "madrugada" };
 const EFEITO_PERIODO = { noite: { Furtividade: 2, Percepção: -2 }, madrugada: { Furtividade: 2, Percepção: -2 } };
 const EFEITO_CLIMA = {
@@ -399,6 +399,15 @@ function instalar(d) {
   }
   M.definirExtraDoContexto(bloco);
 
+  /** Clima e período mandados na abertura ou por uma virada de dia: só o ambiente, sem mexer no resto. Devolve o mundo. */
+  function guardarAmbiente(codigo, { clima, periodo } = {}) {
+    const mundo = mundoDaMesa(codigo), antes = `${mundo.clima}|${mundo.periodo}`;
+    if (CLIMAS.includes(clima)) mundo.clima = clima;
+    if (PERIODOS.includes(periodo)) mundo.periodo = periodo;
+    if (`${mundo.clima}|${mundo.periodo}` !== antes) salvarMesa(codigo, { mundo });
+    return mundo;
+  }
+
   // ── Resposta do Mestre ──
   /**
    * Chamado em `aplicar`, depois dos efeitos de dano e cura: memória, clima, condições, XP por marco e encontros.
@@ -635,7 +644,7 @@ function instalar(d) {
   }
 
   return {
-    bloco, medir, mundoDaMesa,
+    bloco, medir, mundoDaMesa, guardarAmbiente,
     aoNarrar: seguro("aoNarrar", aoNarrar),
     aoMontarRolagem: seguro("aoMontarRolagem", aoMontarRolagem, (ctx, rol) => rol),
     opcoesDeRolagem: seguro("opcoesDeRolagem", opcoesDeRolagem, () => ({})),

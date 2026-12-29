@@ -147,24 +147,23 @@ function aposNarrar(mesa, r, { cenaAntes = "", dentro = false } = {}) {
   return ondeEsta({ ...mesa, cena: cena || mesa?.cena }, lugar);
 }
 
-// ── a hora que a narração conta ──
-const E_NOITE = /\b(anoitece\w*|luar|(vento|ar|frio|escuridao|breu|ceu|silencio|sereno|brisa)( \w+)? (da|de) noite|(a )?noite (cai|caiu|ja caiu|chega|chegou|avanca|envolve|cobre|cobriu|fecha|fechou|recebe|esta (fria|escura|fechada|clara)|fria|escura|fechada|estrelada|sem lua)|sob (a lua|as estrelas|o ceu estrelado)|luz da lua|lua (cheia|minguante|crescente|nova|alta) |nightfall|night (falls|has fallen|sky|air|wind)|moonlight|(under|beneath) the (moon|stars)|starlit)\b/;
-const E_DIA = /\b(amanhece\w*|sol (nasce\w*|nascendo|nasceu|da manha|do meio-dia|a pino|alto|forte|ja (nasceu|esta alto))|nascer do sol|luz do (sol|dia)|luz da manha|raios de sol|primeira luz|sunrise|sunlight|daylight|daybreak|morning (sun|light)|midday sun|sun (rises|is high))\b/;
-/** "noite", "manha" ou "" (a narração não diz). Fala de personagem não conta; valendo as duas, fica a última. */
-function horaNarrada(narracao) {
-  const t = chave(String(narracao || "").replace(/["“«][^"”»]*["”»]/g, " ").replace(/(^|\n)\s*[—–-][^\n]*/g, " ")), fim = (re) => Math.max(-1, ...[...t.matchAll(new RegExp(re.source, "g"))].map((m) => m.index)), n = fim(E_NOITE), d = fim(E_DIA);
-  return n < 0 && d < 0 ? "" : n > d ? "noite" : "manha";
-}
+// ── a hora do dia (hora.js acerta o período da mesa pela narração antes de tudo) ──
+/** A hora que a tela mostra: o período da mesa; uma mesa gravada antes de hora.js pode ter a hora narrada guardada à parte. */
+function horaDaMesa(mesa, periodo = "") { const g = ler(mesa?.cena3d); return (g?.hora && (g.de || "") === (periodo || "") ? g.hora : periodo) || ""; }
+/** O grupo vai estar ao ar livre no fim desta resposta? (é quando "está escuro" quer dizer que é noite) */
+function foraDeCasa(mesa, r) { const o = ondeValido(r?.onde); return aberto(o || (ler(mesa?.cena3d)?.onde === "masmorra" ? "masmorra" : ondeEsta(mesa))); }
 
 // ── contexto do Mestre ──
+const HORA_NA_TELA = { manha: "de dia, de manhã", tarde: "de dia, à tarde", noite: "de noite, escuro", madrugada: "de madrugada, escuro" };
 /** `temSalas`: o lugar tem masmorra sorteada; `sala`: o nome da sala em que o grupo está, se estiver dentro. */
 function bloco(mesa, { temSalas = false, sala = "" } = {}) {
   if (!mesa || mesa.fase === "criacao") return "";
-  const agora = sala ? `dentro da masmorra (${sala})` : LOCAIS[ondeEsta(mesa)].pt;
-  return `\n\nCENA 3D: os jogadores veem numa tela o lugar em que o grupo está, e o desenho tem de bater com o que você narra. Agora a tela mostra: ${agora}.`
+  const agora = sala ? `dentro da masmorra (${sala})` : LOCAIS[ondeEsta(mesa)].pt, hora = horaDaMesa(mesa, ler(mesa.mundo)?.periodo);
+  return `\n\nCENA 3D: os jogadores veem numa tela o lugar em que o grupo está, e o desenho tem de bater com o que você narra. Agora a tela mostra: ${agora}, ${HORA_NA_TELA[hora] || HORA_NA_TELA.manha}.`
     + `\nEm TODA resposta acrescente ao JSON "onde": o lugar em que o grupo está no FIM desta narração, mesmo que nada tenha mudado. Só um destes: `
     + `${temSalas ? `"masmorra" (dentro das salas e corredores do mapa MASMORRA) | ` : ""}${Object.entries(LOCAIS).map(([k, v]) => `"${k}" (${v.pt})`).join(" | ")}.`
-    + `\nSe a tela não combina com o que a história já contou, vale a história: mande o "onde" certo agora. Quando o grupo mudar de lugar, mande também "cena" e "elementos" novos.`;
+    + `\nEm TODA resposta mande também "periodo": a hora do dia no FIM desta narração, mesmo que não tenha mudado ("manha" | "tarde" | "noite" | "madrugada"). Se você narra escuridão, lua ou ruas vazias de madrugada, o "periodo" é "noite" ou "madrugada".`
+    + `\nSe a tela não combina com o que a história já contou, vale a história: mande o "onde" e o "periodo" certos agora. Quando o grupo mudar de lugar, mande também "cena" e "elementos" novos.`;
 }
 
 // ── o cenário ──
@@ -274,7 +273,7 @@ function climaDe(onde, periodo, clima, cena) {
   if (onde === "interior") return noite || !periodo ? "penumbra" : "claro";
   if (onde === "salao") return "claro";
   if (onde === "subterraneo") return "escuro";
-  if (/\b(chuv\w*|tempestade|temporal|garoa|tormenta|aguaceiro|rain\w*|storm\w*|drizzle)\b/.test(c)) return onde === "neve" ? "nevoa" : "chuva";
+  if (/\b(chuv\w*|tempestade|temporal|garoa|tormenta|aguaceiro|rain\w*|storm\w*|drizzle)\b/.test(c)) return onde === "neve" ? (noite ? "noite" : "nevoa") : noite ? "chuvanoite" : "chuva";
   return noite ? "noite" : /\b(nevoa|neblina|nevoeiro|bruma\w*|nublad\w*|encobert\w*|fog\w*|mist\w*|overcast|cloud\w*)\b/.test(c) ? "nevoa" : "dia";
 }
 /** O que a TV e o app desenham fora da masmorra e do combate; null antes do jogo começar. `mundo`: { periodo, clima }. */
@@ -283,7 +282,7 @@ function publica(mesa, idioma, mundo = {}) {
   const en = idioma === "en", lugar = lugarDaMesa(mesa), onde = ondeEsta(mesa, lugar), cena = String(mesa.cena || "").trim(), era = FUTURO.has(mesa.tema) ? "futuro" : MODERNO.has(mesa.tema) ? "moderna" : "antiga";
   const elementos = Array.isArray(mesa.elementos) ? mesa.elementos : (() => { try { const l = JSON.parse(mesa.elementos); return Array.isArray(l) ? l : []; } catch { return []; } })();
   const id = `${mesa.codigo || ""}-${lugar?.id || mesa.tema || ""}-${onde}-${chave(cena).replace(/[^a-z0-9]+/g, "-")}`, d = montar(onde, { semente: `${mesa.codigo || ""}|${lugar?.id || ""}`, cena, elementos, era });
-  const nomeLugar = lugar ? lugar.chamado(en) : "", nome = cena || nomeLugar, g = ler(mesa.cena3d), hora = g?.hora && (g.de || "") === (mundo.periodo || "") ? g.hora : mundo.periodo;      // a hora narrada vale até o Mestre mudar o período
+  const nomeLugar = lugar ? lugar.chamado(en) : "", nome = cena || nomeLugar, hora = horaDaMesa(mesa, mundo.periodo);
   return { aberta: true, id, lugar: nomeLugar || nome, sala: id, nome, onde, colunas: d.colunas, linhas: d.linhas,
     cenario: { lugar: AMBIENTE[onde], clima: climaDe(onde, hora, mundo.clima, cena), era, ...d },
     // no formato da masmorra: uma página aberta antes desta versão desenha uma sala vazia em vez de falhar
@@ -299,12 +298,10 @@ function instalar({ db, salvarMesa }) {
     if (combate) return false;
     const mesa = buscar(ctx.codigo); if (!mesa) return false;
     const novo = { onde: aposNarrar(mesa, r, { cenaAntes, dentro }), lugar: lugarDaMesa(mesa)?.id || "" }, g = ler(mesa.cena3d);
-    const de = r?.periodo || ler(mesa.mundo)?.periodo || "", hora = r?.periodo ? "" : horaNarrada(r?.narracao) || (g && (g.de || "") === de ? g.hora : "") || "";
-    if (hora) Object.assign(novo, { hora, de });
-    if (g && ["onde", "lugar", "hora", "de"].every((k) => (g[k] || "") === (novo[k] || ""))) return false;
+    if (g && ["onde", "lugar", "hora"].every((k) => (g[k] || "") === (novo[k] || ""))) return false;
     salvarMesa(ctx.codigo, { cena3d: novo }); ctx.mesa.cena3d = novo; return true;
   }
   return { aoNarrar };
 }
 
-module.exports = { LOCAIS, SUPERFICIE, AMBIENTE, FORA_DO_LUGAR, TAMANHO, tipoDoTexto, horaNarrada, saiuPelaNarracao, chegouPelaNarracao, lugarNarrado, ondeValido, aberto, ondeEsta, aposNarrar, bloco, montar, climaDe, publica, instalar };
+module.exports = { LOCAIS, SUPERFICIE, AMBIENTE, FORA_DO_LUGAR, TAMANHO, tipoDoTexto, horaDaMesa, foraDeCasa, saiuPelaNarracao, chegouPelaNarracao, lugarNarrado, ondeValido, aberto, ondeEsta, aposNarrar, bloco, montar, climaDe, publica, instalar };

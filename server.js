@@ -71,6 +71,7 @@ const db = new Database(DB_PATH);
 const IC = require("./icones");
 const ENC = require("./encontros");
 const MUN = require("./mapa-mundo");
+const HORA = require("./hora");
 const MAS = require("./masmorra");
 const C3 = require("./cena3d");
 /** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
@@ -1200,6 +1201,7 @@ app.post("/api/comecar-aventura", authMw, limiteIA, async (req, res) => {
     const [idAto] = registrar(codigo, { tipo: "sys", texto: `Ato 1 — ${a1.nome}` });
     salvarMesa(codigo, { atoInicio: idAto });
     if (r?.narracao) registrar(codigo, { tipo: "narr", texto: texto(r.narracao, 2000) });
+    try { acertarHora(ctx, r); ctx.mesa.mundo = MH.guardarAmbiente(codigo, r || {}); } catch (e) { console.error("[hora]", e.message); }      // a história já começa na hora narrada
     try { VG.aoNarrar(ctx, { narracao: r?.narracao }); } catch (e) { console.error("[mapa do mundo]", e.message); }
     try { CEN.aoNarrar(ctx, { ...r, cena }, {}); } catch (e) { console.error("[cena 3d]", e.message); }
     gerarFundo(codigo, tema, cena);
@@ -2422,10 +2424,18 @@ app.post("/api/mesa/:codigo/combate/pausar", authMw, (req, res) => {
 
 // ── Helpers de jogo ──
 
+/** A hora do dia da mesa segue o que foi narrado, mesmo quando o Mestre esquece "periodo" ou repete o antigo (hora.js). */
+function acertarHora(ctx, r) {
+  const mesa = db.prepare("SELECT codigo, tema, cena, viagem, cena3d, mundo FROM mesas WHERE codigo = ?").get(ctx.codigo), guardada = json(mesa?.mundo)?.periodo || "", atual = C3.horaDaMesa(mesa, guardada);
+  HORA.acertar(r, { atual, foraDeCasa: C3.foraDeCasa(mesa, r) });
+  if (r && !r.periodo && atual !== guardada && !(r.novo_dia === true || r.novo_dia === "true")) r.periodo = atual;                         // mesa antiga: a hora que a tela já mostrava
+}
+
 /** Aplica a resposta do Mestre. Devolve { rolagem, combateNovo, ataqueCancelado }. */
 async function aplicar(ctx, r, permitirTeste, uidAtor) {
   const codigo = ctx.codigo;
   const campos = {};
+  try { acertarHora(ctx, r); } catch (e) { console.error("[hora]", e.message); }
   const narrAntes = Number(db.prepare("SELECT ultimaNarrativa FROM mesas WHERE codigo = ?").get(codigo)?.ultimaNarrativa) || 0;
   if (r?.cena) campos.cena = texto(r.cena, 60);
   // Imagem de fundo só quando a cena muda (cada imagem custa créditos)
@@ -3435,6 +3445,7 @@ VT = require("./votacao").instalar({ app, db, authMw, mesaDoMembro, salvarMesa, 
     aplicar: (codigo) => {
       registrar(codigo, { tipo: "sys", texto: "O grupo descansa até o amanhecer." });
       virarDia(codigo);
+      MH.guardarAmbiente(codigo, { periodo: "manha" });               // acordaram: a tela não fica na noite de ontem
       try { CQ?.aoDescansarEmGrupo(codigo); } catch (e) { console.error("[conquistas]", e.message); }
     },
   } });

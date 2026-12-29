@@ -8,6 +8,7 @@ const respostas = [], prompts = [], falso = globalThis.fetch;
 globalThis.fetch = async (url, opcoes) => {
   if (String(url).startsWith("https://openrouter.ai/api/v1/chat")) {
     prompts.push(JSON.parse(opcoes.body).messages.map((m) => m.content).join("\n"));
+    if (/EVENTO: Abertura da sessão/.test(prompts.at(-1))) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ narracao: "É madrugada na estrada, e a névoa esconde a ponte.", cena: "Estrada velha", onde: "campo", resumo: "x" }) } }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }), { status: 200, headers: { "Content-Type": "application/json" } });
     if (respostas.length && /declara a ação/.test(prompts.at(-1))) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(respostas.shift()) } }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
   return falso(url, opcoes);
@@ -29,10 +30,6 @@ test("frases: sair e chegar pela narração, em português e inglês, sem confun
   for (const f of ["Vocês sobem a escada espiral e chegam à superfície.", "Por fim, o grupo deixa a cripta para trás.", "You climb the spiral stairs and reach the surface."]) assert.ok(C3.saiuPelaNarracao(f), f);
   for (const f of ["A escada para a superfície está bloqueada.", "Vocês ouvem passos no corredor.", "The stairs to the surface have collapsed."]) assert.ok(!C3.saiuPelaNarracao(f), f);
 });
-test("hora: a narração diz se é noite ou dia; fala de personagem não conta", () => {
-  assert.equal(C3.horaNarrada("O vento frio da noite os recebe."), "noite"); assert.equal(C3.horaNarrada("A noite cai. Horas depois, o sol nasce sobre a serra."), "manha"); assert.equal(C3.horaNarrada("The night air is cold."), "noite");
-  assert.equal(C3.horaNarrada('O guarda diz: "a noite cai cedo aqui".'), ""); assert.equal(C3.horaNarrada("Vocês combinam de voltar amanhã à noite."), "");
-});
 test("cenário: os 14 tipos saem sempre iguais, dentro do mapa e com o meio livre para o grupo", () => {
   const casas = [[0, 0], [-2, 2], [2, 2], [-2, -1], [2, -1], [0, 3]];
   for (const onde of Object.keys(C3.LOCAIS)) for (let i = 0; i < 30; i++) {
@@ -46,6 +43,7 @@ test("a mesa: sair da cripta só pela narração troca o 3D, na TV e no app", as
   T.tk = (await api("POST", "/api/auth/registrar", { nome: "Ana", email: "cena3d@teste.com", senha: "senha123" })).token; T.codigo = (await api("POST", "/api/mesa/criar", { nome: "Ana" }, T.tk)).codigo;
   await api("POST", "/api/salvar-ficha", { codigo: T.codigo, ficha: { nome: "Brom", raca: "Anão", classe: "Guerreiro", atributos: { for: 14, des: 14, con: 14, int: 8, sab: 10, car: 10 } } }, T.tk); await api("POST", "/api/comecar-aventura", { codigo: T.codigo }, T.tk);
   T.tela = await api("POST", "/api/projecao/nova", {}); await api("POST", "/api/projecao/parear", { codigo: T.codigo, id: T.tela.id }, T.tk);
+  assert.equal((await naTv()).mesa.cena3d.cenario.clima, "noite", "a hora da abertura também vale");
   db.prepare("UPDATE mesas SET viagem = ? WHERE codigo = ?").run(JSON.stringify({ lugar: "cripta-dos-reis", trilha: ["cripta-dos-reis"], visitas: { "cripta-dos-reis": { dia: 1, notas: [] } }, nomes: {} }), T.codigo);
   await narrar("Descemos", { narracao: "Vocês descem ao fundo da cripta.", cena: "Cripta dos Reis", onde: "masmorra" });
   let e = await naTv(); assert.ok(e.mesa.masmorra); assert.equal(e.mesa.cena3d, null); assert.ok(!(await noApp()).aberta);
@@ -62,6 +60,17 @@ test("a mesa: cada narração leva o 3D junto (vila, taverna, estrada e de volta
   await narrar("Mais conversa", { narracao: "Todos riem.", onde: "campo" }); assert.equal((await naTv()).mesa.cena3d.id, antes.id, "sem mudar de lugar, a cena é a mesma");
   await narrar("Cripta", { narracao: "Vocês entram de novo na cripta.", cena: "Cripta dos Reis", onde: "masmorra", lugar: "cripta-dos-reis" }); const e = await naTv(); assert.ok(e.mesa.masmorra); assert.equal(e.mesa.cena3d, null);
   assert.match(prompts.at(-1), /CENA 3D:[\s\S]*"onde"/);
+});
+test("a mesa: a hora do 3D segue a narração, mesmo que o Mestre esqueça ou repita o período", async () => {
+  const hora = async () => (await naTv()).mesa.cena3d.cenario.clima, mundo = () => JSON.parse(db.prepare("SELECT mundo FROM mesas WHERE codigo = ?").get(T.codigo).mundo);
+  await narrar("Cidade", { narracao: "Vocês chegam à praça ao meio-dia.", cena: "Praça", onde: "rua", periodo: "tarde" }); assert.equal(await hora(), "dia");
+  await narrar("Espero", { narracao: "As horas passam. É madrugada e a cidade está escura; ninguém anda nas ruas.", onde: "rua", periodo: "tarde" }); assert.equal(await hora(), "noite", "o Mestre repetiu o período antigo"); assert.equal(mundo().periodo, "madrugada");
+  await narrar("Ando", { narracao: "Um cão late ao longe.", onde: "rua" }); assert.equal(await hora(), "noite", "sem citar a hora, ela não muda"); assert.match(prompts.at(-1), /a tela mostra: rua, praça ou mercado, de madrugada, escuro/);
+  await narrar("Chove", { narracao: "A chuva desaba sobre os telhados.", onde: "rua", clima: "chuva" }); assert.equal(await hora(), "chuvanoite");
+  await narrar("Amanhece", { narracao: "A chuva para e o sol nasce sobre os telhados.", onde: "rua", clima: "limpo" }); assert.equal(await hora(), "dia"); assert.equal(mundo().periodo, "manha");
+  // mesa gravada antes: a hora narrada guardada à parte não se perde
+  db.prepare("UPDATE mesas SET cena3d = ? WHERE codigo = ?").run(JSON.stringify({ ...JSON.parse(db.prepare("SELECT cena3d FROM mesas WHERE codigo = ?").get(T.codigo).cena3d), hora: "noite", de: "manha" }), T.codigo); assert.equal(await hora(), "noite");
+  await narrar("Sigo", { narracao: "Ninguém responde.", onde: "rua" }); assert.equal(await hora(), "noite"); assert.equal(mundo().periodo, "noite");
 });
 test("CENA_3D=0 desliga o cenário; em combate a TV não recebe a cena", async () => {
   await narrar("Fora", { narracao: "Vocês voltam à superfície.", cena: "Clareira", onde: "floresta" }); assert.ok((await naTv()).mesa.cena3d);
