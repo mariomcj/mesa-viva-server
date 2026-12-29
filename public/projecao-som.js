@@ -87,18 +87,40 @@
   }
 
   // ── Narração ──
-  var MASCULINAS = /(daniel|felipe|ricardo|antonio|antônio|thiago|fabio|fábio|humberto|male|duarte|eduardo|francisco|nicolau|donato|julio|júlio|guy|davis|andrew|brian|christopher|eric|roger|steffan)/i;
-  function vozPara(idioma) {
-    if (!temVoz) return null;
-    var lang = idioma === 'en' ? 'en' : 'pt', regiao = idioma === 'en' ? 'en-us' : 'pt-br';
+  // vozes de homem pelo nome (Windows, Edge, Chrome, Android e Mac); "female" não conta como "male"
+  var MASCULINAS = /(daniel|felipe|ricardo|antonio|antônio|thiago|fabio|fábio|humberto|\bmale|#male|mascul|duarte|eduardo|francisco|nicolau|donato|julio|júlio|valerio|valério|cristiano|joaquim|-ptd-|-pte-|-ptc-|\bguy\b|\bdavid\b|\bmark\b|davis|andrew|brian|christopher|\beric\b|roger|steffan|\balex\b|\bfred\b|\baaron\b)/i;
+  var CHAVE_VOZ = 'mesaviva.projecao.voz', escolhida = {};               // a voz escolhida no menu, uma por idioma
+  try { var gv = JSON.parse(localStorage.getItem(CHAVE_VOZ) || 'null'); if (gv && typeof gv === 'object') ['pt', 'en'].forEach(function (k) { if (typeof gv[k] === 'string') escolhida[k] = gv[k]; }); } catch (e) {}
+  var linguaDe = function (v) { return String(v.lang || '').toLowerCase().replace('_', '-'); };
+  /** As vozes do navegador no idioma da mesa, da melhor para a pior: sotaque daqui, depois voz de homem, depois a mais natural. */
+  function vozes(idioma) {
+    if (!temVoz) return [];
+    var lang = idioma === 'en' ? 'en' : 'pt', regiao = idioma === 'en' ? 'en-us' : 'pt-br', vistas = {};
     var nota = function (v) {
-      var l = String(v.lang || '').toLowerCase().replace('_', '-'), n = String(v.name || '');
-      if (l.indexOf(lang) !== 0) return -1;
-      return (l === regiao ? 4 : 0) + (/natural|online|neural/i.test(n) ? 3 : /google/i.test(n) ? 2 : 0) + (MASCULINAS.test(n) ? 1 : 0);
+      var n = String(v.name || '');
+      return (linguaDe(v) === regiao ? 20 : 0) + (MASCULINAS.test(n) ? 10 : 0) + (/natural|online|neural/i.test(n) ? 3 : /google/i.test(n) ? 2 : 0);
     };
-    var melhor = null, nm = -1;
-    window.speechSynthesis.getVoices().forEach(function (v) { var x = nota(v); if (x > nm) { nm = x; melhor = v; } });
-    return melhor;
+    return window.speechSynthesis.getVoices().filter(function (v) { var n = String(v.name || ''); if (linguaDe(v).indexOf(lang) !== 0 || vistas[n]) return false; vistas[n] = 1; return true; })
+      .map(function (v, i) { return { v: v, n: nota(v), i: i }; }).sort(function (a, b) { return b.n - a.n || a.i - b.i; }).map(function (x) { return x.v; });
+  }
+  function vozPara(idioma) {
+    var l = vozes(idioma), quer = escolhida[idioma === 'en' ? 'en' : 'pt'];
+    return l.filter(function (v) { return v.name === quer; })[0] || l[0] || null;
+  }
+  /** Nome curto para o botão: "Microsoft Daniel - Portuguese (Brazil)" vira "Daniel". */
+  function nomeDaVoz(idioma) {
+    var v = vozPara(idioma); if (!v) return '';
+    var n = String(v.name).replace(/^(Microsoft|Google|Apple)\s+/i, '').replace(/\s+-\s+.*$/, '').replace(/\s*(Online|Desktop|\(Natural\))/gi, '').trim();
+    return (/^google/i.test(v.name) ? 'Google' : n || String(v.name)).slice(0, 22);
+  }
+  /** Passa para a próxima voz do navegador, guarda a escolha e diz uma frase com ela. */
+  function trocarVoz(idioma) {
+    var l = vozes(idioma); if (l.length < 2) return;
+    var prox = l[(l.indexOf(vozPara(idioma)) + 1) % l.length];
+    escolhida[idioma === 'en' ? 'en' : 'pt'] = prox.name;
+    try { localStorage.setItem(CHAVE_VOZ, JSON.stringify(escolhida)); } catch (e) {}
+    narrar(idioma === 'en' ? 'The torch goes out, and something breathes in the dark.' : 'A tocha se apaga, e alguma coisa respira no escuro.', idioma);
+    avisar();
   }
   /** Divide em frases curtas: o Chrome corta falas longas no meio. */
   function pedacos(texto) {
@@ -140,7 +162,7 @@
       try { window.speechSynthesis.speak(u); } catch (e) {}
     });
   }
-  if (temVoz) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = function () {}; } catch (e) {} }
+  if (temVoz) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = avisar; } catch (e) {} }
 
   // ── Liga e desliga ──
   function alternar(tipo) {
@@ -208,5 +230,6 @@
     aoMudar: function (f) { ouvintes.push(f); },
     golpe: golpe, saida: saida, atraso: atraso, chegada: chegada, doEfeito: doEfeito, GOLPES: GOLPES, VERSOES: VERSOES, FAIXAS: FAIXAS,
     ARQUIVOS: ARQUIVOS, pedacos: pedacos,
+    vozes: vozes, nomeDaVoz: nomeDaVoz, trocarVoz: trocarVoz,
   };
 })();

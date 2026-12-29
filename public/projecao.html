@@ -599,11 +599,11 @@
   <div id="somAviso" hidden></div>
   <div id="aviso3d" role="status" hidden></div>
   <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mundoBt" type="button" aria-pressed="false" hidden></button><button id="masmorraBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="vozBt" type="button" hidden></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mundoBt" type="button" aria-pressed="false" hidden></button><button id="masmorraBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
-<script src="/projecao-som.js?v=24f9ada3"></script>
+<script src="/projecao-som.js?v=2680cf7a"></script>
 <script src="/projecao-mundo.js?v=49b985cc"></script>
 <script>
 (function () {
@@ -700,6 +700,8 @@
       bt.disabled = !ok;
       bt.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    var voz = $('#vozBt'); voz.hidden = !SOM || !SOM.ligado('narracao') || SOM.vozes(idioma).length < 2;
+    if (!voz.hidden) { voz.textContent = tr('Voz: ', 'Voice: ') + SOM.nomeDaVoz(idioma); voz.title = tr('Troca a voz que lê a narração, entre as que este navegador tem', 'Changes the voice that reads the narration, among the ones this browser has'); }
     var aviso = $('#somAviso');
     var algum = SOM && ['efeitos', 'musica', 'narracao'].some(function (k) { return SOM.ligado(k); });
     aviso.hidden = !SOM || SOM.ativado() || !algum || $('#palco').hidden;
@@ -2261,6 +2263,7 @@
   $('#somEfeitos').addEventListener('click', function () { alternarSom('efeitos'); });
   $('#somMusica').addEventListener('click', function () { alternarSom('musica'); });
   $('#somNarracao').addEventListener('click', function () { alternarSom('narracao'); });
+  $('#vozBt').addEventListener('click', function () { if (SOM) { SOM.trocarVoz(idioma); mostrarBotoesUmPouco(); } });
   if (SOM) SOM.aoMudar(textoSom);
   // teclado e controle remoto: M = mapa deitado no combate e mapa do mundo fora dele, F = tela cheia, E = efeitos, S = música, N = narração; no mapa ampliado, A = ações e T = narrações; V = mapa 3D e L = névoa e luz do 3D; B = mostrar/ocultar os botões; P = prêmios da luta
   document.addEventListener('keydown', function (ev) {

@@ -11,7 +11,7 @@ const vm = require("vm");
 
 const PUBLIC = path.join(__dirname, "..", "public");
 
-function carregar({ guardado = null, comVoz = true } = {}) {
+function carregar({ guardado = null, comVoz = true, vozes = null, voz = null } = {}) {
   const tocados = [], falas = [], ouvintes = {};
   class Audio {
     constructor(src) { this.src = src; this.volume = 1; this.paused = true; this.loop = false; }
@@ -19,7 +19,7 @@ function carregar({ guardado = null, comVoz = true } = {}) {
     play() { this.paused = false; tocados.push(`${path.basename(this.src)}@${this.volume.toFixed(2)}`); return Promise.resolve(); }
     pause() { this.paused = true; }
   }
-  const loja = { "mesaviva.projecao.som": guardado };
+  const loja = { "mesaviva.projecao.som": guardado, "mesaviva.projecao.voz": voz };
   const janela = {
     Audio,
     localStorage: { getItem: (k) => loja[k] ?? null, setItem: (k, v) => { loja[k] = v; } },
@@ -27,7 +27,7 @@ function carregar({ guardado = null, comVoz = true } = {}) {
   };
   if (comVoz) {
     janela.SpeechSynthesisUtterance = function (t) { this.text = t; };
-    janela.speechSynthesis = { speaking: false, getVoices: () => [{ name: "Voz Feminina", lang: "pt-BR" }, { name: "Microsoft Antonio Online (Natural)", lang: "pt-BR" }, { name: "Guy", lang: "en-US" }],
+    janela.speechSynthesis = { speaking: false, getVoices: () => vozes || [{ name: "Voz Feminina", lang: "pt-BR" }, { name: "Microsoft Antonio Online (Natural)", lang: "pt-BR" }, { name: "Guy", lang: "en-US" }],
       speak: (u) => falas.push({ t: u.text, lang: u.lang, voz: u.voice?.name }), cancel: () => falas.push("cancelou") };
   }
   const documento = { addEventListener: (t, f) => { ouvintes[t] = f; } };
@@ -117,6 +117,21 @@ test("projeção com som: a música do combate é a do lugar da luta, e troca qu
   S.musica(false, "masmorra");
   S.musica(true, "lugar-estranho");
   assert.deepEqual(tocados, ["combate_floresta.ogg@0.22", "combate_masmorra.ogg@0.22", "combate_geral.ogg@0.22"]);
+});
+
+test("voz da narração: a de homem vem antes, com sotaque daqui, e a troca pelo menu fica guardada", () => {
+  const pt = (...n) => n.map((name) => ({ name, lang: /Portugal/.test(name) ? "pt-PT" : "pt-BR" }));
+  const primeira = (vozes, idioma = "pt") => carregar({ vozes }).S.vozes(idioma)[0]?.name;
+  assert.equal(primeira(pt("Google português do Brasil", "Microsoft Maria - Portuguese (Brazil)", "Microsoft Daniel - Portuguese (Brazil)")), "Microsoft Daniel - Portuguese (Brazil)", "Chrome no Windows");
+  assert.equal(primeira(pt("Microsoft Francisca Online (Natural) - Portuguese (Brazil)", "Microsoft Daniel - Portuguese (Brazil)", "Microsoft Antonio Online (Natural) - Portuguese (Brazil)")), "Microsoft Antonio Online (Natural) - Portuguese (Brazil)", "Edge");
+  assert.equal(primeira(pt("Microsoft Duarte Online (Natural) - Portuguese (Portugal)", "Google português do Brasil")), "Google português do Brasil", "o sotaque daqui pesa mais");
+  assert.equal(primeira([{ name: "Portuguese female", lang: "pt-BR" }, { name: "Portuguese male", lang: "pt_BR" }]), "Portuguese male");
+  assert.equal(primeira([{ name: "Google US English", lang: "en-US" }, { name: "Microsoft David - English (United States)", lang: "en-US" }], "en"), "Microsoft David - English (United States)");
+  assert.equal(primeira([{ name: "Guy", lang: "en-US" }]), undefined);
+  const vozes = pt("Microsoft Maria - Portuguese (Brazil)", "Microsoft Daniel - Portuguese (Brazil)"), { S, falas, loja, clicar } = carregar({ vozes }); clicar();
+  assert.equal(S.nomeDaVoz("pt"), "Daniel"); S.trocarVoz("pt"); assert.equal(S.nomeDaVoz("pt"), "Maria"); assert.equal(falas.at(-1).voz, vozes[0].name, "diz uma frase com a voz nova");
+  assert.equal(carregar({ vozes, voz: loja["mesaviva.projecao.voz"] }).S.nomeDaVoz("pt"), "Maria"); assert.equal(carregar({ vozes: vozes.slice(1), voz: loja["mesaviva.projecao.voz"] }).S.nomeDaVoz("pt"), "Daniel", "a voz guardada sumiu: volta à melhor");
+  S.trocarVoz("pt"); assert.equal(S.nomeDaVoz("pt"), "Daniel");
 });
 
 test("o endereço do projecao-som.js leva a versão do conteúdo (o Cloudflare guarda por horas)", () => {
