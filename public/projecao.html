@@ -153,6 +153,13 @@
   #mundo.semImagem canvas { visibility: hidden; }
   #mundo .mundoNome { position: absolute; left: calc(var(--u) * 1.2); top: calc(var(--u) * .9); padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: rgba(17,21,24,.82); color: var(--ambar); font-size: calc(var(--u) * 1.3); }
   #palco.grupoDuplo #mundo { right: calc(var(--u) * 48); }
+  /* ── Masmorra em 3D: no lugar do mapa do mundo enquanto o grupo está lá dentro ── */
+  #masmorra { position: absolute; left: calc(var(--u) * 2.4); right: calc(var(--u) * 31); top: calc(var(--u) * 10); bottom: calc(var(--alturaBaixo, 30vh) + var(--u) * 3.4); overflow: hidden;
+    border-radius: calc(var(--u) * 1.2); border: 2px solid var(--linha); background: #000; box-shadow: 0 10px 40px rgba(0,0,0,.45); opacity: 0; transition: opacity .8s ease; }
+  #masmorra.mostra { opacity: 1; }
+  #masmorra .m3Rot i { display: none; }
+  #masmorra .masNome { position: absolute; z-index: 2; left: calc(var(--u) * 1.2); top: calc(var(--u) * .9); padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: rgba(17,21,24,.82); color: var(--ambar); font-size: calc(var(--u) * 1.3); }
+  #palco.grupoDuplo #masmorra { right: calc(var(--u) * 48); }
 
   /* ── Tabuleiro ── */
   #arena { position: absolute; left: var(--m); right: calc(var(--lat) + var(--m) * 2); top: calc(var(--u) * 9.6); bottom: calc(var(--u) * 2); display: flex; align-items: center; justify-content: center; }
@@ -465,7 +472,7 @@
     #palco.batalha #grupo { grid-template-columns: 1fr 1fr; }
     #palco.batalha #rolagem { justify-content: center; padding-right: calc(var(--u) * 2.4); background: rgba(0,0,0,.42); } #palco.batalha #rolagem .rCaixa { width: min(88vw, calc(var(--u) * 52)); }
     #palco.mapaGrande #arena { bottom: calc(var(--u) * 1); }
-    #palco #mundo { right: calc(var(--u) * 2.4); bottom: 58vh; }
+    #palco #mundo, #palco #masmorra { right: calc(var(--u) * 2.4); bottom: 58vh; }
   }
 </style>
 </head>
@@ -493,6 +500,7 @@
     <div id="cantoMesa"><span id="ponto"></span><span id="tMesa"></span> <b id="codMesa"></b></div>
   </div>
   <div id="mundo" role="img" hidden></div>
+  <div id="masmorra" role="img" hidden><div class="masNome"></div></div>
   <div id="ordem" hidden></div>
   <div id="arena" hidden><div id="arena3d"></div><div id="tabuleiro"><div id="grade"></div><div id="fx"></div></div></div>
   <div id="placaVez"></div>
@@ -517,7 +525,7 @@
   <div id="somAviso" hidden></div>
   <div id="aviso3d" role="status" hidden></div>
   <button id="menuBt" type="button" aria-expanded="false" aria-controls="botoes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span id="menuNome"></span></button>
-  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mundoBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
+  <div id="botoes"><button id="somEfeitos" type="button" aria-pressed="false"></button><button id="somMusica" type="button" aria-pressed="false"></button><button id="somNarracao" type="button" aria-pressed="false"></button><button id="chatAcoesBt" type="button" aria-pressed="false" hidden></button><button id="chatNarrBt" type="button" aria-pressed="false" hidden></button><button id="mundoBt" type="button" aria-pressed="false" hidden></button><button id="masmorraBt" type="button" aria-pressed="false" hidden></button><button id="mapaGrande" type="button" aria-pressed="false" hidden></button><button id="vista3dBt" type="button" aria-pressed="false" hidden></button><button id="efeitos3dBt" type="button" aria-pressed="false" hidden></button><button id="premiosBt" type="button" hidden></button><button id="telaCheia" type="button"></button><div id="controleDica" class="controle" hidden></div></div>
 </div>
 
 <script src="/projecao-golpe.js"></script>
@@ -662,7 +670,7 @@
     $('#retratoVez').textContent = ''; delete $('#retratoVez').dataset.url;
     ['#chatAcoes', '#chatNarr'].forEach(function (s) { var c = $(s); c.textContent = ''; c._vistos = null; delete c.dataset.ids; });
     if (SOM) { SOM.calar(); SOM.musica(false); }
-    limparTabuleiro();
+    limparTabuleiro(); fecharMasmorra();
   }
 
   function novaSessao() {
@@ -851,13 +859,50 @@
         mundoTimer = setTimeout(function () { mundoBreve = false; mostrarMundo(); }, 12000);
       }
     }
-    textoMundo(); mostrarMundo();
+    arrumarMasmorra(e); textoMundo(); mostrarMundo();
   }
   function mostrarMundo() {
-    var c = $('#mundo'), sim = !$('#mundoBt').hidden && (mundoLigado || mundoBreve);
+    var c = $('#mundo'), sim = !$('#mundoBt').hidden && !$('#masmorra').classList.contains('mostra') && (mundoLigado || mundoBreve);
     if (!mundoTv) return;
     if (sim) { c.hidden = false; mundoTv.visivel(true); requestAnimationFrame(function () { c.classList.add('mostra'); }); }
     else { c.classList.remove('mostra'); c.hidden = true; mundoTv.visivel(false); }
+  }
+  /**
+   * Masmorra em 3D (masmorra.js no servidor): dentro de um lugar fechado, as salas já visitadas tomam o lugar do mapa do mundo.
+   * Só há um mapa 3D aberto por vez: o do combate é solto quando este abre, e este quando a luta começa.
+   */
+  var GUARDA_MASMORRA = 'mesaviva.projecao.masmorra', masmorraLigada = true, masmorraFalhou = false, MM = null, masPronta = false, masDados = null;
+  try { masmorraLigada = localStorage.getItem(GUARDA_MASMORRA) !== '0'; } catch (e) {}
+  function arrumarMasmorra(e) {
+    masDados = e.mesa.fase === 'jogo' && !e.combate && e.mesa.masmorra ? { m: e.mesa.masmorra, fichas: e.fichas } : null;
+    var b = $('#masmorraBt'); b.hidden = !masDados || masmorraFalhou;
+    b.textContent = masmorraLigada ? tr('Masmorra 3D ligada', '3D dungeon on') : tr('Masmorra 3D desligada', '3D dungeon off');
+    b.title = tr('Mostra as salas por onde o grupo passou (tecla D). Desligada, fica o mapa do mundo.', 'Shows the rooms the party has been through (key D). When off, the world map stays.');
+    b.setAttribute('aria-pressed', masmorraLigada ? 'true' : 'false');
+    if (!masDados || !masmorraLigada || masmorraFalhou) { fecharMasmorra(); return; }
+    var titulo = masDados.m.lugar + ' · ' + masDados.m.nome; $('#masmorra .masNome').textContent = titulo; $('#masmorra').setAttribute('aria-label', titulo);
+    if (!window.Mapa3D) { baixar3d(function (ok) { if (!ok) masmorraFalhou = true; if (mostrado) arrumarMundo(mostrado); }); return; }
+    if (!window.Mapa3D.pode()) { masmorraFalhou = true; b.hidden = true; return; }
+    if (!MM) {
+      if (M3) { M3.soltar(); M3 = null; m3Pronto = false; }
+      var eu = null; $('#masmorra').hidden = false; masPronta = false;
+      try {
+        eu = window.Mapa3D.criar($('#masmorra'), { calmo: reduzirMovimento(), efeitos: ambiente3d,
+          aoPronto: function () { if (eu !== MM) return; masPronta = true; $('#masmorra').classList.add('mostra'); mostrarMundo(); },
+          aoFalhar: function () { if (eu !== MM) return; masmorraFalhou = true; $('#masmorraBt').hidden = true; fecharMasmorra(); mostrarMundo(); } });
+      } catch (x) { if (window.console) console.error(x); masmorraFalhou = true; b.hidden = true; $('#masmorra').hidden = true; return; }
+      MM = eu;
+    }
+    MM.estado(window.Mapa3D.masmorra(masDados.m, masDados.fichas));
+  }
+  function fecharMasmorra() {
+    var c = $('#masmorra'); c.classList.remove('mostra'); c.hidden = true; masPronta = false;
+    if (MM) { var velho = MM; MM = null; try { velho.soltar(); } catch (e) {} }
+  }
+  function alternarMasmorra() {
+    masmorraLigada = !masmorraLigada;
+    try { localStorage.setItem(GUARDA_MASMORRA, masmorraLigada ? '1' : '0'); } catch (e) {}
+    if (mostrado) { arrumarMundo(mostrado); if (!mostrado.combate) $('#efeitos3dBt').hidden = !MM; } mostrarBotoesUmPouco();
   }
   function textoMundo() {
     var b = $('#mundoBt');
@@ -1088,7 +1133,7 @@
   }
   /** Liga, desliga e alimenta o mapa 3D a cada estado desenhado. */
   function arrumar3d(emBatalha) {
-    $('#vista3dBt').hidden = !emBatalha; $('#efeitos3dBt').hidden = !emBatalha || !vista3d;
+    $('#vista3dBt').hidden = !emBatalha; $('#efeitos3dBt').hidden = !(emBatalha && vista3d) && !MM;
     if (!emBatalha || !vista3d) {
       var estava = $('#arena').classList.contains('em3d');
       $('#arena').classList.remove('em3d'); if (!vista3d || !M3 || !m3Pronto) aviso3d('');
@@ -1100,15 +1145,19 @@
     ligar3d();
   }
   function mostrar3d() { aviso3d(''); $('#arena').classList.add('em3d'); ajustarTabuleiro(); }
+  /** Baixa o mapa 3D uma vez só; quem pedir enquanto ele vem também é avisado. */
+  var m3Espera = [];
+  function baixar3d(f) {
+    m3Espera.push(f); if (m3Script) return;
+    var fim = function () { var l = m3Espera; m3Espera = []; m3Script = null; l.forEach(function (g) { g(!!window.Mapa3D); }); };
+    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=a1003065'; m3Script.onload = m3Script.onerror = fim;
+    document.head.appendChild(m3Script);
+  }
   function ligar3d() {
     if (M3) return;
     if (!window.Mapa3D) {
-      if (m3Script) return;
       aviso3d(tr('Carregando o mapa 3D…', 'Loading the 3D map…'));
-      m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=088dfe7c';
-      m3Script.onload = function () { m3Script = null; if (window.Mapa3D) arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); else falhar3d('carga'); };
-      m3Script.onerror = function () { m3Script = null; falhar3d('carga'); };
-      document.head.appendChild(m3Script);
+      baixar3d(function (ok) { if (ok) arrumar3d(!!(mostrado && mostrado.combate && mostrado.combate.mapa)); else falhar3d('carga'); });
       return;
     }
     if (!window.Mapa3D.pode()) { falhar3d('semWebgl'); return; }
@@ -1144,7 +1193,7 @@
   function alternarAmbiente3d() {
     ambiente3d = !ambiente3d;
     try { localStorage.setItem(GUARDA_AMB3D, ambiente3d ? '1' : '0'); } catch (e) {}
-    texto3d(); if (M3) M3.efeitos(ambiente3d); mostrarBotoesUmPouco();
+    texto3d(); if (M3) M3.efeitos(ambiente3d); if (MM) MM.efeitos(ambiente3d); mostrarBotoesUmPouco();
   }
   function mostrarBotoesUmPouco() {
     $('#botoes').classList.add('mostra'); clearTimeout(alternarMapaGrande.timer);
@@ -2103,6 +2152,7 @@
   $('#menuBt').addEventListener('click', function () { alternarMenu(); });
   $('#mapaGrande').addEventListener('click', alternarMapaGrande);
   $('#mundoBt').addEventListener('click', alternarMundo);
+  $('#masmorraBt').addEventListener('click', alternarMasmorra);
   $('#vista3dBt').addEventListener('click', alternar3d);
   $('#efeitos3dBt').addEventListener('click', alternarAmbiente3d);
   $('#chatAcoesBt').addEventListener('click', function () { alternarChat('acoes'); });
@@ -2121,6 +2171,7 @@
     if ((k === 'goback' || k === 'browserback') && $('#botoes').classList.contains('aberto')) { ev.preventDefault(); alternarMenu(false); return; }
     if (k === 'm' && !$('#mapaGrande').hidden) { ev.preventDefault(); alternarMapaGrande(); }
     else if (k === 'm' && !$('#mundoBt').hidden) { ev.preventDefault(); alternarMundo(); }
+    else if (k === 'd' && !$('#masmorraBt').hidden) { ev.preventDefault(); alternarMasmorra(); }
     else if (k === 'v' && !$('#vista3dBt').hidden) { ev.preventDefault(); alternar3d(); }
     else if (k === 'l' && !$('#efeitos3dBt').hidden) { ev.preventDefault(); alternarAmbiente3d(); }
     else if (k === 'f') { ev.preventDefault(); alternarTelaCheia(); }

@@ -3,7 +3,7 @@
 import './antigos.js';
 import * as THREE from 'three';
 import { Personagem, carregar, imagensProntas, comArte, soltarArte, GOLPE_DA_ARMA } from './modelos.js';
-import { CLIMAS, criarClima } from './clima.js';
+import { CLIMAS, criarClima, U as UC } from './clima.js';
 import { carregarCenario, cenarioPronto, montarMapa, vista3d } from './cenario.js';
 import { criarEfeitos } from './efeitos.js';
 import { criarChao } from './chao.js';
@@ -12,6 +12,7 @@ import { Criatura } from './criaturas.js';
 import { criarToque } from './toque.js';
 import { criarPrevia } from './previa.js';
 import { Companheiro, temCompanheiro } from './companheiro.js';
+import { LUZ, criarLuz, estadoDaMasmorra } from './masmorra.js';
 import { andarAura, ligarAura, RARIDADE } from './aura.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
@@ -60,7 +61,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     const s = new THREE.Mesh(sombraGeo, sombraMat); s.position.y = .01; s.scale.setScalar(p.p.larg * Math.min(1.4, Math.max(.8, p.p.alt * escala / 1.3))); g.add(s); g.position.copy(mapa.pes(f.x, f.y)); cena.add(g);
     const rot = document.createElement('div'), nome = document.createElement('span'), barra = document.createElement('i'), v = document.createElement('b'); rot.className = 'm3Rot ' + (heroi ? 'pj' : 'ini'); nome.textContent = f.nome; barra.append(v); rot.append(nome, barra); rotulos.append(rot);
     const e = { id: f.id, nome: f.nome, heroi, cfg, chave: JSON.stringify(f.figura || null), p, g, s, rot, barra: v, x: f.x, y: f.y, pv: f.pv, pvMax: f.pvMax, alt: p.p.alt * (cfg ? escala : 1), fila: Promise.resolve(), morto: 0, fogo: 0, opaco: 1 };
-    p.virar(0, heroi ? -1 : 1); p.angulo = p.alvoAngulo; if (cfg && f.figura?.prefere === 'distancia' && cfg.longe) p.empunhar3(cfg.longe); p.caido = f.pv <= 0; if (p.caido) { p.tq = 9; if (!heroi) { e.morto = 9; g.visible = false; } } detalhar(e); return e;
+    p.virar(0, heroi && !mapa.planta ? -1 : 1); p.angulo = p.alvoAngulo; if (cfg && f.figura?.prefere === 'distancia' && cfg.longe) p.empunhar3(cfg.longe); p.caido = f.pv <= 0; if (p.caido) { p.tq = 9; if (!heroi) { e.morto = 9; g.visible = false; } } detalhar(e); return e;
   }
   /** Põe, troca ou tira o companheiro de quem joga, conforme a ficha. */
   function acompanhar(e, d) {
@@ -70,14 +71,14 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   function sumir(e) { gente.delete(e.id); e.c?.soltar(); cena.remove(e.g); e.p.soltar(); e.rot.remove(); }
   /** Caminho mais curto até a casa; sem caminho (empurrão, teletransporte), vai em linha reta. */
   function caminho(e, x, y, perto = 0) {
-    const k = (a, b) => b * mapa.C + a, custo = new Map([[k(e.x, e.y), 0]]), de = new Map(), fila = [[0, e.x, e.y]], ocupada = new Set([...gente.values()].filter((o) => o !== e && !o.p.caido).map((o) => k(o.x, o.y)));
+    const k = (a, b) => b * mapa.C + a, custo = new Map([[k(e.x, e.y), 0]]), de = new Map(), fila = [[0, e.x, e.y]], ocupada = new Set((mapa.planta ? [] : [...gente.values()]).filter((o) => o !== e && !o.p.caido).map((o) => k(o.x, o.y)));
     while (fila.length) { fila.sort((a, b) => b[0] - a[0]); const [c, a, b] = fila.pop(); if (c > custo.get(k(a, b))) continue; if (Math.max(Math.abs(a - x), Math.abs(b - y)) <= perto) { const l = []; let q = k(a, b); while (de.has(q)) { l.unshift([q % mapa.C, Math.floor(q / mapa.C)]); q = de.get(q); } return l; }
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const m = a + dx, n = b + dy; if (!dentro(m, n) || mapa.custo(m, n) === Infinity || (ocupada.has(k(m, n)) && !(m === x && n === y && !perto))) continue; if (dx && dy && (mapa.custo(m, b) === Infinity || mapa.custo(a, n) === Infinity)) continue; const s = c + mapa.custo(m, n) + (dx && dy ? .01 : 0); if (s < (custo.get(k(m, n)) ?? Infinity)) { custo.set(k(m, n), s); de.set(k(m, n), k(a, b)); fila.push([s, m, n]); } } }
     return null;
   }
   async function andar(e, x, y) {
-    if ((e.x === x && e.y === y) || !dentro(x, y)) return; const l = e.p.caido ? null : caminho(e, x, y), passos = l && l.length ? l : [[x, y]], total = passos.length, pressa = Math.min(1, 7 / Math.max(1, total)); e.p.andando = e.p.caido ? 0 : 1;
-    for (const [a, b] of passos) { const de = e.g.position.clone(), ate = mapa.pes(a, b); if (!e.p.caido) e.p.virar(ate.x - de.x, ate.z - de.z); e.x = a; e.y = b; if (chao.tipoEm(a, b) === 'fogo' && comEfeitos) e.fogo = Math.max(e.fogo, .5); await fx.anima(Math.max(.05, Math.min(1.1, de.distanceTo(ate) * .26 * (mapa.custo(a, b) > 1 ? 1.25 : 1) * pressa)), (f) => e.g.position.lerpVectors(de, ate, f)); if (!gente.has(e.id)) return; }
+    if ((e.x === x && e.y === y) || !dentro(x, y)) return; const l = e.p.caido ? null : caminho(e, x, y), passos = l && l.length ? l : [[x, y]], total = passos.length, pressa = Math.min(1, (mapa.planta ? 24 : 7) / Math.max(1, total)); e.p.andando = e.p.caido ? 0 : 1;
+    for (const [a, b] of passos) { if (!dentro(a, b)) return; const de = e.g.position.clone(), ate = mapa.pes(a, b); if (!e.p.caido) e.p.virar(ate.x - de.x, ate.z - de.z); e.x = a; e.y = b; if (chao.tipoEm(a, b) === 'fogo' && comEfeitos) e.fogo = Math.max(e.fogo, .5); await fx.anima(Math.max(.05, Math.min(1.1, de.distanceTo(ate) * .26 * (mapa.custo(a, b) > 1 ? 1.25 : 1) * pressa)), (f) => e.g.position.lerpVectors(de, ate, f)); if (!gente.has(e.id)) return; }
     e.p.andando = 0;
   }
   const emFila = (e, f) => (e.fila = e.fila.then(f).catch((x) => console.error(x)));
@@ -85,23 +86,44 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   const alturaDe = (e, k) => { const v = e.g.position.clone(); v.y += e.p.caido ? .25 : e.alt * k; return v; }, peito = (e) => alturaDe(e, .62), topo = (e) => alturaDe(e, 1.06);
 
   // ── estado da mesa ──
-  function limparMapa(d) { const l = (Array.isArray(d.terreno) ? d.terreno : []).filter((t) => t && TIPOS.includes(t.tipo)).map((t) => ({ tipo: t.tipo, nome: String(t.nome || t.tipo), x: inteiro(t.x), y: inteiro(t.y), l: Math.max(1, inteiro(t.l, 1)), a: Math.max(1, inteiro(t.a, 1)) })); return { colunas: Math.min(40, Math.max(3, inteiro(d.colunas, 10))), linhas: Math.min(40, Math.max(3, inteiro(d.linhas, 14))), descricao: String(d.descricao || ''), lugar: d.lugar, terreno: l }; }
+  // ── masmorra fora do combate: a planta cresce a cada sala, mas o grupo e a câmera continuam de onde estavam ──
+  let base = '', luz = null, vistas = new Set(), salaAlvo = null; const foco = V(), focoAlvo = V(), tochasVivas = [];
+  function luzesDaMasmorra(liga) { if (liga && !tochasVivas.length) for (let i = 0; i < (leve ? 2 : 4); i++) { const l = new THREE.PointLight('#ff9242', 0, 7, 1.6); tochasVivas.push(l); cena.add(l); } for (const l of tochasVivas) l.visible = liga; }
+  function vestirMasmorra(e, novo) {
+    const de = !novo && luz ? luz.dados().slice() : null; luz?.t.dispose(); if (novo) { vistas = new Set(e.mapa.planta.salas.map((s) => s.id)); }
+    luz = criarLuz(e.mapa.planta, vistas); luz.copiar(de); LUZ.uLuz.value = luz.t; LUZ.uLuzT.value.set(...luz.tamanho); luzesDaMasmorra(true);
+    sol.shadow.camera.left = sol.shadow.camera.bottom = -13; sol.shadow.camera.right = sol.shadow.camera.top = 13; sol.shadow.camera.updateProjectionMatrix();
+  }
+  const meioDaSala = (s) => mapa.centro(s.x, s.y).add(V((s.l - 1) / 2, 0, (s.a - 1) / 2));
+  /** A cada quadro: a câmera vai com quem está na frente, a luz acende onde o grupo pisa e as tochas perto dele iluminam de verdade. */
+  function passear(dt, ja) {
+    const l = [...gente.values()], guia = l[0]; if (!guia || !salaAlvo) return; const c = mapa.casa(guia.g.position); luz.mirar(c.x, c.y); luz.andar(dt, ja);
+    const s = mapa.planta.salaEm(c.x, c.y); focoAlvo.copy(guia.g.position); if (s && s.id === salaAlvo.id) focoAlvo.lerp(meioDaSala(s), guia.p.andando ? .5 : .85); focoAlvo.y = 0; foco.lerp(focoAlvo, ja || calmo ? 1 : 1 - Math.exp(-dt * 2.2));
+    const perto = mapa.chamas.map((f) => [f, f.p.distanceToSquared(foco)]).filter((x) => x[0].forca && x[1] < 130 && acesa(x[0]) > .5).sort((a, b) => a[1] - b[1]);
+    tochasVivas.forEach((t, i) => { const f = perto[i]?.[0]; if (!f) { t.intensity *= .9; return; } if (t.dona !== f) { t.dona = f; t.intensity = 0; t.position.copy(f.p); t.position.y += .45; } const q = f.forca * .8 * mapa.fogo * (calmo ? 1 : 1 + Math.sin(tempo * 11 + f.s) * .1); t.intensity += (q - t.intensity) * Math.min(1, dt * 4 + (ja ? 1 : 0)); });
+    cam.inc = .92; cam.az = 0; const h = 10.6, w = 14, k = Math.tan(camera.fov * PI / 360); cam.d = Math.max(h / (2 * k) * .92, w / (2 * k * camera.aspect));
+  }
+  const acesa = (f) => { const c = mapa.casa(f.p); return luz.em(c.x, c.y); };
+
+  function limparMapa(d) { const l = (Array.isArray(d.terreno) ? d.terreno : []).filter((t) => t && TIPOS.includes(t.tipo)).map((t) => ({ tipo: t.tipo, nome: String(t.nome || t.tipo), x: inteiro(t.x), y: inteiro(t.y), l: Math.max(1, inteiro(t.l, 1)), a: Math.max(1, inteiro(t.a, 1)) })); return { colunas: Math.min(40, Math.max(3, inteiro(d.colunas, 10))), linhas: Math.min(40, Math.max(3, inteiro(d.linhas, 14))), descricao: String(d.descricao || ''), lugar: d.lugar, terreno: l, ...(d.planta ? { planta: d.planta, colunas: d.planta.C, linhas: d.planta.L } : {}) }; }
   function estado(e) { ultimo = e; if (pronto && !morto) desenhar(e); }
   function desenhar(e) {
     if (!e) return;
     if (e.chave !== qualMapa) {
-      fx.limpar(); for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; cheio = e.figuras.length > 8; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0);
+      const planta = e.mapa.planta, continua = !!planta && e.base === base; base = planta ? e.base : '';
+      if (!continua) fx.limpar(); if (!continua) for (const f of [...gente.values()]) sumir(f); for (const k of marcas.splice(0)) { cena.remove(k.o); k.o.dispose(); k.o.material.dispose(); } if (mapa) mapa.soltar(); qualMapa = e.chave; cheio = e.figuras.length > 8; olhar = null; alvo = null; cam.zoom = mao.zoom = 1; mao.c.set(0, 0, 0); sol.target.position.set(0, 0, 0); sol.target.updateMatrixWorld();
       mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3)))));
-      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); chao.mapa(mapa); medir(); toque?.mapaNovo();
+      const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); if (planta) vestirMasmorra(e, !continua); else { luzesDaMasmorra(false); luz?.t.dispose(); luz = null; } chao.mapa(mapa); medir(); toque?.mapaNovo(); primeira = !continua;
     }
+    salaAlvo = mapa.planta ? e.sala : null;
     const c = !comEfeitos ? 'limpo' : CLIMAS[mapa.lugar][e.clima] ? e.clima : Object.keys(CLIMAS[mapa.lugar])[0]; if (c !== mapa.usando) { mapa.usando = c; clima.usar(mapa, c); }
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
-    const vistos = new Set();
+    const vistos = new Set(); let saem = 0;
     for (const f of e.figuras) {
       vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(comArte(cfg, visual())); if (a === cfg.longe) q.p.empunhar3(a); detalhar(q); } }
       if (!q) { q = nascer(f); gente.set(f.id, q); } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
-      if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y)); }
+      if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; const espera = mapa.planta ? saem++ * .34 : 0; emFila(q, async () => { if (espera) await fx.espera(espera); await andar(q, f.x, f.y); if (mapa.planta && gente.has(q.id)) q.p.virar(((f.x * 7 + f.y * 3) % 5 - 2) * .25, 1); }); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
       const cai = f.pv <= 0; if (cai !== q.p.caido) { q.p.caido = cai; if (!cai) { q.morto = 0; q.g.visible = true; q.g.position.copy(mapa.pes(q.x, q.y)); } }
       q.rot.classList.toggle('vez', f.id === vez && !cai); toque?.vestir(q);
@@ -235,16 +257,16 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     if (++vistos > 40 && cru < 1) { lentos = cru > (nivel > 2 ? .11 : .045) ? lentos + 1 : Math.max(0, lentos - 1.5); if (lentos > 50) aliviar(); }
     try { passo(dt); } catch (e) { console.error(e); if (++parou > 20) aoFalhar('erro'); }
   }
-  const olhoAlvo = V();
+  const olhoAlvo = V(); let primeira = false;
   /** De perto, o centro da atenção vai para o meio do espaço livre. */
   function mirarCamera(zoom, c) { const k = Math.min(1, (zoom - 1) / .45), lx = (reserva.r - reserva.l) / 2, ly = (reserva.b - reserva.t) / 2; camera.setViewOffset(larg, alt, cam.cx + (lx - cam.cx) * k, cam.cy + (ly - cam.cy) * k, larg, alt); posicionar(cam.d / zoom, c); }
   function passo(dt) {
-    fx.atualizar(dt); medir(); andarAura(tempo, calmo);
+    fx.atualizar(dt); medir(); andarAura(tempo, calmo); if (mapa.planta) { passear(dt, primeira); primeira = false; }
     const m = calmo && leve ? 1 : 1 - Math.exp(-dt * 4.5), mostra = olhar && !calmo; zoomQuer = mostra ? Math.max(1.45, Math.min(mao.zoom, 2.2)) : mao.zoom;
     if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
-    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
+    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); if (mapa.planta) { camera.clearViewOffset(); posicionar(cam.d, foco); } else mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
     const daVez = gente.get(vez), guia = daVez?.heroi && !daVez.p.caido ? daVez : [...gente.values()].find((e) => e.heroi && !e.p.caido);
-    clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); chao.atualizar(dt, calmo);
+    clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); if (mapa.planta) { ambiente.intensity *= 2.1; UC.uAmb.value.x *= .3; lanterna.intensity *= .4; sol.position.add(foco); sol.target.position.copy(foco); sol.target.updateMatrixWorld(); for (const f of mapa.chamas) { const q = acesa(f); f.g.visible = q > .12; f.h.material.opacity *= Math.min(1, q * 1.3); } } chao.atualizar(dt, calmo);
     for (let i = marcas.length - 1; i >= 0; i--) { const q = marcas[i]; q.t += dt; q.o.material.opacity = Math.min(1, q.t / .15, Math.max(0, (q.dur - q.t) / .35)) * (.42 + (calmo ? 0 : Math.sin(q.t * 7) * .1)); if (q.t >= q.dur) { cena.remove(q.o); q.o.dispose(); q.o.material.dispose(); marcas.splice(i, 1); } }
     for (const e of gente.values()) {
       if (e.p.caido && !e.heroi) { e.morto += dt; if (e.morto > 2.4) e.g.position.y -= dt * .7; e.g.visible = e.morto < 4.6; }
@@ -282,4 +304,4 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     // para os testes
     teste: { toque, mao, gente, cena, camera, render, chao, fx, cam, passo, get mapa() { return mapa; }, get nivel() { return nivel; } } };
 }
-window.Mapa3D = { pode, criar, previa: criarPrevia };
+window.Mapa3D = { pode, criar, previa: criarPrevia, masmorra: estadoDaMasmorra };

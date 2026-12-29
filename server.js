@@ -71,6 +71,7 @@ const db = new Database(DB_PATH);
 const IC = require("./icones");
 const ENC = require("./encontros");
 const MUN = require("./mapa-mundo");
+const MAS = require("./masmorra");
 /** Ícones de inimigos por tipo e tema, gerados uma vez e reaproveitados por todas as mesas (icones.js). */
 const ICONES = IC.criarIcones({
   db,
@@ -98,6 +99,8 @@ M.acrescentarAoContexto((mesa, fichas, recentes) => {
 });
 // Fora do combate: onde o grupo está no mapa do mundo e para onde dá para ir (mapa-mundo.js)
 M.acrescentarAoContexto((mesa, fichas) => (mesa?.combate && mesa.combate !== "null" ? "" : MUN.bloco(mesa, nivelDoGrupo((fichas || []).filter(Boolean)))));
+// Dentro de uma masmorra: a sala atual, as saídas e o que há nelas (masmorra.js)
+M.acrescentarAoContexto((mesa) => { if (mesa?.combate && mesa.combate !== "null") return ""; try { return MAS.bloco(mesa); } catch (e) { console.error("[masmorra]", e.message); return ""; } });
 const nivelDoGrupo = (fichas) => Math.max(1, Math.round(fichas.reduce((s, f) => s + (Number(f?.nivel) || 1), 0) / Math.max(1, fichas.length)));
 /** Lutas da mesa ([{ n, tipos }], da mais antiga para a mais nova). Mesa de antes desta memória: as criaturas do bestiário dela. */
 function lutasDaMesa(mesa) {
@@ -167,6 +170,7 @@ try { db.exec("ALTER TABLE mesas ADD COLUMN ultimaNarrativa INTEGER DEFAULT 0");
 try { db.exec("ALTER TABLE mesas ADD COLUMN fundo TEXT DEFAULT ''"); } catch (e) {}
 try { db.exec("ALTER TABLE mesas ADD COLUMN lutas TEXT"); } catch (e) {}   // espécies das últimas lutas (encontros.js)
 const VG = MUN.instalar({ db, salvarMesa });                                                // o grupo no mapa do mundo (coluna viagem)
+const MSM = MAS.instalar({ db, salvarMesa });                                               // salas e corredores do lugar fechado (coluna masmorra)
 try { db.exec("CREATE TABLE IF NOT EXISTS reacoes (codigo TEXT NOT NULL, logId INTEGER NOT NULL, uid TEXT NOT NULL, tipo TEXT NOT NULL, PRIMARY KEY (codigo, logId, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS sessoes (codigo TEXT NOT NULL, uid TEXT NOT NULL, resumo TEXT DEFAULT '', criadaEm INTEGER DEFAULT (strftime('%s','now')*1000), PRIMARY KEY (codigo, uid))"); } catch (e) {}
 try { db.exec("CREATE TABLE IF NOT EXISTS usuarios (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL, criadoEm INTEGER NOT NULL)"); } catch (e) {}
@@ -387,7 +391,7 @@ function carregar(codigo, uid, { sistema = false } = {}) {
 }
 
 const COLUNAS_MESA = new Set(["fase", "tom", "vetos", "qualidade", "cdVisivel", "cena", "resumo", "combate", "rolagem", "processando", "inicio", "ultimaNarrativa", "fundo",
-  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas", "viagem"]);
+  "tema", "duracao", "desejos", "arco", "arcoAjustes", "ato", "arcoConcluido", "atoInicio", "dia", "diaNarr", "elementos", "idioma", "aventura", "saque", "bestiario", "epilogo", "mundo", "votacaoGrupo", "trocas", "iaAusente", "iaAusenteMin", "dadosReais", "veterano", "fogoAmigo", "mercado", "testesMorte", "lutas", "viagem", "masmorra"]);
 function salvarMesa(codigo, campos) {
   const c = campos.combate;
   const gravaCombate = "combate" in campos;
@@ -828,7 +832,7 @@ app.post("/api/reiniciar-mesa", authMw, (req, res) => {
     }
     // tema, duração e rumo da história ficam; o arco é apagado e será criado de novo no próximo começo
     salvarMesa(codigo, { fase: "lobby", combate: null, rolagem: null, processando: null, resumo: "", inicio: null, cena: "", fundo: "",
-      arco: null, arcoAjustes: [], ato: 1, arcoConcluido: 0, atoInicio: 0, dia: 1, diaNarr: 0, elementos: [] });
+      arco: null, arcoAjustes: [], ato: 1, arcoConcluido: 0, atoInicio: 0, dia: 1, diaNarr: 0, elementos: [], masmorra: null });
   })();
   NV.aoReiniciar(codigo);
   MH.aoReiniciar(codigo);
@@ -2309,6 +2313,7 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { Object.assign(mesa, VC ? VC.paraMesa(codigo, req.uid, mesa.dono) : { videos: [], ofertaVideo: null }); } catch (e) { mesa.videos = []; mesa.ofertaVideo = null; }
   try { mesa.cartoes = PR ? PR.paraMesa(codigo) : []; } catch (e) { mesa.cartoes = []; }          // cartões dos prêmios (Ajustes → Vídeos)
   delete mesa.lutas;
+  delete mesa.masmorra;                                                     // a planta inteira (com o que falta explorar) fica no servidor
   try { if (mesa.fase === "jogo") mesa.viagem = VG.garantir(codigo); mesa.viagem = MUN.publica(mesa, M.idiomaValido(req.get("x-idioma"))); } catch (e) { console.error("[mapa do mundo]", e.message); mesa.viagem = null; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";
@@ -2456,6 +2461,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
       combate = R.iniciarCombate(jogadores, lista);
       combate.id = uid();                                   // a imagem do mapa só vale para este combate
       MP.prepararCombate(combate, r.combate, { cena: campos.cena || ctx.mesa.cena, inimigosIA: lista });
+      try { if (combate.ambiente === "geral" && MAS.lutaDentro(ctx.mesa, r)) combate.ambiente = "masmorra"; } catch (e) { console.error("[masmorra]", e.message); }   // luta numa sala: chão de pedra e música de masmorra
       zerarDeslocamento(combate, ctx.fichas);
       combate.turno = null;
       delete combate.turnos;
@@ -2476,6 +2482,7 @@ async function aplicar(ctx, r, permitirTeste, uidAtor) {
   }
   aplicarNovoDia(ctx, r, combate, narrAntes);
   try { VG.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena }); } catch (e) { console.error("[mapa do mundo]", e.message); }   // o grupo anda no mapa
+  try { MSM.aoNarrar(ctx, r, { combate: ctx.mesa.combate, cenaAntes: ctx.mesa.cena }); } catch (e) { console.error("[masmorra]", e.message); }
 
   let rolagem = null, ataqueCancelado = false;
   const minha = ctx.fichas[uidAtor];

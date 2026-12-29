@@ -139,13 +139,14 @@ export function criarClima({ cena, render, luzes, aoVinheta, mao = false }) {
   function preparar(m) {
     if (m.clima) return; const o = oclusao(m), g = new THREE.Group(), acaso = (a) => (Math.random() - .5) * a; m.raiz.add(g); m.clima = { ocl: o, g };
     const solta = (n, y0, y1) => Array.from({ length: n }, () => [acaso(m.W), y0 + Math.random() * (y1 - y0), acaso(m.H)]);
-    g.add(pontos('poeira', solta(150, .1, 2.6), forcas.poeira), saia(m));
-    const fogos = m.chamas.filter((f) => f.tam > .3); if (fogos.length) { g.add(pontos('brasa', fogos.flatMap((f) => Array.from({ length: Math.round(16 * f.tam) + 2 }, () => [f.p.x + acaso(.2 * f.tam), f.p.y + .1, f.p.z + acaso(.2 * f.tam)])), forcas.brasa)); g.add(pontos('fumaca', fogos.flatMap((f) => Array.from({ length: Math.round(7 * f.tam) + 1 }, () => [f.p.x, f.p.y + .25 * f.tam, f.p.z])), forcas.fumaca)); }
+    if (m.planta) m.clima.ocl.uv.z = m.clima.ocl.uv.w = 0;      // masmorra: o escuro vem da luz de cada casa, não da distância ao meio
+    else g.add(pontos('poeira', solta(150, .1, 2.6), forcas.poeira), saia(m));
+    const fogos = m.chamas.filter((f) => f.tam > .3); if (fogos.length) { g.add(pontos('brasa', fogos.flatMap((f) => Array.from({ length: Math.round(16 * f.tam) + 2 }, () => [f.p.x + acaso(.2 * f.tam), f.p.y + .1, f.p.z + acaso(.2 * f.tam)])), forcas.brasa)); if (!m.planta) g.add(pontos('fumaca', fogos.flatMap((f) => Array.from({ length: Math.round(7 * f.tam) + 1 }, () => [f.p.x, f.p.y + .25 * f.tam, f.p.z])), forcas.fumaca)); }
     if (m.lugar === 'floresta') {
       g.add(pontos('vaga', solta(46, .1, .7), forcas.vaga), chuva(m, forcas.chuva)); const l = [], d = new THREE.Vector3(-9, 8, 5).normalize();
       for (let i = 0; i < 9; i++) { const x = -m.W * .42 + m.W * .84 * ((i * .618) % 1), z = -m.H * .44 + m.H * .88 * (i + .5) / 9; l.push({ de: [x + d.x * 6.2, d.y * 6.2, z + d.z * 6.2], ate: [x, -.2, z], larg: .8 + (i % 3) * .45 }); }
       g.add(feixes(l, '#ffe7ba', forcas.feixe));
-    } else if (m.lugar === 'cidade') g.add(chuva(m, forcas.chuva));
+    } else if (m.planta) { /* sem raio de luz: nada entra de cima */ } else if (m.lugar === 'cidade') g.add(chuva(m, forcas.chuva));
     else if (m.lugar === 'masmorra') {
       const f = m.dados.terreno.find((t) => t.tipo === 'abismo') || m.dados.terreno[0] || { x: m.C >> 1, y: m.L >> 1, l: 1, a: 1 }, p = m.centro(f.x, f.y).add(new THREE.Vector3((f.l - 1) / 2, 0, (f.a - 1) / 2)); p.y = -1.2;
       g.add(feixes([0, 1, 2].map((i) => ({ de: [p.x - 1.3 + i * .16, 5.6, p.z - .7], ate: [p.x + (i - 1) * .4, p.y, p.z + (i - 1) * .25], larg: 1.9 - i * .4 })), '#b4d3ee', forcas.feixe));

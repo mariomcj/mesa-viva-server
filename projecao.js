@@ -16,6 +16,7 @@ const PG = require("./progressao");
 const AMB = require("./ambiente-musica");   // a música do combate pelo lugar da luta
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
 const MUN = require("./mapa-mundo");   // o grupo no mapa do mundo, fora do combate
+const MAS = require("./masmorra");   // salas e corredores do lugar fechado onde o grupo está
 const F3 = require("./figura3d");   // mapa 3D: corpo, armas, lugar e hora
 const RG = require("./regras");
 let qrcode = null;
@@ -203,6 +204,11 @@ function instalar(d) {
     try { return MUN.publica(mesa, mesa.idioma === "en" ? "en" : "pt"); } catch (e) { return null; }
   }
 
+  /** As salas já visitadas da masmorra onde o grupo está (null fora de uma). */
+  function masmorraDe(mesa) {
+    try { return MAS.publica(mesa, mesa.idioma === "en" ? "en" : "pt"); } catch (e) { return null; }
+  }
+
   /** O último cartão dos prêmios da batalha, para a TV mostrar no fim da luta (null sem o premios.js). */
   function premiosDe(mesa) {
     try { return d.premios ? d.premios(mesa) || null : null; } catch (e) { return null; }
@@ -258,6 +264,7 @@ function instalar(d) {
         fim: fimDe(mesa),                                 // tela de fim da aventura
         premios: premiosDe(mesa),                         // cartão dos prêmios da última luta
         viagem: viagemDe(mesa),                           // mapa do mundo (fora do combate)
+        masmorra: masmorraDe(mesa),                       // masmorra em 3D (fora do combate): só o que o grupo já viu
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },
