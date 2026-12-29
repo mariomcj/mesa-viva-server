@@ -47,7 +47,7 @@
       if (!andando && t - ultimo < 90) { pedir(); return; }                               // parado, a marca só pulsa: 11 quadros por segundo bastam para a TV
       ultimo = t;
       var a = andado(t), g = v.trilha.length && a < 1 ? noTrecho(v.trilha[v.trilha.length - 1].pontos, a) : (function (l) { return l ? [l.x, l.y] : [v.largura / 2, v.altura / 2]; })(aqui());
-      var u = Math.max(8, Math.min(22, innerWidth * 0.0105)) * dpr;
+      var u = Math.max(8, Math.min(44, innerWidth * 0.0105, innerHeight * 0.019)) * dpr;
       var e = Math.max(L / v.largura, A / v.altura, L / 1500);                            // a janela mostra uns 1500 pontos do mapa de largura
       var ox = Math.min(0, Math.max(L - v.largura * e, L / 2 - g[0] * e)), oy = Math.min(0, Math.max(A - v.altura * e, A / 2 - g[1] * e));
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#20343c'; ctx.fillRect(0, 0, L, A);

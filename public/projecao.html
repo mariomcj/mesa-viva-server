@@ -453,6 +453,79 @@
   #botoes button:focus { border-color: var(--ambar); box-shadow: 0 0 0 calc(var(--u) * .25) var(--ambar); outline: none; }
   #botoes .controle { padding: calc(var(--u) * .4) calc(var(--u) * 1.2); border-radius: 99px; background: #0e1114; color: var(--texto); font-size: calc(var(--u) * 1.5); text-align: right; text-shadow: 0 1px 4px #000; }
 
+  /* ── Fora do combate, tela deitada: palco (3D ou mapa) à esquerda, narração embaixo como legenda, grupo à direita ──
+     Tudo em --u. O palco fica com a altura que sobra da narração; eventos e situação vão por cima dele e não tiram espaço.
+     --u aqui também olha a altura (telas muito largas) e cresce até 44 px (TVs que informam 3840 px). */
+  @media (min-aspect-ratio: 1/1) {
+    #palco:not(.batalha) { --u: clamp(8px, min(1.05vw, 1.9vh), 44px); --g: calc(var(--u) * 24); font-size: calc(var(--u) * 1.6); }
+    #palco.grupoDuplo:not(.batalha) { --g: calc(var(--u) * 34); }
+
+    #palco:not(.batalha) #topo { height: calc(var(--u) * 6.4); padding-top: 0; padding-bottom: 0; padding-right: calc(var(--u) * 6); align-items: center; }
+    #palco.menuNomeado:not(.batalha) #topo { padding-right: calc(var(--u) * 13.4); }
+    #palco:not(.batalha) #topo > div:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(var(--u) * 1.6); }
+    #palco:not(.batalha) #cena { flex: 0 1 auto; max-width: 60%; font-size: calc(var(--u) * 2.8); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* uma linha só: o chip que não cabe desce para a linha escondida; o relógio de ameaça vem primeiro */
+    #palco:not(.batalha) #chips { flex: 1 1 0; min-width: 0; height: calc(var(--u) * 2.7); margin-top: 0; overflow: hidden; }
+    #palco:not(.batalha) .chip { order: 2; }
+    #palco:not(.batalha) .chip:first-child { order: 3; }
+    #palco:not(.batalha) .chip.relogio { order: 1; }
+    #palco:not(.batalha) .chip.dica { order: 4; }
+    #palco:not(.batalha) #menuBt { top: calc(var(--u) * 1.9); right: calc(var(--u) * 2.4); }
+    #palco:not(.batalha) #botoes { top: calc(var(--u) * 5); right: calc(var(--u) * 2.4); max-height: calc(100vh - var(--u) * 6.4); }
+
+    #palco:not(.batalha) #mundo, #palco:not(.batalha) #masmorra { left: calc(var(--u) * 2.4); right: calc(var(--g) + var(--u) * 3.8); top: calc(var(--u) * 6.4); bottom: calc(var(--alturaBaixo, 30vh) + var(--u) * 3.2); }
+    #palco:not(.batalha) .mundoNome, #palco:not(.batalha) .masNome { font-size: calc(var(--u) * 1.5); }
+
+    #palco:not(.batalha) #baixo, #palco.grupoDuplo:not(.batalha) #baixo { right: calc(var(--g) + var(--u) * 3.8); }
+    #palco:not(.batalha) #narracao { padding: calc(var(--u) * 1) calc(var(--u) * 1.8); line-height: 1.4; max-height: none; }
+    #palco:not(.batalha) #narracao .nTexto { display: block; min-height: 2.8em; max-height: 11.2em; overflow: hidden; }   /* de 2 a 8 linhas; acima disso, caberNarracao() vira a página */
+    #palco:not(.batalha) #narracao.longa { font-size: calc(var(--u) * 1.9); }
+    #palco.semMapa:not(.batalha) #narracao { font-size: calc(var(--u) * 2.5); }
+    #palco.semMapa:not(.batalha) #narracao.longa { font-size: calc(var(--u) * 2.15); }
+    #palco.semMapa:not(.batalha) #narracao .nTexto { min-height: 0; }
+
+    #palco:not(.batalha) #eventos { position: absolute; left: calc(var(--u) * 1.2); bottom: calc(100% + var(--u) * 2.2); max-width: 66%; margin: 0; }
+    #palco:not(.batalha) .ev:nth-last-child(n+3) { display: none; }
+    #palco:not(.batalha) .ev:not(:last-child) { animation: entra .35s ease, evSome .8s ease 20s forwards; }
+    #palco:not(.batalha) #situacao { position: absolute; left: calc(var(--u) * 1.2); bottom: calc(100% + var(--u) * 2.2); max-width: calc(100% - var(--u) * 2.4); margin: 0; min-height: 0;
+      padding: calc(var(--u) * .35) calc(var(--u) * 1.1); border-radius: calc(var(--u) * .8); border: 1px solid var(--ambar); background: rgba(17,21,24,.92); font-size: calc(var(--u) * 1.7); font-weight: 600; }
+    #palco:not(.batalha) #situacao:empty { display: none; }
+    #palco.grupoDuplo:not(.batalha) #eventos { max-width: 82%; }
+    #palco.comSituacao:not(.batalha) #eventos { bottom: calc(100% + var(--u) * 5.7); }
+    #palco.comSituacao:not(.batalha) .ev:not(:last-child) { display: none; }
+
+    #palco:not(.batalha) #grupo { top: calc(var(--u) * 6.4); width: var(--g); }
+    #palco:not(.batalha) #grupo.duasCol { width: var(--g); gap: calc(var(--u) * .8); align-items: start; }
+    #palco:not(.batalha) #grupo.semClasse .selo.classe, #palco:not(.batalha) #grupo.duasCol .selo.classe { display: none; }
+    /* sem a classe, as condições usam o cartão inteiro, embaixo do retrato: cabem duas por linha e nenhuma perde o nome */
+    #palco:not(.batalha) #grupo.semClasse .cartao, #palco:not(.batalha) #grupo.duasCol .cartao { align-items: flex-start; }
+    #palco:not(.batalha) #grupo.semClasse .selo .un { display: none; }
+    #palco:not(.batalha) #grupo.semClasse .sub { line-height: 1.1; }
+    #palco:not(.batalha) #grupo.semClasse .selos { margin-left: calc(var(--u) * -5.6 * var(--eg)); }
+    #palco:not(.batalha) #grupo.duasCol .selos { margin-left: calc(var(--u) * -4.4 * var(--eg)); }
+    #palco#palco#palco:not(.batalha) #grupo:not(.duasCol) .sub { font-size: calc(var(--u) * 1.7); }
+    #palco:not(.batalha) #grupo .sub { color: var(--texto); }
+    #palco:not(.batalha) #grupo.duasCol .retrato { width: calc(var(--u) * 3.4 * var(--eg)); height: calc(var(--u) * 3.4 * var(--eg)); }
+    #palco:not(.batalha) #grupo.duasCol .linhaPv { flex-wrap: wrap; gap: calc(var(--u) * .25); }
+    #palco:not(.batalha) #grupo.duasCol .linhaPv .sub { order: -1; }
+    #palco:not(.batalha) #grupo.duasCol .linhaPv .barra { flex: 1 0 100%; }
+
+    /* avisos que cairiam em cima da narração */
+    #palco:not(.batalha) #somAviso { left: auto; right: calc(var(--g) + var(--u) * 5); top: calc(var(--u) * 7.3); bottom: auto; }
+    #palco:not(.batalha) .masNome, #palco:not(.batalha) .mundoNome { max-width: calc(100% - var(--u) * 2.4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #palco.comAvisoSom:not(.batalha) .masNome, #palco.comAvisoSom:not(.batalha) .mundoNome { max-width: calc(100% - var(--u) * 31); }
+    #palco:not(.batalha) #semRede { top: calc(var(--u) * 1.2); bottom: auto; }
+    #palco:not(.batalha) #anterior { top: calc(var(--u) * 10.4); left: calc(var(--u) * 3.6); width: calc(100% - var(--g) - var(--u) * 8.6); max-width: calc(var(--u) * 62); }
+    /* votação e espera no meio do palco, sem tapar o grupo */
+    #palco:not(.batalha) #votacao { left: calc((100% - var(--g) - var(--u) * 1.4) / 2); max-width: calc(100% - var(--g) - var(--u) * 8.6); }
+    #palco:not(.batalha) #espera { right: calc(var(--g) + var(--u) * 3.8); left: calc(var(--u) * 2.4); padding: 10vh 0; }
+  }
+  @media (min-aspect-ratio: 21/10) {
+    #palco:not(.batalha) { --g: calc(var(--u) * 34); }
+    #palco:not(.batalha):not(.semMapa) #narracao:not(.longa) { font-size: calc(var(--u) * 2.4); }
+  }
+  @keyframes evSome { to { opacity: 0; } }
+
   /* Piso de leitura: nada de texto secundário abaixo de 1,5u (30 px numa TV de 1920). O #palco repetido é para
      vencer as regras de cima, que mudam o tamanho conforme o espaço. */
   #palco#palco#palco .chip, #palco#palco#palco #cantoMesa, #palco#palco#palco .sub, #palco#palco#palco .selo, #palco#palco#palco .ev, #palco#palco#palco .separa, #palco#palco#palco .mais,
@@ -530,7 +603,7 @@
 
 <script src="/projecao-golpe.js"></script>
 <script src="/projecao-som.js?v=24f9ada3"></script>
-<script src="/projecao-mundo.js?v=33084d03"></script>
+<script src="/projecao-mundo.js?v=49b985cc"></script>
 <script>
 (function () {
   'use strict';
@@ -629,7 +702,8 @@
     var aviso = $('#somAviso');
     var algum = SOM && ['efeitos', 'musica', 'narracao'].some(function (k) { return SOM.ligado(k); });
     aviso.hidden = !SOM || SOM.ativado() || !algum || $('#palco').hidden;
-    aviso.textContent = tr('Para ligar o som, clique na tela ou aperte OK no controle', 'To turn on the sound, click the screen or press OK on the remote');
+    aviso.textContent = tr('Sem som: clique ou aperte OK', 'No sound: click or press OK');
+    $('#palco').classList.toggle('comAvisoSom', !aviso.hidden);
   }
   function alternarSom(tipo) {
     if (!SOM) return;
@@ -844,15 +918,15 @@
   /** Mapa do mundo: só na aventura e fora do combate. Desligado no menu, ele ainda aparece por uns segundos quando o grupo viaja. */
   var GUARDA_MUNDO = 'mesaviva.projecao.mundo', mundoLigado = true, mundoTv = null, mundoTimer = null, mundoBreve = false;
   try { mundoLigado = localStorage.getItem(GUARDA_MUNDO) !== '0'; } catch (e) {}
+  var baixoLigado = false;
+  function medirBaixo() { $('#palco').style.setProperty('--alturaBaixo', $('#baixo').offsetHeight + 'px'); }
   function arrumarMundo(e, primeira) {
+    if (!baixoLigado) { baixoLigado = true; if (window.ResizeObserver) new ResizeObserver(medirBaixo).observe($('#baixo')); medirBaixo(); }   // o palco (mapa ou masmorra) vai até a narração
     var v = e.mesa.fase === 'jogo' && !e.combate && window.MundoTV ? e.mesa.viagem || null : null;
     $('#mundoBt').hidden = !v;
     if (v) {
       if (!mundoTv) {
         mundoTv = new MundoTV($('#mundo'));
-        var medir = function () { $('#palco').style.setProperty('--alturaBaixo', $('#baixo').offsetHeight + 'px'); };
-        if (window.ResizeObserver) new ResizeObserver(medir).observe($('#baixo'));
-        medir();
       }
       if (mundoTv.estado(v) && !primeira && !mundoLigado) {
         mundoBreve = true; clearTimeout(mundoTimer);
@@ -863,6 +937,7 @@
   }
   function mostrarMundo() {
     var c = $('#mundo'), sim = !$('#mundoBt').hidden && !$('#masmorra').classList.contains('mostra') && (mundoLigado || mundoBreve);
+    $('#palco').classList.toggle('semMapa', !sim && !MM);
     if (!mundoTv) return;
     if (sim) { c.hidden = false; mundoTv.visivel(true); requestAnimationFrame(function () { c.classList.add('mostra'); }); }
     else { c.classList.remove('mostra'); c.hidden = true; mundoTv.visivel(false); }
@@ -1150,7 +1225,7 @@
   function baixar3d(f) {
     m3Espera.push(f); if (m3Script) return;
     var fim = function () { var l = m3Espera; m3Espera = []; m3Script = null; l.forEach(function (g) { g(!!window.Mapa3D); }); };
-    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=4a73a276'; m3Script.onload = m3Script.onerror = fim;
+    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=93bd2f7b'; m3Script.onload = m3Script.onerror = fim;
     document.head.appendChild(m3Script);
   }
   function ligar3d() {
@@ -1473,7 +1548,7 @@
     var mais = caixa.querySelector('.mais'); if (mais) mais.classList.remove('mostra');
     caixa.classList.toggle('dois', n > 4 && n <= 10); caixa.classList.toggle('muitos', n > 10);
     if (!palco.classList.contains('batalha')) { caberSemCombate(caixa); return; }
-    caixa.classList.remove('duasCol'); palco.classList.remove('grupoDuplo'); caixa.style.removeProperty('--eg');
+    caixa.classList.remove('duasCol', 'semClasse'); palco.classList.remove('grupoDuplo'); caixa.style.removeProperty('--eg');
     if (!palco.classList.contains('batalha') || palco.classList.contains('mapaGrande')) return;
     var sobra = function () { return caixa.scrollHeight > caixa.clientHeight + 2; };
     if (!sobra()) return;
@@ -1510,19 +1585,38 @@
     if (partes.length) mais.textContent = tr('E mais ', 'Plus ') + partes.join(tr(' e ', ' and ')) + '.'; else mais.classList.remove('mostra');
   }
 
-  /** Fora do combate: os cartões encolhem aos poucos até caberem todos; se nem assim, duas colunas (e encolhem de novo). */
+  /** Fora do combate: até 6 numa coluna só, sem a linha de classe se for preciso; senão, duas colunas. Os cartões encolhem até caberem todos. */
   function caberSemCombate(caixa) {
-    var palco = $('#palco');
-    caixa.classList.remove('duasCol'); palco.classList.remove('grupoDuplo'); caixa.style.setProperty('--eg', '1');
-    if (!caixa.clientHeight) return;                                   // tela em pé: o grupo não tem altura fixa
+    var palco = $('#palco'), n = Object.keys(cartoes).length;
+    caixa.classList.remove('duasCol', 'semClasse'); palco.classList.remove('grupoDuplo'); caixa.style.setProperty('--eg', '1');
+    if (innerWidth < innerHeight || !caixa.clientHeight) return;       // tela em pé: o grupo não tem altura fixa
     var sobra = function () { return caixa.scrollHeight > caixa.clientHeight + 2; };
     var tenta = function (escalas) {
       for (var i = 0; i < escalas.length; i++) { caixa.style.setProperty('--eg', String(escalas[i])); if (!sobra()) return true; }
       return false;
     };
-    if (tenta([1, .92, .85, .78, .72, .66, .6])) return;
-    caixa.classList.add('duasCol'); palco.classList.add('grupoDuplo');
-    tenta([.9, .82, .74, .66, .6, .55]);
+    var coube = n <= 6 && tenta([1, .92, .85]);
+    if (!coube && n <= 6) { caixa.classList.add('semClasse'); coube = tenta([1, .92, .85, .78, .72, .66, .6]); }
+    if (!coube) { caixa.classList.add('duasCol'); palco.classList.add('grupoDuplo'); tenta([1, .9, .82, .74, .66, .6, .55]); }
+    caberNarracao();                                                   // a largura da narração depende da do grupo
+  }
+  /** Narração fora do combate: letra menor acima de 5 linhas; acima de 8, vira a página de tempos em tempos (nada fica cortado). */
+  var pagTexto = null, pagTimer = null;
+  function caberNarracao() {
+    var n = $('#narracao'), t = n.querySelector('.nTexto');
+    if ($('#palco').classList.contains('batalha')) return;
+    n.classList.remove('longa');
+    if (t && !n.hidden && innerWidth >= innerHeight) {
+      if (t.scrollHeight > parseFloat(getComputedStyle(t).lineHeight) * 5.3) n.classList.add('longa');
+      if (t !== pagTexto) {
+        pagTexto = t; clearInterval(pagTimer);
+        pagTimer = setInterval(function () {
+          if (t.scrollHeight <= t.clientHeight + 4) return;
+          t.scrollTop = t.scrollTop + t.clientHeight >= t.scrollHeight - 4 ? 0 : t.scrollTop + parseFloat(getComputedStyle(t).lineHeight) * 7;
+        }, 28000);
+      }
+    }
+    medirBaixo();
   }
 
   // ── Narração, eventos e situação ──
@@ -1536,6 +1630,7 @@
     narracaoMostrada = ultima.id;
     n.hidden = false; n.textContent = ''; n.appendChild(el('span', 'nTexto', ultima.texto.replace(/[*_#]/g, '')));
     n.classList.remove('nova'); if (!primeira) { void n.offsetWidth; n.classList.add('nova'); }
+    caberNarracao();
     if (!primeira && SOM) SOM.narrar(ultima.texto, idioma);
   }
   function evento(classe, nome, texto, res) {
@@ -1555,7 +1650,7 @@
     else if (m.rolagem) txt = (m.rolagem.nome || '?') + tr(' vai rolar o dado: ', ' is about to roll: ') + ((idioma === 'en' && m.rolagem.rotuloEn) || m.rolagem.rotulo) + (m.rolagem.cd !== undefined ? ' · ' + (m.rolagem.tipo === 'ataque' ? tr('CA ', 'AC ') : tr('CD ', 'DC ')) + m.rolagem.cd : '');
     else if (c && c.ordem.length && !c.pausado) { var v = c.ordem[c.vez % c.ordem.length]; txt = tr('Vez de ', 'Turn: ') + v.nome; }
     else if (c && c.pausado) txt = tr('Combate pausado', 'Combat paused');
-    s.textContent = txt; s.classList.toggle('pisca', pisca);
+    s.textContent = txt; s.classList.toggle('pisca', pisca); $('#palco').classList.toggle('comSituacao', !!txt);
   }
 
   var timerVoto = null;

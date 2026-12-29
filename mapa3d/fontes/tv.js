@@ -253,7 +253,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   function medir() {
     const r = caixa.getBoundingClientRect(); if (r.width < 20 || r.height < 20) return; larg = caixa.clientWidth || r.width; alt = caixa.clientHeight || r.height; const n = Math.min(nitidez, Math.sqrt(2.4e6 / (larg * alt))), k = [larg, alt, n, qualMapa, JSON.stringify(reserva)].join(); if (k === medida) return; medida = k;
     render.setPixelRatio(n); render.setSize(larg, alt, false); render.getDrawingBufferSize(vista3d.uTela.value); const vao = (larg - reserva.l - reserva.r) / (alt - reserva.t - reserva.b); cam.az = mapa && (mapa.H >= mapa.W) === (vao > 1.05) && mapa.H !== mapa.W ? PI / 2 : 0;     // tela larga: o mapa em pé deita, como na vista de cima
-    if (mapa) enquadrar(); letra = Math.max(11, Math.min(30, alt * .021, larg * .022)); rotulos.style.fontSize = letra + 'px';
+    if (mapa) enquadrar(); letra = mapa?.planta && !leve ? Math.max(11, Math.min(60, alt * .045, larg * .024)) : Math.max(11, Math.min(30, alt * .021, larg * .022)); rotulos.style.fontSize = letra + 'px';
   }
 
   const toque = aoTocar ? criarToque({ caixa, cena, camera, cam, mao, gente, mapa: () => mapa, medidas: () => ({ larg, alt }), aplicar: () => { cam.zoom = mao.zoom; cam.c.copy(mao.c); mirarCamera(mao.zoom, mao.c); }, aoTocar }) : null;
