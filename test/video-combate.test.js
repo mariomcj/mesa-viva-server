@@ -295,6 +295,35 @@ test("gravar em 3D: o dono recebe o roteiro com terreno, corpos e armas da luta;
   assert.equal((await post(rota, {}, mario)).st, 409, "já está pronto");
 });
 
+test("o vídeo grande chega em partes: a que caiu repete, faltando uma não monta, e as partes somem do disco", async () => {
+  const recebidos = [];
+  video.usarFinalizador(async (p) => { recebidos.push(p.filme); fs.writeFileSync(p.saida, Buffer.from("filme-falso")); return p.filme.quadros / 30; });
+  const pastas = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("mesa-viva-envio-")).length, deAntes = pastas();
+  const codigo = await mesaEmJogo([mario, lucia]);
+  await lutar(codigo, mario, lucia);
+  const { id } = (await estado(codigo, mario)).videos[0], rota = `/api/mesa/${codigo}/video-combate/${id}/gravar`;
+  const MB = 1024 * 1024, imagens = Buffer.alloc(30 * MB, 7); imagens.set([0, 0, 0, 1, 0x67]); imagens[20 * MB] = 99;
+  const tudo = envioFalso({ video: imagens }), P = 7 * MB, partes = Array.from({ length: Math.ceil(tudo.length / P) }, (_, k) => tudo.subarray(k * P, (k + 1) * P));
+  assert.ok(tudo.length > 26 * MB);
+  const envio = (await post(rota, {}, mario)).d.envio, fim = (n = partes.length, bytes = tudo.length) => post(`${envio}/fim`, { partes: n, bytes });
+  assert.equal((await fim()).st, 400, "nada chegou ainda");
+  assert.equal((await enviar(`${envio}/parte/0`, Buffer.alloc(100))).st, 200, "a primeira caiu no meio");
+  for (const [k, b] of partes.entries()) if (k !== 2) assert.equal((await enviar(`${envio}/parte/${k}`, b)).st, 200);
+  assert.equal((await fim()).st, 400, "falta a parte 2");
+  assert.equal((await enviar(`${envio}/parte/2`, partes[2])).st, 200);
+  assert.equal((await fim(partes.length, 5)).st, 400, "o tamanho tem de bater");
+  for (const k of ["99", "-1", "..%2Fx"]) assert.notEqual((await enviar(`${envio}/parte/${k}`, Buffer.alloc(10))).st, 200, k);
+  assert.equal((await enviar(`/api/video-combate/filme/${"0".repeat(48)}/parte/0`, Buffer.alloc(10))).st, 404, "sem chave, nada");
+  const cheia = Buffer.alloc(20 * MB);
+  assert.equal((await enviar(`${envio}/parte/7`, cheia)).st, 200); assert.equal((await enviar(`${envio}/parte/8`, cheia)).st, 413, "o total tem limite");
+  assert.equal((await fim()).st, 200);
+  assert.equal((await fim()).st, 409, "uma vez só");
+  await video.esperar();
+  assert.equal(recebidos.length, 1); assert.ok(recebidos[0].video.equals(imagens), "as partes na ordem certa");
+  assert.equal((await estado(codigo, mario)).videos[0].estado, "pronto");
+  assert.equal(pastas(), deAntes, "nada fica no disco");
+});
+
 test("luta de antes (sem cenário guardado) também grava; se a montagem falha, dá para tentar de novo", async () => {
   video.usarFinalizador(async () => { throw new Error("não abre"); });
   const codigo = await mesaEmJogo([mario, lucia]);

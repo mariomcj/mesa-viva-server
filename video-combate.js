@@ -646,7 +646,17 @@ function instalar(d) {
   }
 
   // ── o vídeo 3D: o app pede o roteiro, a página grava e manda com uma chave que só vale para isso ──
-  const envios = new Map();            // chave do envio → { id, ate }
+  const envios = new Map();            // chave do envio → { id, ate, pasta (as partes que já chegaram) }
+  const aceitos = new Set();           // chaves que já viraram vídeo: quem perdeu a resposta e repetiu recebe 409, e não "não vale mais"
+  const PASTA_ENVIO = "mesa-viva-envio-";
+  // partes de um envio que o servidor não terminou de receber antes de reiniciar
+  try { for (const n of fs.readdirSync(os.tmpdir())) { const p = path.join(os.tmpdir(), n); if (n.startsWith(PASTA_ENVIO) && Date.now() - fs.statSync(p).mtimeMs > 24 * 3600_000) fs.rmSync(p, { recursive: true, force: true }); } } catch {}
+  function largarEnvio(k) {
+    const e = envios.get(k); if (!e) return false;
+    envios.delete(k); clearTimeout(e.relogio);
+    if (e.pasta) { try { fs.rmSync(e.pasta, { recursive: true, force: true }); } catch {} }
+    return true;
+  }
   app.post("/api/mesa/:codigo/video-combate/:id/gravar", authMw, (req, res) => {
     const p = linhaDoPedido(req, res); if (!p) return;
     const { codigo, v } = p;
@@ -656,14 +666,16 @@ function instalar(d) {
     const roteiro = roteiroDoFilme(codigo, v.combate, json(v.dados));
     if (!roteiro.golpes) return erro(res, 409, "Esse combate não tem golpes para mostrar.");
     const t = agora();
-    for (const [k, e] of envios) if (e.ate < t || e.id === v.id) envios.delete(k);       // um pedido novo vale no lugar do anterior
+    for (const [k, e] of envios) if (e.ate < t || e.id === v.id) largarEnvio(k);       // um pedido novo vale no lugar do anterior
     const envio = crypto.randomBytes(24).toString("hex");
-    envios.set(envio, { id: v.id, ate: t + VALE_O_ENVIO_MS });
+    const relogio = setTimeout(() => largarEnvio(envio), VALE_O_ENVIO_MS + 60_000); relogio.unref();
+    envios.set(envio, { id: v.id, ate: t + VALE_O_ENVIO_MS, relogio });
     res.json({ roteiro, envio: `/api/video-combate/filme/${envio}` });
   });
 
   /** Confere a chave antes de ler o corpo: quem não tem uma não faz o servidor receber nada. */
   function antesDoFilme(req, res, next) {
+    if (aceitos.has(req.params.envio)) return erro(res, 409, "O vídeo já está sendo gerado.");
     const e = envios.get(String(req.params.envio || ""));
     const v = e && e.ate >= agora() && db.prepare("SELECT * FROM videos_combate WHERE id = ?").get(e.id);
     if (!v || !ligado()) return erro(res, 404, "Este envio não vale mais. Grave o vídeo de novo.");
@@ -671,16 +683,41 @@ function instalar(d) {
     req.videoCombate = v;
     next();
   }
-  app.post("/api/video-combate/filme/:envio", antesDoFilme, (req, res, next) => d.corpoDoFilme(req, res, (e) => {
-    if (e) return erro(res, e.status === 413 ? 413 : 400, e.status === 413 ? "O vídeo ficou grande demais." : "O vídeo não chegou inteiro. Grave de novo.");
+  const PARTIDO = "O vídeo não chegou inteiro. Grave de novo.", GRANDE = "O vídeo ficou grande demais.";
+  const receberCorpo = (req, res, next) => d.corpoDoFilme(req, res, (e) => {
+    if (e) return erro(res, e.status === 413 ? 413 : 400, e.status === 413 ? GRANDE : PARTIDO);
     next();
-  }), (req, res) => {
-    const filme = V3.lerFilme(req.body);
+  });
+  /** O arquivo chegou inteiro: confere e põe na fila. */
+  function aceitarFilme(req, res, corpo) {
+    const filme = V3.lerFilme(corpo);
     if (filme.erro) return erro(res, 400, filme.erro);
-    if (!envios.delete(req.params.envio)) return erro(res, 409, "O vídeo já está sendo gerado.");
+    if (!largarEnvio(req.params.envio)) return erro(res, 409, "O vídeo já está sendo gerado.");
+    aceitos.add(req.params.envio); if (aceitos.size > 500) aceitos.delete(aceitos.values().next().value);
     comecar(req.videoCombate, "3d");
     res.json({ ok: true });
     emSegundoPlano(naFila(() => gerarFilme(req.videoCombate.id, filme)));
+  }
+  // num envio só (a página de antes, que ainda pode estar aberta num celular)
+  app.post("/api/video-combate/filme/:envio", antesDoFilme, receberCorpo, (req, res) => aceitarFilme(req, res, req.body));
+  // em partes: uma que caiu no caminho é mandada de novo e entra no lugar da outra
+  app.post("/api/video-combate/filme/:envio/parte/:k", antesDoFilme, receberCorpo, (req, res) => {
+    const e = envios.get(req.params.envio), k = /^\d{1,2}$/.test(req.params.k) ? Number(req.params.k) : -1;
+    if (!e) return erro(res, 404, "Este envio não vale mais. Grave o vídeo de novo.");
+    if (k < 0 || k >= V3.MAX_PARTES || !Buffer.isBuffer(req.body) || !req.body.length) return erro(res, 400, PARTIDO);
+    e.tam ||= [];
+    if (e.tam.reduce((s, n, i) => s + (i === k ? 0 : n || 0), req.body.length) > V3.MAX_FILME) return erro(res, 413, GRANDE);
+    e.pasta ||= fs.mkdtempSync(path.join(os.tmpdir(), PASTA_ENVIO));
+    fs.writeFileSync(path.join(e.pasta, String(k)), req.body);
+    e.tam[k] = req.body.length;
+    res.json({ ok: true });
+  });
+  app.post("/api/video-combate/filme/:envio/fim", antesDoFilme, (req, res) => {
+    const e = envios.get(req.params.envio), n = Number(req.body?.partes), tam = e?.tam || [];
+    if (!Number.isInteger(n) || n < 1 || n > V3.MAX_PARTES) return erro(res, 400, PARTIDO);
+    for (let k = 0; k < n; k++) if (!tam[k]) return erro(res, 400, PARTIDO);
+    if (tam.slice(0, n).reduce((s, x) => s + x, 0) !== Number(req.body.bytes)) return erro(res, 400, PARTIDO);
+    aceitarFilme(req, res, Buffer.concat(Array.from({ length: n }, (_, k) => fs.readFileSync(path.join(e.pasta, String(k))))));
   });
 
   /** A gravação não deu certo no celular: o motivo fica no registro do servidor (o app só mostra uma frase). A chave continua valendo. */
@@ -689,7 +726,7 @@ function instalar(d) {
     if (!v) return erro(res, 404, "Este envio não vale mais. Grave o vídeo de novo.");
     e.falhou = true;                   // uma linha por gravação
     const b = req.body && typeof req.body === "object" ? req.body : {}, limpo = (x, n) => String(x ?? "").replace(/[^\p{L}\p{N} .,:;()%/_-]/gu, " ").slice(0, n), num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
-    console.error(`[video] ${v.codigo}: a gravação parou (${limpo(b.motivo, 20)}) em ${num(b.quanto)}%, ${limpo(b.onde, 20)} de ${num(b.passos)}, ${num(b.quadros)} quadros, ${num(b.mb)} MB, ${limpo(b.formato, 5)}, taxa ${num(b.taxa)}, trocas ${num(b.trocas)}, quedas ${num(b.quedas)}, tropeços ${num(b.tropecos)}: ${limpo(b.detalhe || b.ultimo, 200)} [${limpo(req.get("user-agent"), 160)}]`);
+    console.error(`[video] ${v.codigo}: a gravação parou (${limpo(b.motivo, 20)}) em ${num(b.quanto)}%, ${limpo(b.onde, 20)} de ${num(b.passos)}, ${num(b.quadros)} quadros, ${num(b.mb)} MB, ${limpo(b.formato, 5)}, taxa ${num(b.taxa)}, trocas ${num(b.trocas)}, quedas ${num(b.quedas)}, modo ${limpo(b.modo, 10)}, surdo ${num(b.surdo)}, tropeços ${num(b.tropecos)}: ${limpo(b.detalhe || b.ultimo, 200)} [${limpo(req.get("user-agent"), 160)}]`);
     res.json({ ok: true });
   });
 

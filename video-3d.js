@@ -22,7 +22,8 @@ const VEL_MIN = 1.5, VEL_MAX = 3;
 // segundos no relógio do jogo: um golpe comum, uma magia sem ataque e um passo só de andar; e, já no vídeo, um destaque
 const T_GOLPE = 2.9, T_EFEITO = 2, T_ANDAR = 0.9, S_DESTAQUE = 5.2, S_ABERTURA = 2.6, S_FIM = 3.2;
 const MAX_QUADROS = 100 * FPS, MIN_QUADROS = 3 * FPS;
-const MAX_FILME = 26 * 1024 * 1024;    // o mesmo teto do vídeo do dado: o que está na frente do servidor já deixa passar
+const MAX_FILME = 64 * 1024 * 1024;    // o vídeo inteiro, somando as partes (o codificador de alguns celulares gasta bem mais do que se pede)
+const MAX_PARTES = 10;                 // cada uma cabe com folga no limite de quem está na frente do servidor
 const MAX_SONS = 160;
 
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -284,4 +285,4 @@ async function finalizarFilme(p) {
   return r2(total);
 }
 
-module.exports = { roteiro3d, acertarVida, quemE, eventosDasLinhas, tituloDoLugar, lerFilme, mixagemDoFilme, finalizarFilme, FPS, MAX_FILME, MAX_QUADROS, MIN_QUADROS, MAX_DESTAQUES, ALVO_S };
+module.exports = { roteiro3d, acertarVida, quemE, eventosDasLinhas, tituloDoLugar, lerFilme, mixagemDoFilme, finalizarFilme, FPS, MAX_FILME, MAX_PARTES, MAX_QUADROS, MIN_QUADROS, MAX_DESTAQUES, ALVO_S };
