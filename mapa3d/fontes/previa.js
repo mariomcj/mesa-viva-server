@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { carregar, imagensProntas, comArte, Personagem, GOLPE_DA_ARMA } from './modelos.js';
 import { corpoDe } from './figuras.js';
+import { andarAura } from './aura.js';
 
 const PI = Math.PI;
 export function criarPrevia(caixa, { calmo = false, aoPronto = () => {}, aoAndar = () => {}, aoFalhar = () => {} } = {}) {
@@ -18,7 +19,7 @@ export function criarPrevia(caixa, { calmo = false, aoPronto = () => {}, aoAndar
   const env = pm.fromScene(ceu, .015).texture; cena.environment = env; cena.environmentIntensity = 1.45;
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.72, .8, .12, 48), new THREE.MeshStandardMaterial({ color: '#4a3526', roughness: .85 })), aro = new THREE.Mesh(new THREE.TorusGeometry(.72, .022, 8, 56).rotateX(PI / 2), new THREE.MeshStandardMaterial({ color: '#d9a441', metalness: .6, roughness: .35 })); base.position.y = -.06; base.receiveShadow = true; palco.add(base, aro);
 
-  let p = null, arte = null, ultimo = null, chave = '', pronto = false, morto = false, visivel = true, pedido = 0, antes = 0, larg = 0, alt = 0, giro = -.45, quer = -.45, mexeu = false, cima = 1.6, cimaQuer = 1.6;
+  let p = null, arte = null, ultimo = null, chave = '', pronto = false, morto = false, visivel = true, pedido = 0, antes = 0, larg = 0, alt = 0, giro = -.45, quer = -.45, mexeu = false, cima = 1.6, cimaQuer = 1.6, tempo = 0;
   function vestir(o) {
     ultimo = o; if (!pronto || morto) return; const k = JSON.stringify([o.id, o.figura]); if (k === chave) return;
     const cfg = corpoDe(o.figura, o.id, true); if (!cfg || cfg.criatura) return; chave = k; const c = comArte(cfg, 'completa'); if (p) p.trocar(c); else { p = new Personagem(c); palco.add(p.raiz); } p.descanso = true;   // em pé e à vontade: dá para ver o rosto
@@ -26,7 +27,7 @@ export function criarPrevia(caixa, { calmo = false, aoPronto = () => {}, aoAndar
   }
   function medir() { const l = caixa.clientWidth, a = caixa.clientHeight; if (l < 20 || a < 20 || (l === larg && a === alt)) return; larg = l; alt = a; render.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); render.setSize(l, a, false); camera.aspect = l / a; camera.updateProjectionMatrix(); }
   function passo(dt) {
-    medir(); if (!mexeu && !calmo) quer += dt * .35; const m = 1 - Math.exp(-dt * 10); giro += (quer - giro) * m; cima += (cimaQuer - cima) * m; palco.rotation.y = giro;
+    medir(); andarAura(tempo += dt, calmo); if (!mexeu && !calmo) quer += dt * .35; const m = 1 - Math.exp(-dt * 10); giro += (quer - giro) * m; cima += (cimaQuer - cima) * m; palco.rotation.y = giro;
     if (p) p.atualizar(calmo && !p.clipe ? 0 : dt, 0);
     // enche a altura do quadro com o personagem (os baixinhos também), com folga para o chapéu e a arma
     const k = cima / 1.58, meia = Math.max(cima * .75, .8 * k / Math.max(.3, camera.aspect)), d = meia / Math.tan(camera.fov * PI / 360), y = cima * .575; base.scale.set(k, 1, k); aro.scale.set(k, 1, k); camera.position.set(0, y + d * .1, d); camera.lookAt(0, y, 0); render.render(cena, camera);

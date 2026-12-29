@@ -39,21 +39,21 @@ function vestida(m, cfg) {
 const aneis = (n) => (MEDIDAS[n] ? MEDIDAS[n][1].map((x, i) => x - MEDIDAS[n][0][i]) : [1, 1, 1]);
 
 export class Criatura {
-  constructor(cfg, { nome, url, heroi } = {}) {
-    this.cfg = cfg; this.def = CRIATURAS[cfg.criatura]; this.raiz = new THREE.Group(); this.giro = new THREE.Group(); this.fig = new THREE.Group(); this.giro.add(this.fig); this.raiz.add(this.giro);
+  constructor(cfg, { nome, url, heroi, aoMontar } = {}) {
+    this.cfg = cfg; this.aoMontar = aoMontar; this.def = CRIATURAS[cfg.criatura]; this.raiz = new THREE.Group(); this.giro = new THREE.Group(); this.fig = new THREE.Group(); this.giro.add(this.fig); this.raiz.add(this.giro);
     this.t = Math.random() * 9; this.angulo = this.alvoAngulo = 0; this.andando = 0; this.caido = this.descanso = false; this.pose = { x: 0, z: 0 }; this.clipe = null; this.queda = 0; this.corpos = []; this.arma = null;
     const [x, y, z] = aneis(cfg.criatura), k = this.def.alt / y; this.p = { alt: this.def.alt + (this.def.voo || 0), larg: Math.min(2.2, Math.max(.8, x * k * .9, z * k * .7)) }; this.arde = !!cfg.arde;
-    this.ret = new Retrato({ nome, url, heroi }); this.raiz.add(this.ret.raiz);
+    this.ret = new Retrato({ nome, url, heroi }); if (!cfg.companhia) this.raiz.add(this.ret.raiz);   // o companheiro só aparece quando o modelo chega
     baixar(cfg.criatura).then((m) => { if (!this.solto) this.montar(m); }).catch((e) => console.error(e));
   }
   montar(m) {
     const C = this.cfg, d = this.def, M = MEDIDAS[C.criatura], k = d.alt / (M[1][1] - M[0][1]);
-    for (const [x, z, giro, tam] of GRUPOS[C.grupo] || [[0, 0, 0, 1]]) {
+    const peles = []; for (const [x, z, giro, tam] of GRUPOS[C.grupo] || [[0, 0, 0, 1]]) {
       const o = clone(m.cena), g = new THREE.Group(), misto = new THREE.AnimationMixer(o); g.add(o); g.position.set(x, 0, z); g.rotation.y = (d.gira || 0) + giro; g.scale.setScalar(k * tam); o.position.set(-(M[0][0] + M[1][0]) / 2, -M[0][1], -(M[0][2] + M[1][2]) / 2);
-      o.traverse((q) => { if (q.isMesh) { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.material = Array.isArray(q.material) ? q.material.map((a) => vestida(a, C)) : vestida(q.material, C); } if (C.semCabeca && q.isBone && /^(head|neck_?2)$/i.test(q.name)) this.degolado = q; });
+      o.traverse((q) => { if (q.isMesh) { if (q.isSkinnedMesh) peles.push(q); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.material = Array.isArray(q.material) ? q.material.map((a) => vestida(a, C)) : vestida(q.material, C); } if (C.semCabeca && q.isBone && /^(head|neck_?2)$/i.test(q.name)) this.degolado = q; });
       this.fig.add(g); this.corpos.push({ misto, m, atual: null, acao: null, desloca: this.corpos.length * .37, no: g });
     }
-    this.raiz.remove(this.ret.raiz); this.ret.soltar(); this.ret = null; if (this.caido) { this.queda = 1; this.passar('morrer', true); } this.atualizar(0);
+    this.aoMontar?.(peles); this.raiz.remove(this.ret.raiz); this.ret.soltar(); this.ret = null; if (this.caido) { this.queda = 1; this.passar('morrer', true); } this.atualizar(0);
   }
   trocar(cfg) { this.cfg = { ...cfg, criatura: this.cfg.criatura }; }
   imagem(u) { this.ret?.imagem(u); }

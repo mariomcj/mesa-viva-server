@@ -11,6 +11,8 @@ import { corpoDe, Retrato } from './figuras.js';
 import { Criatura } from './criaturas.js';
 import { criarToque } from './toque.js';
 import { criarPrevia } from './previa.js';
+import { Companheiro, temCompanheiro } from './companheiro.js';
+import { andarAura, ligarAura, RARIDADE } from './aura.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
 const CORPO = new Set(['lamina', 'pesada', 'estocada', 'chicote', 'punho', 'garra', 'mordida', 'giro', 'toque']), INCLINA = [.74, .82, .9, .98, 1.05];   // do mais deitado ao mais de cima: usa o que melhor enche o espaço livre
@@ -31,7 +33,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   const fx = criarEfeitos(cena), chao = criarChao({ cena, luzes: doChao, fx });
 
   let mapa = null, qualMapa = '', ultimo = null, pronto = false, visivel = true, morto = false, gente = new Map(), vez = '', olhar = null, zoomQuer = 1, tremor = 0, comEfeitos = efeitos, nivel = 0, cantos = [], reserva = { t: 0, r: 0, b: 0, l: 0 }; const mao = { zoom: 1, c: V() };
-  chao.efeitos(comEfeitos);
+  chao.efeitos(comEfeitos); ligarAura(comEfeitos);
 
   // ── marcas no chão ──
   const quad = new THREE.PlaneGeometry(.94, .94).rotateX(-PI / 2), marcas = [];
@@ -60,7 +62,12 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     const e = { id: f.id, nome: f.nome, heroi, cfg, chave: JSON.stringify(f.figura || null), p, g, s, rot, barra: v, x: f.x, y: f.y, pv: f.pv, pvMax: f.pvMax, alt: p.p.alt * (cfg ? escala : 1), fila: Promise.resolve(), morto: 0, fogo: 0, opaco: 1 };
     p.virar(0, heroi ? -1 : 1); p.angulo = p.alvoAngulo; if (cfg && f.figura?.prefere === 'distancia' && cfg.longe) p.empunhar3(cfg.longe); p.caido = f.pv <= 0; if (p.caido) { p.tq = 9; if (!heroi) { e.morto = 9; g.visible = false; } } detalhar(e); return e;
   }
-  function sumir(e) { gente.delete(e.id); cena.remove(e.g); e.p.soltar(); e.rot.remove(); }
+  /** Põe, troca ou tira o companheiro de quem joga, conforme a ficha. */
+  function acompanhar(e, d) {
+    const k = e.heroi && d && temCompanheiro(d.bicho) ? JSON.stringify(d) : ''; if (k === (e.cChave || '')) return; e.cChave = k; e.c?.soltar(); e.c = null;
+    if (k) try { e.c = new Companheiro(d, e, fx); } catch (x) { console.error(x); }
+  }
+  function sumir(e) { gente.delete(e.id); e.c?.soltar(); cena.remove(e.g); e.p.soltar(); e.rot.remove(); }
   /** Caminho mais curto até a casa; sem caminho (empurrão, teletransporte), vai em linha reta. */
   function caminho(e, x, y, perto = 0) {
     const k = (a, b) => b * mapa.C + a, custo = new Map([[k(e.x, e.y), 0]]), de = new Map(), fila = [[0, e.x, e.y]], ocupada = new Set([...gente.values()].filter((o) => o !== e && !o.p.caido).map((o) => k(o.x, o.y)));
@@ -92,7 +99,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     const vistos = new Set();
     for (const f of e.figuras) {
       vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(comArte(cfg, visual())); if (a === cfg.longe) q.p.empunhar3(a); detalhar(q); } }
-      if (!q) { q = nascer(f); gente.set(f.id, q); } if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
+      if (!q) { q = nascer(f); gente.set(f.id, q); } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y)); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
@@ -232,7 +239,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   /** De perto, o centro da atenção vai para o meio do espaço livre. */
   function mirarCamera(zoom, c) { const k = Math.min(1, (zoom - 1) / .45), lx = (reserva.r - reserva.l) / 2, ly = (reserva.b - reserva.t) / 2; camera.setViewOffset(larg, alt, cam.cx + (lx - cam.cx) * k, cam.cy + (ly - cam.cy) * k, larg, alt); posicionar(cam.d / zoom, c); }
   function passo(dt) {
-    fx.atualizar(dt); medir();
+    fx.atualizar(dt); medir(); andarAura(tempo, calmo);
     const m = calmo && leve ? 1 : 1 - Math.exp(-dt * 4.5), mostra = olhar && !calmo; zoomQuer = mostra ? Math.max(1.45, Math.min(mao.zoom, 2.2)) : mao.zoom;
     if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
     tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
@@ -243,6 +250,9 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
       if (e.p.caido && !e.heroi) { e.morto += dt; if (e.morto > 2.4) e.g.position.y -= dt * .7; e.g.visible = e.morto < 4.6; }
       if (e.g.visible) e.p.atualizar(calmo && !e.p.clipe && !e.p.andando && !e.p.caido ? (Math.abs(e.p.alvoAngulo - e.p.angulo) > .01 ? dt : 0) : dt, cam.az); e.s.visible = !e.p.caido;
       const queima = Math.max(e.fogo, (e.queima || e.p.arde) && comEfeitos ? .55 : 0); e.fogo = Math.max(0, e.fogo - dt); if (queima > 0 && !calmo && !e.p.caido && Math.random() < queima * dt * 55) fx.fagulhas(e.g.position.clone().add(V(0, Math.random() * e.alt * .7, 0)), 1, PALETA.fogo, { vel: .25, sobe: 1.1, peso: -1.2, raio: .28, vida: .45, tam: .26 });
+      if (e.c && e.g.visible) e.c.atualizar(dt, { mapa, gente, az: cam.az, calmo, efeitos: comEfeitos });
+      // arma rara solta faíscas da cor dela
+      if (e.heroi && comEfeitos && !calmo && !e.p.caido && e.p.p.armaD) { const r = e.cfg?.raridades, q = r && (e.p.arma === e.cfg.longe && e.p.arma !== e.cfg.base ? r.distancia : r.corpo), f = { raro: .8, epico: 2, lendario: 3.6 }[q]; if (f && Math.random() < f * dt) { const no = e.p.arma === 'arco' ? e.p.p.armaE : e.p.p.armaD; fx.fagulhas(no.localToWorld(V(0, 0, e.p.arma === 'arco' ? 0 : Math.random() * .8)), 1, [RARIDADE[q][0], '#ffffff'], { vel: .12, sobe: .35, peso: -.15, raio: .06, vida: .9, tam: .07 }); } }
       if (e.dorme && !calmo && Math.random() < dt * 2) fx.fagulhas(topo(e), 1, ['#b9a4ff'], { vel: .1, sobe: .5, peso: -.2, vida: 1.2, tam: .1 });
       const t = naTela(topo(e)); e.tx = t.x; e.ty = t.y; e.rot.style.opacity = e.p.caido ? (e.heroi ? .55 : 0) : 1;
     }
@@ -261,7 +271,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
 
   return { estado, golpe, efeito, zona, numero, medir: () => { medida = ''; },
     pronto: () => pronto && !!mapa && !morto,
-    efeitos(sim) { comEfeitos = !!sim; chao.efeitos(comEfeitos); if (ultimo && pronto) desenhar(ultimo); },
+    efeitos(sim) { comEfeitos = !!sim; chao.efeitos(comEfeitos); ligarAura(comEfeitos); if (ultimo && pronto) desenhar(ultimo); },
     margens(r) { reserva = { t: r.t || 0, r: r.r || 0, b: r.b || 0, l: r.l || 0 }; },
     visivel(sim) { visivel = !!sim; antes = 0; vistos = 0; if (visivel && pronto && !pedido && !morto) pedido = requestAnimationFrame(quadro); if (!sim) fx.limpar(); },
     // só com o toque ligado (app)

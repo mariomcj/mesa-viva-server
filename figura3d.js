@@ -5,6 +5,8 @@
  *    que o jogador escreveu, quando ele os cita (vão só essas palavras-chave, nunca o texto). O que ele escolheu em
  *    "Aparência no mapa 3D" da ficha (f.aparencia) vale mais que o conceito.
  *    `nomes` leva o nome mecânico de cada arma na mão, para o desenho dela; `tipoEscudo`, o do escudo.
+ *    `raridades`: a raridade do que está em uso, para o brilho de cada peça ({ corpo, outra, distancia: armas; cabeca, peito,
+ *    maos, pernas, pes, amuleto: peças }). O que é comum não entra. `companheiro`: { bicho, cor?, raridade? }.
  *  - figuraDoInimigo(i): corpo do inimigo pelo tipo e pelo nome. Bicho e máquina vão em `criatura` (um modelo de
  *    public/mapa3d/criaturas/); esqueleto, fantasma e minotauro são corpos de gente transformados. O que ainda não tem
  *    modelo (urso, harpia...) vira { raca: null }: a TV mostra a peça com o retrato.
@@ -14,6 +16,7 @@ const C = require("./catalogo");
 const AN = require("./animacoes");
 const AMB = require("./ambiente-musica");
 const { aparenciaValida } = require("./aparencia");
+const EQ = require("./equipamentos");
 
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const RACA = { Humano: "humano", "Anão": "anao", Elfo: "elfo", Halfling: "halfling", "Meio-orc": "meioorc", Orc: "orc", Draconato: "draconato", Gnomo: "gnomo", Infernal: "infernal" };
@@ -50,6 +53,20 @@ function aparencia(conceito) {
   return r;
 }
 
+/** O bicho que acompanha o herói, pela peça vestida no espaço do companheiro. Peça antiga: a primeira palavra do nome que casar diz qual é. */
+const BICHO_DA_PECA = { "Corvo treinado": "corvo", "Cão de caça": "cao", "Gato preto": "gato", "Fogo-fátuo": "fatuo", "Coruja": "coruja", "Falcão": "falcao", "Robô ajudante": "robo", "Bicho de estimação": "furao" };
+const BICHO_DO_NOME = [
+  [/\b(lob[oa])\b/, "lobo"], [/\b(drone)\b/, "drone"], [/\b(fad(a|inha))\b/, "fada"], [/\b(rat(o|inho))\b/, "rato"], [/\b(papagaio)\b/, "papagaio"], [/\b(pombo)\b/, "pombo"], [/\b(maca(co|quinho)|sagui)\b/, "macaco"], [/\b(sapo)\b/, "sapo"],
+  [/\b(lagart(o|ixa)|calango)\b/, "lagarto"], [/\b(serpente|cobra)\b/, "cobra"], [/\b(raposa)\b/, "raposa"], [/\b(esquilo)\b/, "esquilo"], [/\b(cavalo|egua|mula|burro|ponei|jumento)\b/, "cavalo"], [/\b(morcego)\b/, "morcego"], [/\b(tartaruga)\b/, "tartaruga"], [/\b(tatu)\b/, "tatu"],
+];
+const COR_DO_BICHO = [[/\b(branc[oa]|albin[oa]|alv[oa])\b/, "#e9e4da"], [/\b(pret[oa]|negr[oa])\b/, "#2a272b"], [/\b(cinza|cinzent[oa]|prateado|prateada)\b/, "#8b8d92"], [/\b(laranja|ruiv[oa]|avermelhad[oa])\b/, "#c9713a"], [/\b(marrom|castanh[oa]|caramelo)\b/, "#8a5a34"]];
+function companheiroDe(peca) {
+  if (!peca) return null; const nome = chave(peca.item.nome), base = BICHO_DA_PECA[peca.peca.base]; if (!base) return null;
+  const outro = peca.peca.legado ? BICHO_DO_NOME.find(([re]) => re.test(nome)) : null, cor = peca.peca.legado ? COR_DO_BICHO.find(([re]) => re.test(nome)) : null;
+  return { bicho: outro ? outro[1] : base, ...(cor ? { cor: cor[1] } : {}), ...(brilha(peca.item) ? { raridade: peca.item.raridade } : {}) };
+}
+const brilha = (item) => !!item && EQ.RARIDADES.indexOf(item.raridade) > 0;
+
 const daMao = (lista) => (lista && lista[0] ? lista[0].arma.nome : null);
 /** Corpo do jogador. `armas`: R.armasPorConjunto(f) = { corpo: [{ arma }], distancia: [{ arma }] }. */
 function figuraDoHeroi(f, armas = {}) {
@@ -69,6 +86,12 @@ function figuraDoHeroi(f, armas = {}) {
   if (/escudo|broquel|rodela|paves|shield/.test(maos)) { r.escudo = true; const t = /broquel|rodela|buckler/.test(maos) ? "broquel" : /paves|torre|corpo inteiro|tower/.test(maos) ? "paves" : null; if (t) r.tipoEscudo = t; }
   if (eq.cabeca) r.elmo = true;
   if (r.raca === "draconato" && f.linhagem) r.linhagem = f.linhagem;
+  // o brilho de cada peça pela raridade e o bicho que anda ao lado
+  const vest = EQ.vestidas(f), raridades = {}, por = (onde, item) => { if (brilha(item)) raridades[onde] = item.raridade; };
+  if (a) por("corpo", armas.corpo[0].item); if (corpo === "adagas" || corpo === "espadas") por("outra", armas.corpo?.[1]?.item); if (longe) por("distancia", armas.distancia[0].item);
+  for (const v of vest) if (v.espaco !== "companheiro") por(v.espaco, v.item);
+  if (Object.keys(raridades).length) r.raridades = raridades;
+  const bicho = companheiroDe(vest.find((v) => v.espaco === "companheiro")); if (bicho) r.companheiro = bicho;
   return r;
 }
 

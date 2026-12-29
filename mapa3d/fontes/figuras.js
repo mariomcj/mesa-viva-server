@@ -17,7 +17,7 @@ export function corpoDe(f, id, heroi) {
   const barba = sexo === 'F' ? 'nenhuma' : f.barba || R.barba || ['nenhuma', 'curta', 'nenhuma', 'curta', 'longa'][s(5)], cabelo = f.cabelo || (f.raca === 'orc' ? 'raca' : sexo === 'F' ? ['longo', 'coques', 'longo'][s(3)] : ['curto', 'raspado', 'curto', 'longo'][s(4)]);
   const roupa = heroi || !CLASSES[classe] ? CORES_ROUPA[s(CORES_ROUPA.length)] : ['#33363d', '#5b2f2a', '#3b4636', '#4a3b2c', '#3d2f4d'][s(5)];
   const c = { raca: f.raca, sexo, classe, pele: f.mumia ? '#c9b78c' : f.zumbi ? '#8d9b7a' : f.palido ? '#d9d3cf' : de(peles, iPele), cabelo, corCabelo: f.corCabelo || (f.zumbi ? '#3a352c' : CORES_CABELO[s(f.raca === 'elfo' ? 7 : 6)]), barba, roupa: heroi && s(2) ? CLASSES[classe].roupa : roupa, cabeca: classe === 'guerreiro' ? !!f.elmo : classe !== 'bruto' && (heroi || s(3) > 0), escudo: !!f.escudo, efeito: f.efeito, oco: !!f.oco, manto: !!f.manto, coroa: !!f.coroa, olhos: f.olhos,
-    arma: f.corpo || 'espada', base: f.corpo || 'espada', longe: f.distancia, nomes: f.nomes, tipoEscudo: f.tipoEscudo, escala: f.escala || 1 };
+    arma: f.corpo || 'espada', base: f.corpo || 'espada', longe: f.distancia, nomes: f.nomes, tipoEscudo: f.tipoEscudo, raridades: heroi ? f.raridades : undefined, escala: f.escala || 1 };
   // o que o jogador escolheu na ficha entra por cima: o automático dos outros itens não muda (o sorteio é em sequência)
   const e = f.escolhas; if (e && heroi) { for (const k of ['cabelo', 'corCabelo', 'barba', 'roupa']) if (e[k]) c[k] = e[k]; if (Number.isInteger(e.pele) && !f.linhagem) c.pele = de(peles, e.pele); if (e.adorno === false) c.cabeca = false; }
   return c;

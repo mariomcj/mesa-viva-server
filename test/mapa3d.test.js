@@ -222,3 +222,26 @@ test("visual detalhado: a versão da arte está no pacote (o Cloudflare guarda p
   const v = h.digest("hex").slice(0, 8);
   assert.ok(fs.readFileSync(path.join(raiz, "public/mapa3d/mapa3d.js"), "utf8").includes(v), "a arte mudou: rode node mapa3d/empacotar.mjs");
 });
+
+test("raridade: cada peça em uso leva a sua, e o que é comum não brilha", () => {
+  const E = require("../equipamentos"), N = require("../novidades"), arma = (n) => (Array.isArray(C.ARMAS) ? C.ARMAS : Object.values(C.ARMAS)).find((a) => a.nome === n);
+  const pecas = [["Cota de malha", "raro"], ["Corvo treinado", "epico"]].map(([b, r]) => E.itemDaPeca(E.pecaBase(b), r)), espada = N.itemDaArma({}, arma("Espada longa"), "lendario", "fogo");
+  const f = R.normalizarFicha({ nome: "A", raca: "Humano", classe: "Guerreiro", inventario: [...pecas, espada] }, "u1"); const [peito, bicho] = f.inventario.map((i) => i.nome);
+  f.ataques = [{ nome: espada.nome, bonus: 4, dano: "1d8" }]; f.equipados = { peito, companheiro: bicho };
+  let r = P.figuraDaFicha(f); assert.deepEqual(r.raridades, { corpo: "lendario", peito: "raro" }); assert.deepEqual(r.companheiro, { bicho: "corvo", raridade: "epico" });
+  assert.ok(!JSON.stringify(r).includes(bicho), "o nome do item não vai na figura");
+  f.equipados = {}; f.ataques = [{ nome: "Espada longa", bonus: 4, dano: "1d8" }]; r = P.figuraDaFicha(f); assert.ok(!("raridades" in r) && !("companheiro" in r), "sem nada raro, a figura é a de sempre");
+  f.inventario.find((i) => i.nome === peito).raridade = "comum"; f.equipados = { peito }; assert.ok(!("raridades" in P.figuraDaFicha(f)), "comum não brilha");
+  const cores = fs.readFileSync(path.join(raiz, "mapa3d/fontes/aura.js"), "utf8"); for (const q of E.RARIDADES.slice(1)) assert.match(cores, new RegExp(q + ": \\['#"), "sem cor para " + q);
+});
+
+test("companheiro: todo bicho do catálogo e dos itens antigos tem um corpo no mapa", () => {
+  const E = require("../equipamentos"), ler = (n) => fs.readFileSync(path.join(raiz, "mapa3d/fontes", n), "utf8"), comp = ler("companheiro.js"), bichos = ler("bichos.js");
+  const deModelo = [...comp.match(/const DE_MODELO = \{(.*)\};/)[1].matchAll(/(\w+): \{ tam/g)].map((m) => m[1]), feitos = [...bichos.matchAll(/^  (\w+): +\{ (?:dorso|cor):/gm)].map((m) => m[1]), tem = new Set([...deModelo, ...feitos, "fatuo", "fada"]);
+  for (const n of deModelo) assert.ok(fs.existsSync(path.join(raiz, "public/mapa3d/criaturas", n + ".glb")), n + " sem arquivo");
+  const de = (item) => { const f = R.normalizarFicha({ nome: "A", raca: "Humano", classe: "Mago", inventario: [item] }, "u1"); f.equipados = { companheiro: f.inventario[0].nome }; return P.figuraDaFicha(f).companheiro; };
+  for (const p of E.PECAS.filter((x) => x.espaco === "companheiro")) { const c = de(E.itemDaPeca(p, "comum")); assert.ok(c && tem.has(c.bicho), p.base); assert.ok(!("raridade" in c), "comum não brilha"); }
+  const nomes = { "Lobo cinzento": "lobo", "Cachorro vira-lata": "cao", "Gata branca": "gato", "Meu papagaio": "papagaio", "Tartaruga velha": "tartaruga", "Raposa": "raposa", "Rato branco": "rato", "Macaco": "macaco", "Sapo": "sapo", "Lagarto": "lagarto", "Cobra": "cobra", "Esquilo": "esquilo", "Égua": "cavalo", "Morcego": "morcego", "Pombo": "pombo", "Tatu": "tatu", "Furão": "furao", "Gavião": "falcao", "Drone de vigia": "drone", "Fada": "fada" };
+  for (const n in nomes) { const c = de({ nome: n, qtd: 1, tipo: "outro" }); assert.equal(c && c.bicho, nomes[n], n); assert.ok(tem.has(c.bicho), n + " sem corpo"); }
+  assert.equal(de({ nome: "Gata branca", qtd: 1, tipo: "outro" }).cor, "#e9e4da", "a cor do nome vai junto");
+});
