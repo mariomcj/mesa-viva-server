@@ -166,6 +166,7 @@ function chega(m, id) {
   return false;
 }
 const DENTRO = /\b(masmorra|calabouco|cripta|catacumba|catacumbas|subterraneo|subterraneos|subsolo|porao|poroes|tumba|mausoleu|dungeon|crypt|catacombs?|tomb|cellar|underground|vaults?)\b/;
+const PERTO = /\b(frente|diante|fora|exterior|arredores|perto|caminho|trilha|estrada|outside|front|near|road|path)\b/;      // "Diante da cripta" ainda é do lado de fora
 const FORA = new Set(["estrada", "floresta", "vila", "cidade", "ponte", "montanha", "pantano", "deserto", "porto", "ilha"]);
 /** O que a resposta do Mestre faz: "fora", o id da sala nova ou "" (fica). */
 function destino(m, r, cenaAntes) {
@@ -173,7 +174,11 @@ function destino(m, r, cenaAntes) {
   if (/^(fora|saida|sair|rua|outside|out|exit)$/.test(pedido)) return m.dentro ? "fora" : "";
   const porNome = (t, lista) => { const c = chave(t); return c && lista.find((s) => [nomeDaSala(m, s, false), nomeDaSala(m, s, true)].some((n) => ` ${c} `.includes(` ${chave(n)} `))); };
   const id = pedido && (salaDe(m, (pedido.match(/^s\d+/) || [""])[0]) || porNome(pedido, m.salas))?.id;
-  if (!m.dentro) return id || (mudou && DENTRO.test(chave(cena))) ? "s1" : "";                 // entra-se sempre pela entrada
+  if (!m.dentro) {                                                                              // entra-se sempre pela entrada
+    // nunca entrou neste mapa e a cena, sem mudar, já é lá dentro: a mesa estava na masmorra antes de o mapa existir
+    const jaEstava = !mudou && !m.vistas.length && !r?.lugar, onde = chave(mudou ? cena : jaEstava ? cenaAntes || "" : "");
+    return id || (DENTRO.test(onde) && !PERTO.test(onde)) ? "s1" : "";
+  }
   if (id) return id !== m.sala && chega(m, id) ? id : "";
   if (!mudou) return "";
   const s = porNome(cena, vizinhasDe(m, m.sala).map((v) => salaDe(m, v.id)));
@@ -186,7 +191,9 @@ const listaDePecas = (s) => { const n = new Map(); for (const p of s.p) n.set(p.
 function bloco(mesa) {
   const a = atual(mesa); if (!a) return "";
   const { m } = a, en = mesa.idioma === "en", dizer = (s) => `${s.id} = ${nomeDaSala(m, s, en)} (${SALAS[s.t].ha}${s.p.length ? `; tem: ${listaDePecas(s)}` : ""})`;
-  if (!m.dentro) return `\n\nMASMORRA: este lugar tem salas e corredores que os jogadores veem num mapa. Quando o grupo ENTRAR ali, acrescente ao JSON "sala": "s1" e narre a chegada: ${dizer(salaDe(m, "s1"))}. Enquanto ele estiver do lado de fora, não mande "sala".`;
+  if (!m.dentro) return `\n\nMASMORRA: este lugar tem salas e corredores que os jogadores veem num mapa. Quando o grupo ENTRAR ali, acrescente ao JSON "sala": "s1" e narre a chegada: ${dizer(salaDe(m, "s1"))}. `
+    + (m.vistas.length ? "" : `Se a história JÁ se passa lá dentro, mande "sala": "s1" agora, sem narrar outra chegada: continue a cena de onde ela está e, daqui em diante, siga as salas deste mapa. `)
+    + `Enquanto ele estiver do lado de fora, não mande "sala".`;
   const s = salaDe(m, m.sala), viz = vizinhasDe(m, s.id), vistas = new Set(m.vistas);
   const saida = (v) => { const d = salaDe(m, v.id); return `${LADOS[v.lado][0]}: ${vistas.has(d.id) ? `${d.id} = ${nomeDaSala(m, d, en)} (já visitada)` : `${dizer(d)}${d.t === "fim" ? ", a sala mais funda: bom lugar para o ponto alto" : ""} (NÃO explorada: os jogadores ainda não sabem o que há lá)`}`; };
   const longe = m.vistas.filter((id) => id !== s.id && !viz.some((v) => v.id === id)).map((id) => `${id} = ${nomeDaSala(m, salaDe(m, id), en)}`);

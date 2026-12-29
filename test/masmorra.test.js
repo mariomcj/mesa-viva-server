@@ -65,6 +65,18 @@ test("andar: só para sala ligada; por salas já vistas dá para voltar direto; 
   for (const r of [null, {}, { sala: 3 }, { sala: {} }, { cena: [] }]) assert.equal(M.destino(m, r, ""), "");
 });
 
+test("mesa que já estava lá dentro: entra no mapa na próxima narração, sem a cena mudar", async () => {
+  const m = M.gerar("antiga", "cemiterio", 5);
+  for (const c of ["Cripta", "Porão da Torre", "Ancient Crypt"]) { assert.equal(M.destino(m, {}, c), "s1", c); assert.equal(M.destino(m, { cena: c }, c), "s1", c); }
+  for (const c of ["", "Pátio do Castelo", "Diante da cripta", "Outside the crypt"]) { assert.equal(M.destino(m, {}, c), "", c); assert.equal(M.destino(m, { cena: c }, "Vila"), "", c); }
+  assert.equal(M.destino(m, { lugar: "torre-x" }, "Cripta"), "", "acabou de viajar: a cena antiga não conta"); assert.equal(M.destino(m, { sala: "fora" }, "Cripta"), "");
+  m.vistas = ["s1"]; assert.equal(M.destino(m, {}, "Cripta"), "", "já entrou e saiu: só com aviso do Mestre");
+  // a mesa de verdade, com a cena de antes e o Mestre sem dizer nada sobre salas
+  const codigo = await mesaEm("cripta-dos-reis"); db.prepare("UPDATE mesas SET cena = ? WHERE codigo = ?").run("Cripta", codigo);
+  assert.equal(M.publica(linha(codigo)), null); const v = await narrar(codigo, {}); assert.match(prompts.at(-1), /Se a história JÁ se passa lá dentro/); assert.deepEqual([v.sala, v.salas.length], ["s1", 1]);
+  assert.equal(await narrar(codigo, { sala: "fora" }), null); assert.equal(await narrar(codigo, {}), null); assert.ok(!/JÁ se passa lá dentro/.test(prompts.at(-1)));
+});
+
 test("onde existe: lugares fechados dos temas de fantasia antiga, e dá para desligar", () => {
   assert.ok([...M.TEMAS].every((t) => T.TEMAS.some((x) => x.id === t)));
   const em = (tema, lugar) => M.lugarDe({ codigo: "A", tema, fase: "jogo", viagem: { lugar, trilha: [lugar], visitas: {}, nomes: {} } });
