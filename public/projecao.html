@@ -1150,7 +1150,7 @@
   function baixar3d(f) {
     m3Espera.push(f); if (m3Script) return;
     var fim = function () { var l = m3Espera; m3Espera = []; m3Script = null; l.forEach(function (g) { g(!!window.Mapa3D); }); };
-    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=a49636dc'; m3Script.onload = m3Script.onerror = fim;
+    m3Script = document.createElement('script'); m3Script.src = '/mapa3d/mapa3d.js?v=4a73a276'; m3Script.onload = m3Script.onerror = fim;
     document.head.appendChild(m3Script);
   }
   function ligar3d() {

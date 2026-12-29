@@ -82,13 +82,14 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     for (const [a, b] of passos) { if (!dentro(a, b)) return; const de = e.g.position.clone(), ate = mapa.pes(a, b); if (!e.p.caido) e.p.virar(ate.x - de.x, ate.z - de.z); e.x = a; e.y = b; if (chao.tipoEm(a, b) === 'fogo' && comEfeitos) e.fogo = Math.max(e.fogo, .5); await fx.anima(Math.max(.05, Math.min(1.1, de.distanceTo(ate) * .26 * (mapa.custo(a, b) > 1 ? 1.25 : 1) * pressa)), (f) => e.g.position.lerpVectors(de, ate, f)); if (!gente.has(e.id)) return; }
     e.p.andando = 0;
   }
+  let pressa = false;      // chegou um golpe com gente ainda entrando: quem falta entra correndo
   /** Entra andando pela passagem do seu lado: de fora até a casa da entrada; dali, `andar` leva à casa de verdade. */
   function chegar(e, atraso) {
     const q = mapa.entrada(e.heroi ? 'pj' : 'ini'); if (!q || calmo || e.p.caido) return; const qualquer = mapa, x = q.x + (e.x > q.x ? 1 : 0), l = q.fora(x);
     e.x = x; e.y = q.y; e.g.position.copy(l[0]); e.p.virar(0, -q.s); e.p.angulo = e.p.alvoAngulo; e.rot.style.visibility = 'hidden'; e.chegando = true;
     emFila(e, async () => {
-      if (atraso) await fx.espera(atraso); e.p.andando = 1; const passos = [...l.slice(1), mapa.pes(x, q.y)];
-      for (const ate of passos) { if (!gente.has(e.id) || mapa !== qualquer) return; const de = e.g.position.clone(); await fx.anima(Math.max(.08, de.distanceTo(ate) * .32), (f) => e.g.position.lerpVectors(de, ate, f)); }
+      for (let t = 0; t < atraso && !pressa; t += .1) await fx.espera(.1); e.p.andando = 1; const passos = [...l.slice(1), mapa.pes(x, q.y)];
+      for (const ate of passos) { if (!gente.has(e.id) || mapa !== qualquer) return; const de = e.g.position.clone(); await fx.anima(Math.max(.05, de.distanceTo(ate) * (pressa ? .07 : .32)), (f) => e.g.position.lerpVectors(de, ate, f)); }
       e.p.andando = 0; e.chegando = false; e.rot.style.visibility = '';
     });
   }
@@ -132,10 +133,10 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
     const vistos = new Set(); let saem = 0;
     // no começo da luta os dois lados entram andando; depois, só quem chega de reforço (no vídeo, ninguém: ele começa no primeiro golpe)
-    const comeco = mapaNovo && e.rodada <= 1 && !jaChegaram.has(e.chave) && e.figuras.every((f) => f.pv >= f.pvMax || f.lado === 'pj'), entram = { pj: 0, ini: 0 }; if (mapaNovo) jaChegaram.add(e.chave);
+    if (mapaNovo) pressa = false; const comeco = mapaNovo && e.rodada <= 1 && !jaChegaram.has(e.chave) && e.figuras.every((f) => f.pv >= f.pvMax || f.lado === 'pj'), entram = { pj: 0, ini: 0 }; if (mapaNovo) jaChegaram.add(e.chave);
     for (const f of e.figuras) {
       vistos.add(f.id); let q = gente.get(f.id); if (q && q.cfg && q.chave !== JSON.stringify(f.figura || null)) { const cfg = corpoDe(f.figura, f.id, q.heroi); q.chave = JSON.stringify(f.figura || null); if (cfg?.criatura !== q.cfg.criatura) { sumir(q); q = null; } else if (cfg) { q.cfg = cfg; const a = q.p.arma; q.p.trocar(comArte(cfg, visual())); if (a === cfg.longe) q.p.empunhar3(a); detalhar(q); } }
-      if (!q) { q = nascer(f); gente.set(f.id, q); if (!mapa.planta && (comeco || !mapaNovo) && e.chave !== 'filme') { chegar(q, entram[f.lado === 'pj' ? 'pj' : 'ini']++ * .38); if (q.chegando) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y).then(() => gente.has(q.id) && q.p.virar(0, q.heroi ? -1 : 1))); } } } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
+      if (!q) { q = nascer(f); gente.set(f.id, q); if (!mapa.planta && (comeco || !mapaNovo) && e.chave !== 'filme') { { const l = f.lado === 'pj' ? 'pj' : 'ini', n = e.figuras.filter((x) => (x.lado === 'pj') === q.heroi).length; chegar(q, entram[l]++ * Math.min(.38, 1.6 / n)); } if (q.chegando) { q.irX = f.x; q.irY = f.y; emFila(q, () => andar(q, f.x, f.y).then(() => gente.has(q.id) && q.p.virar(0, q.heroi ? -1 : 1))); } } } acompanhar(q, f.figura && f.figura.companheiro); if (!q.cfg || q.cfg.criatura) q.p.imagem(f.imagem);
       if (f.salto && !q.p.caido && (f.x !== q.irX || f.y !== q.irY) && (f.x !== q.x || f.y !== q.y)) { const de = q.g.position.clone(); q.x = q.irX = f.x; q.y = q.irY = f.y; q.g.position.copy(mapa.pes(f.x, f.y)); for (const o of [de, q.g.position.clone()]) fx.sopro(o, 10, '#8fa8ff', { a: .5, tam: .7, sobe: 1.2, vida: 1 }); }   // teletransporte: some de um lado e aparece no outro
       if (f.x !== q.irX || f.y !== q.irY || (!q.ocupado && (f.x !== q.x || f.y !== q.y))) { q.irX = f.x; q.irY = f.y; const espera = mapa.planta ? saem++ * .34 : 0; emFila(q, async () => { if (espera) await fx.espera(espera); await andar(q, f.x, f.y); if (mapa.planta && gente.has(q.id)) q.p.virar(((f.x * 7 + f.y * 3) % 5 - 2) * .25, 1); }); }
       q.pv = f.pv; q.pvMax = f.pvMax; q.barra.style.width = Math.max(0, Math.min(100, f.pv / Math.max(1, f.pvMax) * 100)) + '%'; q.queima = (f.status || []).includes('em_chamas'); q.dorme = (f.status || []).includes('adormecido');
@@ -169,7 +170,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   async function golpe(o) {
     if (!pronto || morto || !mapa) return; const a = gente.get(o.de), b = gente.get(o.para), forma = o.forma || '', elem = PALETA[o.elemento] ? o.elemento : forma === 'bola' ? 'fogo' : forma === 'relampago' ? 'raio' : '', P = PALETA[elem], casas = o.zona && Array.isArray(o.zona.casas) ? o.zona.casas.filter((c) => dentro(c.x, c.y)) : [];
     if (!a || a.p.caido) { if (b) impacto(o, null, b, P); else if (casas.length) await estourar(o, centroDe(casas, o), casas, elem, P); return; }
-    await a.fila; if (b && b !== a) await b.fila; if (!gente.has(a.id)) return; const solta = [a, b].filter(Boolean); solta.forEach((e) => { e.ocupado = (e.ocupado || 0) + 1; });
+    if ([...gente.values()].some((e) => e.chegando)) pressa = true;
+    await a.fila; if (b && b !== a) await b.fila; pressa = false; if (!gente.has(a.id)) return; const solta = [a, b].filter(Boolean); solta.forEach((e) => { e.ocupado = (e.ocupado || 0) + 1; });
     let apaga = () => {};
     try {
       if (o.destino && dentro(o.destino.x, o.destino.y) && (o.destino.x !== a.x || o.destino.y !== a.y)) { olhar = () => a.g.position.clone(); a.irX = o.destino.x; a.irY = o.destino.y; await andar(a, o.destino.x, o.destino.y); }

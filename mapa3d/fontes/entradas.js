@@ -22,29 +22,39 @@ export function acharEntradas({ C, L, tipo, noAlto }) {
 const RUMO = { masmorra: { pj: [.3, -.18], ini: [.3, .18] }, taverna: { pj: [.62, -.12], ini: [.27, .18] }, cidade: { pj: [.9, -.1], ini: [.68, .14] }, floresta: { pj: [0, -.32], ini: [0, .34] } };
 export function alturaDaPassagem(lugar, lado, v) { const [fundo, sobe] = RUMO[lugar][lado]; if (v <= 0) return 0; return fundo ? Math.min(Math.ceil(v / fundo), Math.ceil(FORA / fundo)) * sobe : sobe * v * Math.min(1, v); }
 
-/** Caixa com a cor de cada canto, para escurecer com a distância. */
-function bloco(k, w, h, d, claro) { const g = k.caixa(w, h, d, 2), n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(claro), 3)); return g; }
+/** Caixa com a cor de cada canto, para escurecer com a distância, e com a claridade da tocha `t` ({ p, cor, forca }) pintada nela. */
+function bloco(k, w, h, d, claro, x, y, z, t) {
+  const g = k.caixa(w, h, d, 2, 0, .32), P = g.attributes.position, N = g.attributes.normal, n = P.count, B = new Float32Array(n * 3), v = new THREE.Vector3(), m = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.copy(t.p).sub(m.set(P.getX(i) + x, P.getY(i) + y, P.getZ(i) + z)); const l = Math.max(.25, v.length()), cai = Math.max(0, 1 - (l / 5) ** 4) ** 2 / l ** 1.4, q = t.forca / PI * cai * Math.max(.06, m.set(N.getX(i), N.getY(i), N.getZ(i)).dot(v) / l);
+    B[i * 3] = t.cor.r * q; B[i * 3 + 1] = t.cor.g * q; B[i * 3 + 2] = t.cor.b * q;
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(claro), 3)); g.setAttribute('brasa', new THREE.Float32BufferAttribute(B, 3)); return g;
+}
 
 /** A passagem do lado `lado` ('pj' ou 'ini'), da beirada do mapa para fora. */
 export function fazerPassagem(k, lado, e) {
   const { lugar, X, H, material, solido, por, fogo, viga, chaoY } = k, s = e.s, xm = X(e.x) + .5, z0 = H / 2, base = chaoY(e.x, e.y), z = (v) => s * (z0 + v);
   if (lugar === 'floresta') return trilha(k, lado, e, xm, z);
   const [fundo, sobe] = RUMO[lugar][lado], n = Math.ceil(FORA / fundo), casario = lugar !== 'masmorra', rua = lugar === 'cidade' || (lugar === 'taverna' && lado === 'pj');
-  const piso = rua ? material('rock_tile_floor', { fura: false, cor: '#a9b3bd', tinta: true, rug: .85 }) : lugar === 'taverna' ? material('weathered_planks', { fura: false, cor: '#c79a6e', tinta: true, rug: .8 }) : material('medieval_blocks_03', { fura: false, cor: '#c9c0b4', tinta: true, rug: .9 });
-  const parede = casario ? material('plastered_stone_wall', { cor: '#ffdfb0', rug: .95, tinta: true }) : material('japanese_stone_wall', { rug: .92, tinta: true }), pedra = material('medieval_blocks_03', { rug: .9, tinta: true });
-  if (base > 0) solido(bloco(k, 2, base, .55, 1), piso, xm, base / 2, s * (z0 - .275));                       // largada em cima do alto: o piso da beirada sobe junto
+  const piso = rua ? material('rock_tile_floor', { fura: false, cor: '#a9b3bd', tinta: true, brasa: true, rug: .85 }) : lugar === 'taverna' ? material('weathered_planks', { fura: false, cor: '#c79a6e', tinta: true, brasa: true, rug: .8 }) : material('medieval_blocks_03', { fura: false, cor: '#c9c0b4', tinta: true, brasa: true, rug: .9 });
+  const parede = casario ? material('plastered_stone_wall', { cor: '#ffdfb0', rug: .95, tinta: true, brasa: true }) : material('japanese_stone_wall', { rug: .92, tinta: true, brasa: true }), pedra = material('medieval_blocks_03', { rug: .9, tinta: true, brasa: true });
+  // a luz lá de fora: quem chega não vem do nada
+  const tocha = { p: new THREE.Vector3(xm - .7, base + alturaDaPassagem(lugar, lado, 1.1) + 1.25, z(1.1)), cor: new THREE.Color(rua ? '#a9c4e8' : '#ff9a4a'), forca: rua ? 5 : lugar === 'masmorra' ? 9 : 6 };
+  const peca = (w, h, d, claro, mat, x, y, zz, o) => solido(bloco(k, w, h, d, claro, x, y, zz, tocha), mat, x, y, zz, o);
+  if (base > 0) peca(2, base, .55, 1, piso, xm, base / 2, s * (z0 - .275));                       // largada em cima do alto: o piso da beirada sobe junto
   for (let i = 0; i < n; i++) {
     const topo = base + sobe * (i + 1), grosso = sobe > 0 ? topo + .25 : .5, v = (i + .5) * fundo, q = some(v);
-    solido(bloco(k, 2, grosso, fundo, q * 1.5), piso, xm, topo - grosso / 2, z(v));
-    if (!rua || i < 2) solido(bloco(k, 2, .035, .05, q * 2.8), piso, xm, topo + .012, z(sobe > 0 ? i * fundo + .03 : (i + 1) * fundo - .03));     // quina clara do degrau
+    peca(2, grosso, fundo, q * 1.5, piso, xm, topo - grosso / 2, z(v));
+    if (!rua || i < 2) peca(2, .035, .05, q * 2.8, piso, xm, topo + .012, z(sobe > 0 ? i * fundo + .03 : (i + 1) * fundo - .03));     // quina clara do degrau
   }
   // paredes dos lados: a de perto da câmera some, como as do mapa; a mureta baixa fica sempre
   const trechos = 3, passo = FORA / trechos;
   for (const l of [-1, 1]) for (let i = 0; i < trechos; i++) {
     const v = (i + .5) * passo, y = base + alturaDaPassagem(lugar, lado, v), q = some(v - passo * .3), alt = sobe > 0 ? 1.95 : casario ? 1.6 : 1.5, pe = Math.min(0, y) - .5, x = xm + l * 1.12;
-    solido(bloco(k, .24, y + alt - pe, passo, q), parede, x, (y + alt + pe) / 2, z(v), { lado: l > 0 ? 1 : 3 });
-    solido(bloco(k, .3, .1, passo, q * .8), pedra, x, y + alt + .03, z(v), { lado: l > 0 ? 1 : 3 });
-    solido(bloco(k, .2, y + .08 - pe, passo, q * .7), pedra, x, (y + .08 + pe) / 2, z(v));
+    peca(.24, y + alt - pe, passo, q, parede, x, (y + alt + pe) / 2, z(v), { lado: l > 0 ? 1 : 3 });
+    peca(.3, .1, passo, q * .8, pedra, x, y + alt + .03, z(v), { lado: l > 0 ? 1 : 3 });
+    peca(.2, y + .08 - pe, passo, q * .7, pedra, x, (y + .08 + pe) / 2, z(v));
   }
   // os batentes: com verga na parede alta (0 e 2); sem ela e mais baixos na parede baixa da vista deitada (4 e 5)
   const zp = s * (z0 - .12), alta = s < 0 ? 0 : 2;
@@ -60,9 +70,7 @@ export function fazerPassagem(k, lado, e) {
     const r = s * l * 1.75, cx = xm + l * .96 - l * Math.cos(1.75) * .46, cz = s * (z0 + .04 + Math.sin(1.75) * .46), g = l > 0 ? 1 : 3;
     solido(k.vertical(k.caixa(.92, 1.5, .07, 1.2)), k.madeira, cx, base + .72, cz, { r, lado: g }); for (const y of [.35, 1.15]) solido(k.caixa(.94, .1, .1, 1.4), viga, cx, base + y, cz, { r, lado: g });
   }
-  // a luz lá de fora: quem chega não vem do nada
-  const luz = rua ? ['#a9c4e8', 5] : ['#ff9a4a', lugar === 'masmorra' ? 9 : 6], p = new THREE.PointLight(luz[0], luz[1], 5, 1.4); p.position.set(xm - .7, base + alturaDaPassagem(lugar, lado, 1.1) + 1.25, z(1.1)); k.raiz.add(p);
-  if (!rua) { const y = p.position.y - .2; solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, xm - .92, y - .16, z(1.1), { lado: 3 }); fogo(xm - .9, y, z(1.1), .42, 0, 0, 3); }
+  if (!rua) { const y = tocha.p.y - .2; solido(new THREE.CylinderGeometry(.035, .02, .42, 6), viga, xm - .92, y - .16, z(1.1), { lado: 3 }); fogo(xm - .9, y, z(1.1), .42, 0, 0, 3); }
 }
 
 /** Floresta: a trilha de terra continua para fora, entre moitas e pinheiros, e some na mata. */

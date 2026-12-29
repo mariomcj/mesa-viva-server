@@ -68,8 +68,8 @@ const FURA_INI = 'uniform vec4 uFig[8]; uniform vec2 uTela;\n', FURA = `
 const RELEVO = new Set(['bark_brown_02', 'rock_moss_set_01', 'boulder_01', 'dead_tree_trunk_02', 'gothic_statue', 'large_castle_door', 'wine_barrel_01', 'treasure_chest', 'stone_fire_pit']);
 const PISOS = new Set(['forrest_ground_01', 'brown_mud_leaves_01', 'rock_tile_floor', 'japanese_stone_wall', 'weathered_planks', 'old_wood_floor', 'plastered_stone_wall', 'mossy_rock', 'medieval_blocks_03']);
 let comLuz = false;   // masmorra: o material lê a luz de cada casa (LUZ)
-function material(img, { folha = false, fura = true, cor = '#fff', rug = .88, metal = 0, piso2 = null, grade = false, tinta = false, balanca = 0 } = {}) {
-  const luz = comLuz, k = [img, folha, fura, cor?.getHexString ? cor.getHexString() + cor.r : cor, rug, metal, piso2, grade, tinta, balanca, luz].join(); if (mats.has(k)) return mats.get(k);
+function material(img, { folha = false, fura = true, cor = '#fff', rug = .88, metal = 0, piso2 = null, grade = false, tinta = false, balanca = 0, brasa = false } = {}) {
+  const luz = comLuz, k = [img, folha, fura, cor?.getHexString ? cor.getHexString() + cor.r : cor, rug, metal, piso2, grade, tinta, balanca, luz, brasa].join(); if (mats.has(k)) return mats.get(k);
   const m = new THREE.MeshStandardMaterial({ map: textura(img), color: cor, roughness: rug, metalness: metal, vertexColors: tinta });
   if (RELEVO.has(img) || PISOS.has(img)) { m.normalMap = textura(img + '_r', false); m.normalScale.set(1.1, -1.1); }
   if (folha) { m.alphaTest = /grass|fir/.test(img) ? .16 : .32; m.side = THREE.DoubleSide; }
@@ -87,6 +87,8 @@ function material(img, { folha = false, fura = true, cor = '#fff', rug = .88, me
         diffuseColor *= cb;`).replace('#include <color_fragment>', `#include <color_fragment>
         if (vNy > .5 && abs(vChao.x) < uGrade.x && abs(vChao.z) < uGrade.y) { vec2 g = vChao.xz - uGrade.zw; g = abs(g - floor(g + .5)); vec2 w = fwidth(vChao.xz); vec2 l = 1. - smoothstep(vec2(.012) , vec2(.012) + w, g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .87, .72), max(l.x, l.y) * .09); }`);
     }
+    // claridade pintada na peça (cor por canto): faz as vezes de uma luz sem o preço de uma
+    if (brasa) { v = 'attribute vec3 brasa; varying vec3 vBrasa;\n' + v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBrasa = brasa;'); f = 'varying vec3 vBrasa;\n' + f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vBrasa;'); }
     if (grade) f = f.replace('#include <roughnessmap_fragment>', MOLHADO);
     if (luz) {
       Object.assign(s.uniforms, LUZ);
@@ -100,7 +102,7 @@ function material(img, { folha = false, fura = true, cor = '#fff', rug = .88, me
     }
     s.vertexShader = v; s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => ['cen', folha, fura, !!piso2, grade, balanca, luz].join();
+  m.customProgramCacheKey = () => ['cen', folha, fura, !!piso2, grade, balanca, luz, brasa].join();
   mats.set(k, m); return m;
 }
 function geoPeca(nome) {
@@ -137,8 +139,8 @@ function haloTex() {
 }
 
 /** Caixa com a imagem no tamanho certo em cada face (uma repetição a cada `rep` casas). */
-function caixa(w, h, d, rep, desl = 0) {
-  const g = new THREE.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+function caixa(w, h, d, rep, desl = 0, fino = 0) {
+  const seg = (t) => (fino ? Math.max(1, Math.ceil(t / fino)) : 1), g = new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d)), p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (Math.abs(n.getY(i)) > .5) u.setXY(i, x / rep + desl, z / rep); else if (Math.abs(n.getX(i)) > .5) u.setXY(i, z / rep + desl, -y / rep); else u.setXY(i, x / rep + desl, -y / rep); }
   return g;
 }
@@ -340,7 +342,7 @@ export function montarMapa(dados, render) {
   // peças feitas aqui, do mesmo material: uma malha só
   for (const onde of [raiz, ...lados.map((l) => l.g)]) {
     const g = new Map(); for (const o of onde.children) if (o.isMesh && !o.isInstancedMesh && o.castShadow && o.geometry.index && !o.geometry.attributes.mistura) { if (!g.has(o.material)) g.set(o.material, []); g.get(o.material).push(o); }
-    for (const [mat, l] of g) { if (l.length < 2) continue; const P = [], N = [], U = [], Q = [], I = []; for (const o of l) { o.updateMatrix(); const q = o.geometry.clone().applyMatrix4(o.matrix), b = P.length / 3; for (const x of q.attributes.position.array) P.push(x); for (const x of q.attributes.normal.array) N.push(x); for (const x of q.attributes.uv.array) U.push(x); if (q.attributes.color) for (const x of q.attributes.color.array) Q.push(x); for (const x of q.index.array) I.push(x + b); onde.remove(o); o.geometry.dispose(); } const u = new THREE.BufferGeometry(); u.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); u.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); u.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (Q.length) u.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); u.setIndex(I); const o = new THREE.Mesh(u, mat); o.castShadow = o.receiveShadow = true; onde.add(o); }
+    for (const [mat, l] of g) { if (l.length < 2) continue; const P = [], N = [], U = [], Q = [], R = [], I = []; for (const o of l) { o.updateMatrix(); const q = o.geometry.clone().applyMatrix4(o.matrix), b = P.length / 3; for (const x of q.attributes.position.array) P.push(x); for (const x of q.attributes.normal.array) N.push(x); for (const x of q.attributes.uv.array) U.push(x); if (q.attributes.color) for (const x of q.attributes.color.array) Q.push(x); if (q.attributes.brasa) for (const x of q.attributes.brasa.array) R.push(x); for (const x of q.index.array) I.push(x + b); onde.remove(o); o.geometry.dispose(); } const u = new THREE.BufferGeometry(); u.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); u.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); u.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (Q.length) u.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); if (R.length) u.setAttribute('brasa', new THREE.Float32BufferAttribute(R, 3)); u.setIndex(I); const o = new THREE.Mesh(u, mat); o.castShadow = o.receiveShadow = true; onde.add(o); }
   }
 
   comLuz = false;
