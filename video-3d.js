@@ -20,7 +20,7 @@ const ALVO_S = 58;                     // o vídeo inteiro, em segundos (o que p
 const MAX_DESTAQUES = 6;
 const VEL_MIN = 1.5, VEL_MAX = 3;
 // segundos no relógio do jogo: um golpe comum, uma magia sem ataque e um passo só de andar; e, já no vídeo, um destaque
-const T_GOLPE = 2.4, T_EFEITO = 2, T_ANDAR = 0.9, S_DESTAQUE = 4.4, S_ABERTURA = 2.6, S_FIM = 3.2;
+const T_GOLPE = 2.9, T_EFEITO = 2, T_ANDAR = 0.9, S_DESTAQUE = 5.2, S_ABERTURA = 2.6, S_FIM = 3.2;
 const MAX_QUADROS = 100 * FPS, MIN_QUADROS = 3 * FPS;
 const MAX_FILME = 26 * 1024 * 1024;    // o mesmo teto do vídeo do dado: o que está na frente do servidor já deixa passar
 const MAX_SONS = 160;
@@ -177,9 +177,10 @@ function roteiro3d(dados, quadros, logs, ajuda = {}) {
   if (custo() / VEL_MAX > sobra) {
     const fracos = passos.flatMap((p) => p.eventos.map((e) => ({ p, e }))).filter((x) => x.e.tipo !== "saida" && !destaques.has(x.e) && !(x.e.derruba || []).length)
       .sort((a, b) => (a.e.tipo === "golpe" ? (a.e.acertou ? 1 + total(a.e) : 0) : 0.5) - (b.e.tipo === "golpe" ? (b.e.acertou ? 1 + total(b.e) : 0) : 0.5));
-    while (fracos.length && custo() / VEL_MAX > sobra) { const { p, e } = fracos.shift(); p.eventos.splice(p.eventos.indexOf(e), 1); pulados++; }
-    // e os passos que ficaram vazios se juntam ao seguinte
-    for (let i = 0; i < passos.length - 1 && custo() / VEL_MAX > sobra;) { if (!passos[i].eventos.length) { passos[i + 1].moveu = true; passos.splice(i, 1); } else i++; }
+    // primeiro os passos só de andar se juntam ao seguinte; depois saem os golpes, e o passo que ficou vazio também se junta
+    const juntarPasso = (i) => { if (i < 0 || i >= passos.length - 1 || passos[i].eventos.length) return false; passos[i + 1].moveu = true; passos.splice(i, 1); return true; };
+    for (let i = 0; i < passos.length - 1 && custo() / VEL_MAX > sobra;) if (!juntarPasso(i)) i++;
+    while (fracos.length && custo() / VEL_MAX > sobra) { const { p, e } = fracos.shift(); p.eventos.splice(p.eventos.indexOf(e), 1); pulados++; juntarPasso(passos.indexOf(p)); }
     vel = VEL_MAX;
   }
 

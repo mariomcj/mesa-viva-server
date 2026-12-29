@@ -273,6 +273,15 @@ test("gravar em 3D: o dono recebe o roteiro com terreno, corpos e armas da luta;
   assert.equal((await enviar(`/api/video-combate/filme/${"0".repeat(48)}`, envioFalso())).st, 404, "sem chave, nada");
   assert.equal((await enviar(envio, Buffer.alloc(5000, 1))).st, 400, "lixo não entra");
   assert.equal((await enviar(envio, envioFalso({ quadros: 999999 }))).st, 400);
+  // a gravação que para no celular deixa o motivo no registro do servidor, uma linha por chave, e a chave continua valendo
+  const linhas = [], deAntes = console.error; console.error = (...x) => linhas.push(x.join(" "));
+  try {
+    assert.equal((await post(`${envio}/falha`, { motivo: "codec", quanto: 58, quadros: 1021, mb: 25, passos: 80, onde: "passo 40", detalhe: "caiu\n[video] <falso>" })).st, 200);
+    assert.equal((await post(`${envio}/falha`, { motivo: "codec" })).st, 404, "uma vez só");
+    assert.equal((await post(`/api/video-combate/filme/${"0".repeat(48)}/falha`, { motivo: "codec" })).st, 404);
+  } finally { console.error = deAntes; }
+  const anotado = linhas.filter((l) => /a gravação parou/.test(l));
+  assert.equal(anotado.length, 1); assert.match(anotado[0], /\(codec\) em 58%, passo 40 de 80, 1021 quadros, 25 MB/); assert.doesNotMatch(anotado[0], /\n|</);
   assert.equal((await estado(codigo, mario)).videos[0].estado, "recusado");
   assert.equal((await enviar(envio, envioFalso())).st, 200, "e a chave ainda serve para o vídeo certo");
   assert.notEqual((await enviar(envio, envioFalso())).st, 200, "uma vez só");

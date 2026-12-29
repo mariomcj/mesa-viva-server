@@ -683,6 +683,16 @@ function instalar(d) {
     emSegundoPlano(naFila(() => gerarFilme(req.videoCombate.id, filme)));
   });
 
+  /** A gravação não deu certo no celular: o motivo fica no registro do servidor (o app só mostra uma frase). A chave continua valendo. */
+  app.post("/api/video-combate/filme/:envio/falha", (req, res) => {
+    const e = envios.get(String(req.params.envio || "")), v = e && e.ate >= agora() && !e.falhou && db.prepare("SELECT codigo FROM videos_combate WHERE id = ?").get(e.id);
+    if (!v) return erro(res, 404, "Este envio não vale mais. Grave o vídeo de novo.");
+    e.falhou = true;                   // uma linha por gravação
+    const b = req.body && typeof req.body === "object" ? req.body : {}, limpo = (x, n) => String(x ?? "").replace(/[^\p{L}\p{N} .,:;()%/_-]/gu, " ").slice(0, n), num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+    console.error(`[video] ${v.codigo}: a gravação parou (${limpo(b.motivo, 20)}) em ${num(b.quanto)}%, ${limpo(b.onde, 20)} de ${num(b.passos)}, ${num(b.quadros)} quadros, ${num(b.mb)} MB, ${limpo(b.formato, 5)}, taxa ${num(b.taxa)}, trocas ${num(b.trocas)}, quedas ${num(b.quedas)}, tropeços ${num(b.tropecos)}: ${limpo(b.detalhe || b.ultimo, 200)} [${limpo(req.get("user-agent"), 160)}]`);
+    res.json({ ok: true });
+  });
+
   app.post("/api/mesa/:codigo/video-combate/:id/recusar", authMw, (req, res) => {
     const p = linhaDoPedido(req, res); if (!p) return;
     if (p.v.estado === "oferta") db.prepare("UPDATE videos_combate SET estado = 'recusado', atualizadoEm = ? WHERE id = ?").run(agora(), p.v.id);

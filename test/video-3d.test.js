@@ -76,6 +76,7 @@ test("luta longa cabe em cerca de um minuto: acelera e pula os erros, nunca um d
   const r = V.roteiro3d(dados(), qs, logs);
   assert.ok(r.segundos <= V.ALVO_S + 2, `${r.segundos} s`); assert.ok(r.pulados > 0); assert.equal(r.velocidade, 3);
   assert.equal(eventos(r).at(-1).destaque, "final"); assert.equal(r.resumo, "11 rodadas · 1 inimigo derrotado");
+  assert.ok(eventos(r).length >= 22, `sobram golpes, e não só andadas: ${eventos(r).length}`); assert.ok(r.passos.filter((p) => !p.eventos.length).length <= 1);
   const curta = V.roteiro3d(dados(), qs.slice(0, 6), logs);
   assert.equal(curta.pulados, 0); assert.equal(curta.velocidade, 1.5);
 });

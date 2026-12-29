@@ -33,11 +33,18 @@
 <script>
 (function () {
   'use strict';
-  const FPS = 30, W = 720, H = 1280, MAX_QUADROS = 95 * FPS, MAX_BYTES = 25 * 1024 * 1024;
+  const FPS = 30, W = 720, H = 1280, MAX_QUADROS = 95 * FPS, MB = 1024 * 1024, MAX_BYTES = 25 * MB, ALVO_BYTES = 18 * MB;
   const AM = window.AnimacaoMesa, SOM = window.ProjecaoSom, PI = Math.PI;
-  let acabou = false, comecou = false, visivel = true, acordar = null;
+  let acabou = false, comecou = false, visivel = true, acordar = null, en = false, aviso = '', conta = () => ({}), pulso = 0;
 
-  function falhou(motivo, detalhe) { if (acabou) return; acabou = true; manda({ t: 'falhou', motivo: motivo, detalhe: String(detalhe || '').slice(0, 300) }); }
+  function falhou(motivo, detalhe) {
+    if (acabou) return; acabou = true; detalhe = String(detalhe || '').slice(0, 300); const c = conta();
+    // o servidor anota o motivo: no celular não dá para ver o que houve
+    if (aviso) try { fetch(aviso, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ motivo: motivo, detalhe: detalhe }, c)), keepalive: true }).catch(() => {}); } catch (e) {}
+    // o app só tem frase para alguns motivos; para os outros, vai escrita daqui (o app mostra o detalhe de 'envio')
+    if (['erro', 'codec', 'grande', 'parado'].includes(motivo)) { const onde = motivo + (c.quanto != null ? ', ' + c.quanto + '%' : ''); detalhe = (en ? 'Could not record the video (' : 'Não deu para gravar o vídeo (') + onde + ').'; motivo = 'envio'; }
+    manda({ t: 'falhou', motivo: motivo, detalhe: detalhe });
+  }
   class Parada extends Error { constructor(motivo, detalhe) { super(motivo); this.motivo = motivo; this.detalhe = detalhe; } }
   /** Uma volta no navegador (as promessas do motor andam), sem o atraso do setTimeout. */
   const canal = window.podeGravar ? new MessageChannel() : null, esperando = []; if (canal) canal.port1.onmessage = () => { const f = esperando.shift(); if (f) f(); };
@@ -46,34 +53,61 @@
   const aVista = async () => { while (!visivel || document.hidden) await new Promise((r) => { acordar = r; setTimeout(r, 1000); }); };
 
   // ── o codificador: H.264 se o aparelho tiver; senão, VP8. Cada um faz um teste curto antes de valer. ──
-  function codificar(codec, taxa, aoErro) {
-    const partes = [], h264 = codec.indexOf('avc1') === 0; let bytes = 0, erro = null;
+  function codificar(codec, taxa, base) {
+    const partes = [], h264 = codec.indexOf('avc1') === 0; let bytes = 0, erro = null, saidos = 0; base = base || 0;
     const enc = new VideoEncoder({
       output: (k) => {
         const b = new Uint8Array(k.byteLength); k.copyTo(b);
-        if (!h264) { const c = new DataView(new ArrayBuffer(12)); c.setUint32(0, b.length, true); c.setUint32(4, partes.length / 2, true); partes.push(new Uint8Array(c.buffer)); bytes += 12; }
-        partes.push(b); bytes += b.length;
+        if (!h264) { const c = new DataView(new ArrayBuffer(12)); c.setUint32(0, b.length, true); c.setUint32(4, base + saidos, true); partes.push(new Uint8Array(c.buffer)); bytes += 12; }
+        partes.push(b); bytes += b.length; saidos++;
       },
-      error: (e) => { erro = e; if (aoErro) aoErro(e); },
+      error: (e) => { erro = e; },
     });
     enc.configure(Object.assign({ codec: codec, width: W, height: H, bitrate: taxa, framerate: FPS }, h264 ? { avc: { format: 'annexb' } } : {}));
     let n = 0;
     return {
-      formato: h264 ? 'h264' : 'ivf', get bytes() { return bytes; }, get quadros() { return n; }, get erro() { return erro; },
+      partes: partes, get bytes() { return bytes; }, get saidos() { return saidos; }, get quadros() { return n; }, get erro() { return erro; },
       async por(tela) {
-        const f = new VideoFrame(tela, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
-        try { enc.encode(f, { keyFrame: n % 60 === 0 }); } finally { f.close(); } n++;
-        for (let i = 0; enc.encodeQueueSize > 4 && !erro; i++) { if (i < 50) await volta(); else await new Promise((r) => setTimeout(r, 4)); if (i > 3000) throw new Parada('codec', 'o codificador parou'); }
+        if (erro) throw new Parada('codec', erro);
+        const f = new VideoFrame(tela, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); n++;
+        try { enc.encode(f, { keyFrame: n % 60 === 1 }); } catch (e) { throw new Parada('codec', erro || e); } finally { f.close(); }
+        const de = performance.now(); for (let i = 0; enc.encodeQueueSize > 4 && !erro; i++) { if (i < 50) await volta(); else await new Promise((r) => setTimeout(r, 4)); if (performance.now() - de > 6000) throw new Parada('codec', 'o codificador parou'); }
         if (erro) throw new Parada('codec', erro);
       },
-      async fechar() {
-        await enc.flush(); enc.close(); if (erro) throw new Parada('codec', erro);
-        if (h264) return partes;
-        const c = new DataView(new ArrayBuffer(32)); 'DKIF'.split('').forEach((l, i) => c.setUint8(i, l.charCodeAt(0))); c.setUint16(6, 32, true); 'VP80'.split('').forEach((l, i) => c.setUint8(8 + i, l.charCodeAt(0)));
-        c.setUint16(12, W, true); c.setUint16(14, H, true); c.setUint32(16, FPS, true); c.setUint32(20, 1, true); c.setUint32(24, partes.length / 2, true);
-        return [new Uint8Array(c.buffer)].concat(partes);
-      },
+      async fechar() { try { await noPrazo(enc.flush(), 10000); } catch (e) { throw new Parada('codec', erro || e); } if (erro) throw new Parada('codec', erro); enc.close(); return partes; },
       largar() { try { enc.close(); } catch (e) {} },
+    };
+  }
+  const noPrazo = (p, ms) => { let r; return Promise.race([p, new Promise((ok, ruim) => { r = setTimeout(() => ruim(new Error('prazo')), ms); })]).finally(() => clearTimeout(r)); };
+  /**
+   * A gravação inteira, em um ou mais codificadores seguidos. O do celular costuma gastar mais do que se pede e, numa luta
+   * longa, o arquivo passaria do tamanho do envio: aqui o gasto é medido e a taxa muda no caminho. Se o codificador cair no
+   * meio, outro continua; os quadros que ele não devolveu são repetidos, para o som não sair do lugar.
+   * `previsto()`: quantos quadros o vídeo deve ter.
+   */
+  function gravador(codec, tela, taxa, previsto) {
+    const h264 = codec.indexOf('avc1') === 0, cheia = taxa, prontas = []; let c = codificar(codec, taxa), n = 0, saidos = 0, bytes = 0, quedas = 0, trocas = 0, marca = [0, 0], ultimo = '';
+    const total = () => bytes + c.bytes;
+    const guardar = () => { for (const p of c.partes) prontas.push(p); bytes += c.bytes; saidos += c.saidos; c.largar(); };
+    async function outro() { guardar(); for (;;) { c = codificar(codec, taxa, saidos); marca = [n, total()]; try { while (saidos + c.quadros < n) await c.por(tela); return; } catch (e) { cair(e); guardar(); } } }
+    function cair(e) { ultimo = String(e.detalhe || e.message || e).slice(0, 120); if (++quedas > 6) throw new Parada('codec', ultimo); }
+    async function medir() {
+      const quadros = n - marca[0], gasto = (total() - marca[1]) / Math.max(1, quadros); if (quadros < 60 || !gasto) return;
+      const resta = Math.max(FPS, previsto() - n), daria = total() + gasto * resta, cabe = Math.max(.5 * MB, ALVO_BYTES - total()) / resta;
+      let nova = 0; if (daria > ALVO_BYTES * 1.12) nova = Math.min(taxa * .8, taxa * cabe / gasto * .92); else if (taxa < cheia && daria < ALVO_BYTES * .75 && quadros >= 120) nova = Math.min(cheia, taxa * Math.min(1.6, cabe / gasto * .85));
+      nova = Math.round(Math.max(3e5, nova)); if (!(daria > ALVO_BYTES * 1.12 ? nova < taxa * .95 : nova > taxa * 1.1)) { if (quadros >= 150) marca = [n, total()]; return; }
+      taxa = nova; trocas++; try { await c.fechar(); } catch (e) { cair(e); } await outro();
+    }
+    return {
+      formato: h264 ? 'h264' : 'ivf', get bytes() { return total(); }, get resumo() { return { formato: h264 ? 'h264' : 'ivf', mb: +(total() / MB).toFixed(1), taxa: taxa, trocas: trocas, quedas: quedas, ultimo: ultimo }; },
+      async por() { n++; try { await c.por(tela); } catch (e) { cair(e); await outro(); } if (n % 30 === 0) await medir(); },
+      async fechar() {
+        for (;;) { try { await c.fechar(); if (saidos + c.saidos >= n) break; throw new Error('faltaram quadros'); } catch (e) { cair(e); await outro(); } } guardar(); c = { bytes: 0 };
+        if (h264) return prontas;
+        const k = new DataView(new ArrayBuffer(32)); 'DKIF'.split('').forEach((l, i) => k.setUint8(i, l.charCodeAt(0))); k.setUint16(6, 32, true); 'VP80'.split('').forEach((l, i) => k.setUint8(8 + i, l.charCodeAt(0)));
+        k.setUint16(12, W, true); k.setUint16(14, H, true); k.setUint32(16, FPS, true); k.setUint32(20, 1, true); k.setUint32(24, prontas.length / 2, true);
+        return [new Uint8Array(k.buffer)].concat(prontas);
+      },
     };
   }
   async function escolherCodec(tela) {
@@ -82,7 +116,7 @@
       try {
         const s = await VideoEncoder.isConfigSupported({ codec: codec, width: W, height: H, bitrate: 3e6, framerate: FPS }); if (!s.supported) continue;
         c = codificar(codec, 3e6); for (let i = 0; i < 4; i++) await c.por(tela);
-        const prazo = new Promise((r, ruim) => setTimeout(() => ruim(new Error('prazo')), 5000)); const partes = await Promise.race([c.fechar(), prazo]);
+        const partes = await noPrazo(c.fechar(), 5000);
         if (partes.length >= 4 && c.bytes > 200 && (codec === 'vp8' || (partes[0][0] === 0 && partes[0][1] === 0))) return codec;
       } catch (e) { if (c) c.largar(); }
     }
@@ -91,7 +125,7 @@
 
   // ── a gravação ──
   async function gravar(R, envio) {
-    const en = R.idioma === 'en', quadro = document.getElementById('quadro'), g = quadro.getContext('2d', { alpha: false });
+    en = R.idioma === 'en'; aviso = envio + '/falha'; const quadro = document.getElementById('quadro'), g = quadro.getContext('2d', { alpha: false });
     g.fillStyle = '#07090b'; g.fillRect(0, 0, W, H);
     const codec = await escolherCodec(quadro); if (!codec) throw new Parada('semCodec');
     if (!window.Mapa3D) throw new Parada('carga'); if (!window.Mapa3D.pode()) throw new Parada('semWebgl');
@@ -129,6 +163,7 @@
       const naFrente = (p, quem) => { const l = []; for (const e of gente.values()) { if (ids.includes(e.id) || e.p.caido) continue; for (const id of quem) { const d = pe(id).clone().sub(p).setY(0), L = d.length(), q = e.g.position.clone().sub(p).setY(0), s = q.dot(d) / (L || 1); if (s < L + .2 && (s < .9 || q.addScaledVector(d, -s / (L || 1)).length() < .7)) { l.push(e); break; } } } return l; };
       const tapado = (p) => { const m = M.cena.mapa; let n = 0; for (const id of par || ids.slice(0, 4)) for (const lado of [-.55, 0, .55]) { const alvo = pe(id).clone(), d = alvo.clone().sub(p); alvo.x += -d.z / (d.length() || 1) * lado; alvo.z += d.x / (d.length() || 1) * lado; for (let k = 0; k < 14; k++) { const q = p.clone().lerp(alvo, k / 14), c = casa(q); if (q.y < 1.7 && c[0] >= 0 && c[1] >= 0 && c[0] < m.C && c[1] < m.L && m.tipo(c[0], c[1]) === 'obstaculo') { n += lado ? .5 : 1; break; } } } return n; };
       return { por() {
+        ids = ids.filter((id) => gente.has(id)); if (!ids.length || (par && par.some((id) => !gente.has(id)))) { foco = null; return; }       // alguém saiu do mapa no meio da cena
         const c = centro();
         if (!r) { let melhor = null; for (const a of o.todos ? [o.ang, o.ang + PI, -o.ang, PI - o.ang] : [o.ang, -o.ang, o.ang + .45, -o.ang - .45, PI - o.ang, PI + o.ang]) { const d = medir(c, a), p = lugar(c, a, d), nota = d + tapado(p) * 4 + (par ? naFrente(p, par).length * 1.2 : 0); if (!melhor || nota < melhor.nota) melhor = { nota: nota, a: a, d: d }; } ang = melhor.a; r = melhor.d; }
         t += vel / FPS; const a = ang + (o.gira || .1) * t * (ang < 0 ? -1 : 1), d = medir(c, a); r += (d - r) * .1; const p = lugar(c, a, r); cam.position.copy(p); cam.lookAt(c); cam.updateMatrixWorld();
@@ -138,18 +173,25 @@
     M.diretor(() => { if (!foco) return; cam.clearViewOffset(); cam.fov = 52; cam.updateProjectionMatrix(); foco.por(); });
 
     // ── cada quadro ──
-    let n = 0, vel = 1, legenda = '', grande = null, nums = [], fade = 1, parou = null, ini = performance.now(), dito = 0;
+    let n = 0, vel = 1, legenda = '', grande = null, nums = [], fade = 1, parou = null, ini = performance.now(), dito = 0, quanto = 0, tropecos = 0, onde = 'abertura';
     const prev = Math.max(20, R.segundos || 40), sons = [], som = (nome, vol, t) => { if (nome) sons.push([+Math.max(0, t == null ? n / FPS : t).toFixed(3), nome, vol]); };
     let sorte = {}; const versao = (nome) => { let v = 1 + Math.floor(Math.random() * 3); if (v === sorte[nome]) v = v % 3 + 1; sorte[nome] = v; return nome + '_' + v; };
+    // quanto falta: pelos passos que já foram, com o que cada um custa na tela
+    const peso = (p) => p.eventos.reduce((x, o) => x + (o.destaque ? 5.2 : 2.9 / R.velocidade), p.eventos.length ? 0 : .9 / R.velocidade), inteiro = R.passos.reduce((x, p) => x + peso(p), 0) || 1; let feito = 0, desde = 0;
+    const previsto = () => { const f = feito / inteiro; return Math.min(MAX_QUADROS, Math.round(f > .1 ? desde + (n - desde) / f + 4 * FPS : Math.max(prev * 1.2 * FPS, n + 5 * FPS))); };
     // o arquivo inteiro cabe no envio: o vídeo longo leva menos detalhe por segundo
-    const enc = codificar(codec, Math.round(Math.min(4.5e6, 21 * 1024 * 1024 * 8 / (prev * 1.25))), (e) => { parou = parou || new Parada('codec', e); });
+    const enc = gravador(codec, quadro, Math.round(Math.min(4.5e6, ALVO_BYTES * 8 / (prev * 1.2))), previsto);
+    conta = () => Object.assign({ quadros: n, quanto: quanto, onde: onde, tropecos: tropecos, passos: R.passos.length }, enc.resumo);
+    pulso = performance.now(); const vigia = setInterval(() => { if (acabou || onde === 'envio') { clearInterval(vigia); return; } if (!visivel || document.hidden) pulso = performance.now(); else if (performance.now() - pulso > 60000) falhou('parado', onde); }, 5000);
+    /** No fim do tempo ou do tamanho, o que falta passa sem aparecer: sobra lugar para o golpe final e o encerramento. */
+    const corre = () => n > MAX_QUADROS - 15 * FPS || enc.bytes > ALVO_BYTES * 1.2;
     const pt = (v) => { const p = v.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z]; };
     const LETRA = '"Alegreya Sans", Roboto, system-ui, sans-serif';
     function escrever(s, x, y, tam, cor, o) { o = o || {}; g.font = (o.peso || 700) + ' ' + tam + 'px ' + (o.fonte || LETRA); if (o.cabe) while (g.measureText(s).width > o.cabe && tam > 16) { tam -= 2; g.font = (o.peso || 700) + ' ' + tam + 'px ' + (o.fonte || LETRA); } g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = o.borda || 5; g.strokeText(s, x, y); g.fillStyle = cor; g.fillText(s, x, y); }
     function linhas(s, tam, larg) { g.font = '700 ' + tam + 'px ' + LETRA; const l = []; let a = ''; for (const p of String(s).split(' ')) { if (a && g.measureText(a + ' ' + p).width > larg) { l.push(a); a = p; } else a = a ? a + ' ' + p : p; } if (a) l.push(a); return l.slice(0, 3); }
 
     async function um() {
-      if (parou) throw parou; if (n >= MAX_QUADROS) return;
+      if (parou) throw parou; if (acabou) throw new Parada('fim'); if (n >= MAX_QUADROS) return; pulso = performance.now();
       if (!visivel || document.hidden) { const a = performance.now(); await aVista(); ini += performance.now() - a; }
       for (const e of sumidos.splice(0)) e.g.visible = true;
       if (cam.fov !== FOV) { cam.fov = FOV; cam.updateProjectionMatrix(); }
@@ -173,11 +215,11 @@
         g.save(); g.translate(W / 2, grande.y); const z = grande.pulo ? 1 + .5 * (1 - k) : 1; g.scale(z, z); g.globalAlpha = k; escrever(grande.s, 0, 0, grande.tam, '#ffc552', { peso: 900, fonte: 'Georgia, "Noto Serif", serif', cabe: W - 60, borda: 14 }); if (grande.b) escrever(grande.b, 0, 62, 30, '#fff', { cabe: W - 60, borda: 6 }); g.restore(); g.globalAlpha = 1;
       }
       if (fade > 0) { g.fillStyle = 'rgba(0,0,0,' + fade + ')'; g.fillRect(0, 0, W, H); }
-      await enc.por(quadro); n++; for (let i = 0; i < 4; i++) await volta();
+      await enc.por(); n++; for (let i = 0; i < 4; i++) await volta();
       if (enc.bytes > MAX_BYTES) throw new Parada('grande');
       const agora = performance.now();
       if (agora - dito > 400) {
-        dito = agora; const f = Math.min(.98, n / FPS / prev), porQuadro = (agora - ini) / n, resta = Math.max(1, Math.round((prev * FPS - n) * porQuadro / 1000)); manda({ t: 'gravando', quanto: Math.round(f * 100), resta: resta });
+        dito = agora; const T = previsto(), porQuadro = (agora - ini) / n, resta = Math.max(1, Math.round((T - n) * porQuadro / 1000)); quanto = Math.max(quanto, Math.min(98, Math.round(n / T * 100))); manda({ t: 'gravando', quanto: quanto, resta: resta });
         if (n > 45 && porQuadro > 700) throw new Parada('lento', Math.round(porQuadro) + ' ms por quadro');
         await new Promise((r) => setTimeout(r, 0));                       // deixa a tela mostrar o quadro
       }
@@ -242,13 +284,18 @@
     const todos = [...gente.keys()].filter((id) => viva(id));
     foco = plano(todos, { todos: true, ang: .55, gira: .13, inc: .5, folga: .95 }); som('combate_entrada', .8); grande = { s: R.titulo, b: R.subtitulo, t: 0, tam: 72, fundo: true, y: 250 }; vel = 1;
     await roda(2.4, (f) => { fade = Math.max(0, 1 - f * 3); }); fade = 0; grande = null; foco = null; vel = R.velocidade; await roda(.4);
-    for (const p of R.passos) {
-      for (const o of p.eventos) if (o.efeito === 'teleporte') { o.destino = p.pos[o.para]; await efeito(o); o.feito = true; }
+    desde = n;
+    /** Um golpe que tropeça num erro não derruba o vídeo: a cena segue no próximo. */
+    const tenta = async (f) => { try { await f(); } catch (e) { if (e instanceof Parada || ++tropecos > 12) throw e; console.error(e); } finally { foco = null; grande = null; legenda = ''; vel = R.velocidade; } };
+    for (const [i, p] of R.passos.entries()) {
+      onde = 'passo ' + (i + 1); const pressa = corre() && !p.eventos.some((o) => o.destaque === 'final'), eventos = pressa ? [] : p.eventos;
+      for (const o of eventos) if (o.efeito === 'teleporte') { o.destino = p.pos[o.para]; await tenta(() => efeito(o)); o.feito = true; }
       pos = Object.assign({}, p.pos); if (p.rod) rod = p.rod; M.estado(estado());
-      if (!p.eventos.some((o) => !o.feito)) { await roda(.25); for (let i = 0; i < 45 && andando(); i++) await um(); }
-      for (const o of p.eventos) { if (o.feito || n >= MAX_QUADROS) continue; o.sup = p.sup; if (o.tipo === 'golpe') await golpe(o); else if (o.tipo === 'saida') await saida(o); else await efeito(o); }
-      pv = Object.assign({}, p.pv); sup = p.sup || []; M.estado(estado());
+      if (!pressa && !eventos.some((o) => !o.feito)) { await roda(.25); for (let k = 0; k < 45 && andando(); k++) await um(); }
+      for (const o of eventos) { if (o.feito) continue; o.sup = p.sup; await tenta(() => (o.tipo === 'golpe' ? golpe(o) : o.tipo === 'saida' ? saida(o) : efeito(o))); }
+      pv = Object.assign({}, p.pv); sup = p.sup || []; M.estado(estado()); feito += peso(p);
     }
+    onde = 'final';
     vez = ''; M.estado(estado()); await roda(.3);
     let ganhou = [...gente.values()].filter((e) => !e.p.caido && (R.vitoria ? e.heroi : !e.heroi)).map((e) => e.id);
     // espalhados pelo mapa, ninguém apareceria de perto: fica quem deu o último golpe e quem está ao lado
@@ -257,9 +304,9 @@
     await roda(3, (f) => { fade = Math.max(0, f * 4 - 3); });
 
     manda({ t: 'gravando', quanto: 100, resta: 0 });
-    const partes = await enc.fechar(); if (parou) throw parou;
+    const partes = await enc.fechar(); if (parou) throw parou; if (acabou) return; onde = 'envio';
     const ms = Math.round((performance.now() - ini) / n); M.soltar();
-    await enviar(envio, enc.formato, n, sons, partes); acabou = true; manda({ t: 'enviado', segundos: +(n / FPS).toFixed(1), ms: ms, formato: enc.formato });
+    await enviar(envio, enc.formato, n, sons, partes); acabou = true; manda(Object.assign({ t: 'enviado', segundos: +(n / FPS).toFixed(1), ms: ms }, enc.resumo));
   }
 
   // ── o envio: a lista de sons e as imagens, num arquivo só ──
