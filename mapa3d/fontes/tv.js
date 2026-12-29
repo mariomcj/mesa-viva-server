@@ -12,7 +12,7 @@ import { Criatura } from './criaturas.js';
 import { criarToque } from './toque.js';
 import { criarPrevia } from './previa.js';
 import { Companheiro, temCompanheiro } from './companheiro.js';
-import { LUZ, criarLuz, estadoDaMasmorra } from './masmorra.js';
+import { LUZ, criarLuz, estadoDaMasmorra, criarDedo } from './masmorra.js';
 import { andarAura, ligarAura, RARIDADE } from './aura.js';
 
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TIPOS = ['obstaculo', 'cobertura', 'dificil', 'agua', 'abismo', 'alto'];
@@ -23,7 +23,7 @@ const inteiro = (v, p = 0) => (Number.isFinite(+v) ? Math.round(+v) : p);
 
 function pode() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; g.getExtension('WEBGL_lose_context')?.loseContext(); return true; } catch { return false; } }
 
-function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAndar = () => {}, aoFalhar = () => {}, leve = false, aoTocar = null } = {}) {
+function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAndar = () => {}, aoFalhar = () => {}, leve = false, aoTocar = null, passeio = false } = {}) {
   const tela = document.createElement('canvas'), vinheta = document.createElement('div'), rotulos = document.createElement('div'); tela.className = 'm3Tela'; vinheta.className = 'm3Vinheta'; rotulos.className = 'm3Rotulos'; caixa.append(tela, vinheta, rotulos);
   const render = new THREE.WebGLRenderer({ canvas: tela, antialias: true, alpha: true, powerPreference: 'high-performance' });
   render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFShadowMap; render.toneMapping = THREE.ACESFilmicToneMapping;
@@ -101,7 +101,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     const s = mapa.planta.salaEm(c.x, c.y); focoAlvo.copy(guia.g.position); if (s && s.id === salaAlvo.id) focoAlvo.lerp(meioDaSala(s), guia.p.andando ? .5 : .85); focoAlvo.y = 0; foco.lerp(focoAlvo, ja || calmo ? 1 : 1 - Math.exp(-dt * 2.2));
     const perto = mapa.chamas.map((f) => [f, f.p.distanceToSquared(foco)]).filter((x) => x[0].forca && x[1] < 130 && acesa(x[0]) > .5).sort((a, b) => a[1] - b[1]);
     tochasVivas.forEach((t, i) => { const f = perto[i]?.[0]; if (!f) { t.intensity *= .9; return; } if (t.dona !== f) { t.dona = f; t.intensity = 0; t.position.copy(f.p); t.position.y += .45; } const q = f.forca * .8 * mapa.fogo * (calmo ? 1 : 1 + Math.sin(tempo * 11 + f.s) * .1); t.intensity += (q - t.intensity) * Math.min(1, dt * 4 + (ja ? 1 : 0)); });
-    cam.inc = .92; cam.az = 0; const h = 10.6, w = 14, k = Math.tan(camera.fov * PI / 360); cam.d = Math.max(h / (2 * k) * .92, w / (2 * k * camera.aspect));
+    cam.inc = .92; cam.az = 0; const h = 10.6, w = leve ? 11 : 14, k = Math.tan(camera.fov * PI / 360); cam.d = Math.max(h / (2 * k) * .92, w / (2 * k * camera.aspect));
   }
   const acesa = (f) => { const c = mapa.casa(f.p); return luz.em(c.x, c.y); };
 
@@ -115,6 +115,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
       mapa = montarMapa(limparMapa(e.mapa), render); cena.add(mapa.raiz); cena.environment = mapa.env; cantos = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [0, .8].map((y) => V(x * (mapa.W / 2 + .3), y, z * (mapa.H / 2 + .3)))));
       const r = Math.hypot(mapa.W, mapa.H) / 2 + 1.5; Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); sol.shadow.camera.updateProjectionMatrix(); if (planta) vestirMasmorra(e, !continua); else { luzesDaMasmorra(false); luz?.t.dispose(); luz = null; } chao.mapa(mapa); medir(); toque?.mapaNovo(); primeira = !continua;
     }
+    if (mapa.planta && salaAlvo && salaAlvo.id !== e.sala.id) { mao.zoom = 1; mao.c.set(0, 0, 0); }      // o grupo mudou de sala: a câmera volta para ele
     salaAlvo = mapa.planta ? e.sala : null;
     const c = !comEfeitos ? 'limpo' : CLIMAS[mapa.lugar][e.clima] ? e.clima : Object.keys(CLIMAS[mapa.lugar])[0]; if (c !== mapa.usando) { mapa.usando = c; clima.usar(mapa, c); }
     chao.definir(e.superficies, e.rodada); vez = e.pausado ? '' : e.vez || '';
@@ -241,6 +242,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
 
   const toque = aoTocar ? criarToque({ caixa, cena, camera, cam, mao, gente, mapa: () => mapa, medidas: () => ({ larg, alt }), aplicar: () => { cam.zoom = mao.zoom; cam.c.copy(mao.c); mirarCamera(mao.zoom, mao.c); }, aoTocar }) : null;
 
+  const dedo = passeio ? criarDedo({ caixa, camera, cam, mao, foco, mapa: () => mapa, medidas: () => ({ larg, alt }) }) : null;      // masmorra no app: arrastar e pinça
+
   // ── aparelho lento: baixa a nitidez, depois as sombras e as partículas; se ainda travar, avisa a página ──
   let lentos = 0, vistos = 0, parou = 0;
   function aliviar() {
@@ -252,7 +255,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
   let antes = 0, tempo = 0, pedido = 0, diretor = null;
   function quadro(agora) {
     pedido = 0; if (morto) return; if (!visivel || document.hidden || !pronto || !mapa) { antes = 0; if (visivel) pedido = requestAnimationFrame(quadro); return; }
-    pedido = requestAnimationFrame(quadro); if (leve && !olhar && !toque?.mexendo && antes && agora - antes < 26) return;      // no celular, 30 quadros por segundo bastam quando nada acontece (poupa bateria)
+    pedido = requestAnimationFrame(quadro); if (leve && !olhar && !toque?.mexendo && !dedo?.mexendo && antes && agora - antes < 26) return;      // no celular, 30 quadros por segundo bastam quando nada acontece (poupa bateria)
     const cru = antes ? (agora - antes) / 1000 : .016, dt = Math.min(.06, cru); antes = agora; tempo += dt;
     if (++vistos > 40 && cru < 1) { lentos = cru > (nivel > 2 ? .11 : .045) ? lentos + 1 : Math.max(0, lentos - 1.5); if (lentos > 50) aliviar(); }
     try { passo(dt); } catch (e) { console.error(e); if (++parou > 20) aoFalhar('erro'); }
@@ -264,7 +267,7 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     fx.atualizar(dt); medir(); andarAura(tempo, calmo); if (mapa.planta) { passear(dt, primeira); primeira = false; }
     const m = calmo && leve ? 1 : 1 - Math.exp(-dt * 4.5), mostra = olhar && !calmo; zoomQuer = mostra ? Math.max(1.45, Math.min(mao.zoom, 2.2)) : mao.zoom;
     if (toque?.mexendo && !mostra) { cam.zoom = mao.zoom; cam.c.copy(mao.c); } else { cam.zoom += (zoomQuer - cam.zoom) * m; if (mostra) { olhoAlvo.copy(olhar()); olhoAlvo.y = .4; } cam.c.lerp(mostra ? olhoAlvo.multiplyScalar(.85) : mao.c, m); }
-    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); if (mapa.planta) { camera.clearViewOffset(); posicionar(cam.d, foco); } else mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
+    tremor = Math.max(0, tremor - dt * .35); const c = cam.c.clone(); if (tremor) c.add(V((Math.random() - .5) * tremor, 0, (Math.random() - .5) * tremor)); if (mapa.planta) { camera.clearViewOffset(); posicionar(cam.d / mao.zoom, foco.clone().add(mao.c)); } else mirarCamera(cam.zoom, c); if (diretor) diretor(camera);
     const daVez = gente.get(vez), guia = daVez?.heroi && !daVez.p.caido ? daVez : [...gente.values()].find((e) => e.heroi && !e.p.caido);
     clima.atualizar(dt, tempo, calmo, guia?.g.position, vista3d.uTela.value.y * camera.projectionMatrix.elements[5] / 2); mapa.atualizar(tempo, cam.az, false, calmo); if (mapa.planta) { ambiente.intensity *= 2.1; UC.uAmb.value.x *= .3; lanterna.intensity *= .4; sol.position.add(foco); sol.target.position.copy(foco); sol.target.updateMatrixWorld(); for (const f of mapa.chamas) { const q = acesa(f); f.g.visible = q > .12; f.h.material.opacity *= Math.min(1, q * 1.3); } } chao.atualizar(dt, calmo);
     for (let i = marcas.length - 1; i >= 0; i--) { const q = marcas[i]; q.t += dt; q.o.material.opacity = Math.min(1, q.t / .15, Math.max(0, (q.dur - q.t) / .35)) * (.42 + (calmo ? 0 : Math.sin(q.t * 7) * .1)); if (q.t >= q.dur) { cena.remove(q.o); q.o.dispose(); q.o.material.dispose(); marcas.splice(i, 1); } }
@@ -297,8 +300,8 @@ function criar(caixa, { calmo = false, efeitos = true, aoPronto = () => {}, aoAn
     margens(r) { reserva = { t: r.t || 0, r: r.r || 0, b: r.b || 0, l: r.l || 0 }; },
     visivel(sim) { visivel = !!sim; antes = 0; vistos = 0; if (visivel && pronto && !pedido && !morto) pedido = requestAnimationFrame(quadro); if (!sim) fx.limpar(); },
     // só com o toque ligado (app)
-    camera: (o) => toque?.camera(o), marcas: (l, p) => toque?.marcas(l, p), destaques: (o) => toque?.destaques(o),
-    soltar() { if (morto) return; morto = true; cancelAnimationFrame(pedido); fx.limpar(); toque?.soltar(); obs?.disconnect(); for (const e of [...gente.values()]) sumir(e); mapa?.soltar(); render.dispose(); render.forceContextLoss?.(); tela.remove(); vinheta.remove(); rotulos.remove(); },
+    camera: (o) => { if (dedo) { mao.zoom = 1; mao.c.set(0, 0, 0); } else toque?.camera(o); }, marcas: (l, p) => toque?.marcas(l, p), destaques: (o) => toque?.destaques(o),
+    soltar() { if (morto) return; morto = true; cancelAnimationFrame(pedido); fx.limpar(); toque?.soltar(); dedo?.soltar(); obs?.disconnect(); for (const e of [...gente.values()]) sumir(e); mapa?.soltar(); render.dispose(); render.forceContextLoss?.(); tela.remove(); vinheta.remove(); rotulos.remove(); },
     // só na gravação do vídeo (filme.html): a página dá cada quadro, com o tempo que quiser, e põe a câmera onde quiser
     gravar(dt) { tempo += dt; passo(dt); }, diretor(f) { diretor = f; }, cena: { gente, camera, get mapa() { return mapa; } },
     // para os testes

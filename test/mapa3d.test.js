@@ -153,7 +153,7 @@ test("página do app: usa o mapa 3D daqui, com o toque e o modo leve, e não cha
   for (const s of ["pointerdown", "destaques", "aoTocar", "aoSair"]) assert.ok(js.includes(s), `mapa3d.js desatualizado: ${s} (rode node mapa3d/empacotar.mjs)`);
   // versão no endereço: sem isto, quem já abriu o 3D ficaria com o arquivo antigo por horas depois de uma publicação
   const versao = require("node:crypto").createHash("sha256").update(js.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
-  for (const p of ["mapa3d/app.html", "mapa3d/previa.html", "mapa3d/filme.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
+  for (const p of ["mapa3d/app.html", "mapa3d/previa.html", "mapa3d/filme.html", "mapa3d/masmorra.html", "projecao.html"]) assert.ok(fs.readFileSync(path.join(raiz, "public", p), "utf8").includes(`mapa3d.js?v=${versao}'`), p);
 });
 
 test("modelos: o endereço dos .bin leva a versão do conteúdo (o Cloudflare guarda por horas)", () => {

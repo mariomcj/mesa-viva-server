@@ -136,11 +136,16 @@ function mover(mundo, v, id, dia) {
   return true;
 }
 
+const A_CAMINHO = /\b(rumo|caminho|estrada|trilha|diante|frente|perto|arredores|toward|towards|road|path|near|outside)\b/;
 /** Para onde a resposta do Mestre leva o grupo; null = fica. "lugar" manda; sem ele, a cena nova pode dizer. */
 function destino(mundo, v, r, cenaAntes) {
   if (typeof r?.lugar === "string" && r.lugar.trim()) { const l = acharPeloNome(mundo, r.lugar, v); return l && l.id !== v.lugar ? l : null; }
   const cena = typeof r?.cena === "string" ? r.cena : "";
-  if (!cena || chave(cena) === chave(cenaAntes || "")) return null;
+  if (!cena || chave(cena) === chave(cenaAntes || "")) {
+    // a cena já dizia o nome de um lugar onde o mapa nunca pôs o grupo (mudou no meio de uma luta, por exemplo): o mapa acompanha
+    const texto = cena || cenaAntes || "", l = A_CAMINHO.test(chave(texto)) ? null : acharPeloNome(mundo, texto, v);
+    return l && l.id !== v.lugar && !v.visitas?.[l.id] ? l : null;
+  }
   const citado = acharPeloNome(mundo, cena, v);
   if (citado) return citado.id === v.lugar ? null : citado;
   const tipo = tipoDaCena(cena), aqui = mundo.porId.get(v.lugar);

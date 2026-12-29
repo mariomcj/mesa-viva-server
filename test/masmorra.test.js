@@ -77,6 +77,31 @@ test("mesa que já estava lá dentro: entra no mapa na próxima narração, sem 
   assert.equal(await narrar(codigo, { sala: "fora" }), null); assert.equal(await narrar(codigo, {}), null); assert.ok(!/JÁ se passa lá dentro/.test(prompts.at(-1)));
 });
 
+test("cena e mapa desencontrados: o mapa do mundo vai para o lugar que a cena nomeia, e a masmorra abre", async () => {
+  const w = MUN.mundoDe("classico"), em = (lugar, visitas = {}) => ({ lugar, trilha: [lugar], visitas: { [lugar]: { dia: 1, notas: [] }, ...visitas }, nomes: {} }), d = (v, r, antes) => MUN.destino(w, v, r, antes)?.id || null;
+  for (const r of [{}, { cena: "Cripta dos Reis" }]) assert.equal(d(em("carvalho-cinza"), r, "Cripta dos Reis"), "cripta-dos-reis");
+  assert.equal(d(em("cripta-dos-reis"), {}, "Cripta dos Reis"), null); assert.equal(d(em("carvalho-cinza"), {}, "Rumo à Cripta dos Reis"), null); assert.equal(d(em("carvalho-cinza"), {}, "Praça"), null);
+  assert.equal(d(em("carvalho-cinza", { "cripta-dos-reis": { dia: 1, notas: [] } }), {}, "Cripta dos Reis"), null, "já esteve lá e saiu: a cena velha não puxa de volta");
+  const codigo = await mesaEm("carvalho-cinza"); db.prepare("UPDATE mesas SET cena = ? WHERE codigo = ?").run("Cripta dos Reis", codigo);
+  const v = await narrar(codigo, {}); assert.equal(JSON.parse(linha(codigo).viagem).lugar, "cripta-dos-reis"); assert.equal(v.sala, "s1");
+});
+
+test("app 0.2.36: a mesa leva as salas vistas e o grupo; versões anteriores não recebem nada", async () => {
+  const codigo = await mesaEm("cripta-dos-reis"), pedir = (build, id = "pt") => api("GET", `/api/mesa/${codigo}`, null, { "x-app-build": String(build), "x-idioma": id });
+  assert.equal((await pedir(47)).masmorra, undefined, "ainda não entrou");
+  await narrar(codigo, { sala: "s1" }); const m = JSON.parse(linha(codigo).masmorra)["cripta-dos-reis"], r = await pedir(47);
+  assert.deepEqual([r.masmorra.sala, r.masmorra.nome, r.masmorra.salas.length], ["s1", "Entrada", 1]); const [f] = r.masmorra.fichas;
+  assert.equal(f.nome, "Ana"); assert.ok(f.pv > 0 && f.pvMax >= f.pv); assert.equal(f.figura.classe, "guerreiro"); assert.ok(!("imagem" in f));
+  const cru = JSON.stringify(r.masmorra); for (const s of m.salas.slice(1)) assert.ok(!cru.includes(`"${s.id}"`), s.id); assert.ok(cru.length < 6000, `${cru.length}`);
+  assert.equal((await pedir(47, "en")).masmorra.nome, "Entrance"); for (const b of [0, 40, 46]) assert.equal((await pedir(b)).masmorra, undefined);
+  await narrar(codigo, { combate: { inimigos: [{ nome: "Esqueleto", tipo: "esqueleto", pv: 9, ca: 12, ataque: { nome: "Garra", bonus: 3, dano: "1d4" } }] } }); assert.equal((await pedir(47)).masmorra, undefined, "na luta vale o mapa de combate");
+});
+
+test("página do app: a mesma ponte das outras", () => {
+  const html = fs.readFileSync(path.join(raiz, "public/mapa3d/masmorra.html"), "utf8");
+  for (const s of ["comecar:", "estado:", "camera:", "efeitos:", "visivel:", "t: 'pagina'", "t: 'pronto'", "passeio: true", "leve: true"]) assert.ok(html.includes(s), s);
+});
+
 test("onde existe: lugares fechados dos temas de fantasia antiga, e dá para desligar", () => {
   assert.ok([...M.TEMAS].every((t) => T.TEMAS.some((x) => x.id === t)));
   const em = (tema, lugar) => M.lugarDe({ codigo: "A", tema, fase: "jogo", viagem: { lugar, trilha: [lugar], visitas: {}, nomes: {} } });

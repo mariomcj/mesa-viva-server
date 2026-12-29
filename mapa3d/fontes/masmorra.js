@@ -77,6 +77,25 @@ export function criarLuz(pl, vistas) {
   return { t, mirar, andar, em: (x, y) => atual[(y + 1) * W + x + 1] || 0, copiar(de) { if (de) { atual.set(de); parada = false; } }, dados: () => atual, tamanho: [W, H], get onde() { return onde; } };
 }
 
+/** O dedo na masmorra do app: arrastar mostra as salas em volta, a pinça aproxima e afasta. `mao.c` é o quanto a câmera saiu de cima do grupo. */
+export function criarDedo({ caixa, camera, cam, mao, foco, mapa, medidas }) {
+  const dedos = new Map(); let pinca = null;
+  function segurar() {
+    const m = mapa(); mao.zoom = Math.min(2.2, Math.max(.5, mao.zoom)); if (!m || !m.planta) return; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const s of m.planta.salas) { const p = m.centro(s.x, s.y); a = Math.min(a, p.x); b = Math.max(b, p.x + s.l); c = Math.min(c, p.z); d = Math.max(d, p.z + s.a); }      // nunca sai de perto das salas vistas
+    mao.c.set(Math.max(a - foco.x, Math.min(b - foco.x, mao.c.x)), 0, Math.max(c - foco.z, Math.min(d - foco.z, mao.c.z)));
+  }
+  const lugar = (ev) => ({ x: ev.clientX, y: ev.clientY }), entre = () => { const [p, q] = [...dedos.values()]; return Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)); };
+  function desce(ev) { try { caixa.setPointerCapture(ev.pointerId); } catch { /* o dedo já saiu */ } dedos.set(ev.pointerId, lugar(ev)); if (dedos.size === 2) pinca = { d: entre(), zoom: mao.zoom }; }
+  function move(ev) {
+    const de = dedos.get(ev.pointerId); if (!de) return; const ate = lugar(ev), k = 2 * cam.d / mao.zoom * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, medidas().alt) / dedos.size;      // metros por pixel; com dois dedos, vale a média
+    dedos.set(ev.pointerId, ate); mao.c.x -= (ate.x - de.x) * k; mao.c.z -= (ate.y - de.y) * k / Math.sin(cam.inc); if (pinca && dedos.size === 2) mao.zoom = pinca.zoom * entre() / pinca.d; segurar();
+  }
+  const sobe = (ev) => { if (dedos.delete(ev.pointerId)) pinca = null; };
+  const ouve = [['pointerdown', desce], ['pointermove', move], ['pointerup', sobe], ['pointercancel', sobe]]; for (const [n, f] of ouve) caixa.addEventListener(n, f);
+  return { get mexendo() { return dedos.size > 0; }, soltar() { for (const [n, f] of ouve) caixa.removeEventListener(n, f); } };
+}
+
 /** O estado da TV no formato do mapa 3D. As posições são sempre as mesmas para a mesma sala e o mesmo grupo. */
 export function estadoDaMasmorra(m, fichas) {
   const s = m.salas.find((x) => x.id === m.sala), pl = lerPlanta(m), cheia = new Set();

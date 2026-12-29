@@ -2313,7 +2313,13 @@ app.get("/api/mesa/:codigo", authMw, (req, res) => {
   try { Object.assign(mesa, VC ? VC.paraMesa(codigo, req.uid, mesa.dono) : { videos: [], ofertaVideo: null }); } catch (e) { mesa.videos = []; mesa.ofertaVideo = null; }
   try { mesa.cartoes = PR ? PR.paraMesa(codigo) : []; } catch (e) { mesa.cartoes = []; }          // cartões dos prêmios (Ajustes → Vídeos)
   delete mesa.lutas;
-  delete mesa.masmorra;                                                     // a planta inteira (com o que falta explorar) fica no servidor
+  // a planta inteira (com o que falta explorar) fica no servidor; o app 0.2.36 recebe só as salas já vistas
+  let salasVistas = null;
+  if (mesa.masmorra && AVV.buildDoApp(req.get("x-app-build")) >= 47) try {
+    const doGrupo = db.prepare("SELECT uid, dados FROM fichas WHERE codigo = ?").all(codigo).map((l) => R.normalizarFicha(json(l.dados), l.uid));
+    salasVistas = require("./projecao").masmorraDoApp(mesa, doGrupo, M.idiomaValido(req.get("x-idioma")));
+  } catch (e) { console.error("[masmorra]", e.message); }
+  if (salasVistas) mesa.masmorra = salasVistas; else delete mesa.masmorra;
   try { if (mesa.fase === "jogo") mesa.viagem = VG.garantir(codigo); mesa.viagem = MUN.publica(mesa, M.idiomaValido(req.get("x-idioma"))); } catch (e) { console.error("[mapa do mundo]", e.message); mesa.viagem = null; }
   mesa.aventura = av ? av.id : "";
   mesa.aventuraNome = av ? (M.idiomaValido(req.get("x-idioma")) === "en" ? av.nomeEn : av.nome) : "";

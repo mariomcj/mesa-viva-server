@@ -91,6 +91,12 @@ function mapa3dDoApp(mesa) {
   for (const i of c.inimigos || []) i.figura = figuraSegura(() => F3.figuraDoInimigo(i));
   c.mapa.cenario = F3.cenario3d(c.mapa, c.ambiente ? AMB.ambienteValido(c.ambiente) : AMB.ambienteDoCombate(c.mapa), mesa.periodo, mesa.clima);
 }
+/** A masmorra na aba Mapa do app (0.2.36): as salas já vistas e o grupo, no formato que a página masmorra.html desenha. Null fora de uma. */
+function masmorraDoApp(mesa, fichas, idioma) {
+  if (mesa.combate && mesa.combate !== "null") return null;
+  const m = MAS.publica(mesa, idioma); if (!m) return null;
+  return { ...m, fichas: fichas.map((f) => { const figura = figuraDaFicha(f); return { uid: f.uid, nome: f.nome, pv: f.pv, pvMax: f.pvMax, figura, ...(figura.raca ? {} : { imagem: f.imagem || "" }) }; }) };
+}
 /** O corpo de um herói no mapa 3D do app (vai junto da ficha). */
 const figuraDaFicha = (f) => figuraSegura(() => F3.figuraDoHeroi(f, RG.armasPorConjunto(f)));
 
@@ -310,4 +316,4 @@ function instalar(d) {
   return { mesaPublica, aoConectar, aoApagarMesa, estado };
 }
 
-module.exports = { instalar, idValido, conteudoDoQr, svgDoQr, fichaPublica, combatePublico, mapa3dDoApp, figuraDaFicha, PREFIXO_QR, TAMANHO_ID };
+module.exports = { instalar, idValido, conteudoDoQr, svgDoQr, fichaPublica, combatePublico, mapa3dDoApp, masmorraDoApp, figuraDaFicha, PREFIXO_QR, TAMANHO_ID };

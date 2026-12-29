@@ -166,7 +166,7 @@ function chega(m, id) {
   return false;
 }
 const DENTRO = /\b(masmorra|calabouco|cripta|catacumba|catacumbas|subterraneo|subterraneos|subsolo|porao|poroes|tumba|mausoleu|dungeon|crypt|catacombs?|tomb|cellar|underground|vaults?)\b/;
-const PERTO = /\b(frente|diante|fora|exterior|arredores|perto|caminho|trilha|estrada|outside|front|near|road|path)\b/;      // "Diante da cripta" ainda é do lado de fora
+const PERTO = /\b(frente|diante|fora|exterior|arredores|perto|rumo|caminho|trilha|estrada|outside|front|near|road|path)\b/;      // "Diante da cripta" ainda é do lado de fora
 const FORA = new Set(["estrada", "floresta", "vila", "cidade", "ponte", "montanha", "pantano", "deserto", "porto", "ilha"]);
 /** O que a resposta do Mestre faz: "fora", o id da sala nova ou "" (fica). */
 function destino(m, r, cenaAntes) {
