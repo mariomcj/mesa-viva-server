@@ -1,7 +1,7 @@
 // Masmorra fora do combate: o que muda no mapa 3D quando o piso não é um retângulo só (salas, corredores e o que ainda está no escuro).
 // O servidor (masmorra.js, na raiz) sorteia a planta e só manda as salas já visitadas; aqui só se desenha.
 import * as THREE from 'three';
-import { estadoDaCena } from './lugares.js';
+import { estadoDaCena, lugarDe } from './lugares.js';
 
 const VIZ = [[1, 0], [-1, 0], [0, 1], [0, -1]], ZERO = [0, 0, ''], SETE = [[0, 0], ...VIZ, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -121,5 +121,5 @@ export function estadoDaMasmorra(m, fichas) {
   const nota = ([x, y]) => Math.hypot(x - cx, (y - cy) * 1.15) + ((x + y) % 2 ? 2.4 : 0); casas.sort((a, b) => nota(a) - nota(b));
   return { chave: m.id + '|' + m.salas.map((x) => x.id).join() + '|' + m.corredores.length, base: m.id, passeio: true, sala: { id: s.id, x: s.x, y: s.y, l: s.l, a: s.a }, clima: 'escuro', superficies: [], rodada: 0, vez: '', pausado: false,
     mapa: { colunas: m.colunas, linhas: m.linhas, descricao: 'Masmorra', lugar: 'masmorra', terreno: m.salas.flatMap((x) => x.pecas), planta: pl },
-    figuras: fichas.map((f, i) => { const c = casas[i % casas.length] || [Math.round(cx), Math.round(cy)]; return { id: f.uid, lado: 'pj', nome: f.nome, x: c[0], y: c[1], pv: Math.max(1, f.pv), pvMax: f.pvMax, status: [], imagem: f.imagem || '', figura: f.figura || null }; }) };
+    figuras: fichas.map((f, i) => { const c = lugarDe(m, f.uid) || casas[i % casas.length] || [Math.round(cx), Math.round(cy)]; return { olha: c[2] || null, id: f.uid, lado: 'pj', nome: f.nome, x: c[0], y: c[1], pv: Math.max(1, f.pv), pvMax: f.pvMax, status: [], imagem: f.imagem || '', figura: f.figura || null }; }) };
 }

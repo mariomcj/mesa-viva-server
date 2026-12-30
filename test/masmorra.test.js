@@ -148,5 +148,5 @@ test("TV: a página tem o quadro da masmorra, o botão e um só endereço do map
   const html = fs.readFileSync(path.join(raiz, "public/projecao.html"), "utf8"), js = fs.readFileSync(path.join(raiz, "public/mapa3d/mapa3d.js"), "utf8");
   for (const s of ['id="masmorra"', 'id="masmorraBt"', "Mapa3D.masmorra(", "arrumarMasmorra(e)"]) assert.ok(html.includes(s), s);
   assert.equal(html.match(/mapa3d\.js\?v=/g).length, 1); assert.ok(js.includes("corredores"), "rode node mapa3d/empacotar.mjs");
-  assert.match(fs.readFileSync(path.join(raiz, "projecao.js"), "utf8"), /masmorra = masmorraDe\(mesa\)/);
+  assert.match(fs.readFileSync(path.join(raiz, "projecao.js"), "utf8"), /masmorra = PAS\.vestir\(masmorraDe\(mesa\), mesa, uids\)/);
 });

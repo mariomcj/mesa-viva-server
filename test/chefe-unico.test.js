@@ -54,6 +54,8 @@ test("chefe sozinho: golpes pelo tamanho do grupo; o Mestre não decide isso", (
 
 const luta = (golpes) => ({ rodada: 1, vez: 0, ordem: [{ id: "a", tipo: "pj" }, { id: "b", tipo: "pj" }, { id: "d", tipo: "ini" }],
   inimigos: [{ id: "d", nome: "Vermithrax", pv: 90, pvMax: 90, ca: 15, ataque: 50, dano: "1d4", chefe: true, golpes }] });
+/** Sem o 1 natural, que erra até com bônus 50: o dado fica sempre no meio. */
+const semErro = (f) => { const antes = Math.random; Math.random = () => .5; try { return f(); } finally { Math.random = antes; } };
 const ataques = (o) => o.filter((x) => /^Vermithrax ataca/.test(x.linha)).length;
 
 test("chefe sozinho: os golpes saem um por vez, e condições e moral só rodam no começo do turno", () => {
@@ -72,14 +74,14 @@ test("chefe sozinho: os golpes saem um por vez, e condições e moral só rodam 
 
 test("chefe sozinho: quem cai não apanha de novo, e com todos no chão ele para", () => {
   const c = luta(5), fichas = { a: heroi("a", 1), b: heroi("b", 1) }; c.vez = 1;
-  assert.equal(ataques(R.passarVez(c, fichas, "b", { bloco: false })), 2);
+  assert.equal(ataques(semErro(() => R.passarVez(c, fichas, "b", { bloco: false }))), 2);
   assert.ok(fichas.a.pv === 0 && fichas.b.pv === 0);
 });
 
 test("chefe sozinho: os passos do turno se dividem entre os golpes", () => {
   const c = { ...luta(2), mapa: { colunas: 10, linhas: 14, terreno: [] }, posicoes: { a: { x: 5, y: 6 }, b: { x: 5, y: 13 }, d: { x: 5, y: 1 } } };
   const a = heroi("a", 1), b = heroi("b"), fichas = { a, b }; c.vez = 1;
-  const o = R.passarVez(c, fichas, "b", { bloco: false, tatica: MP.criarTatica(c) });
+  const o = semErro(() => R.passarVez(c, fichas, "b", { bloco: false, tatica: MP.criarTatica(c) }));
   assert.equal(a.pv, 0, "alcança e derruba o primeiro");
   const p = c.posicoes.d;
   assert.ok(MP.distancia({ x: 5, y: 1 }, p) <= MP.PASSOS_INIMIGO, `andou no máximo um turno de passos: ${JSON.stringify(p)}`);

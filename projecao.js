@@ -17,6 +17,7 @@ const AMB = require("./ambiente-musica");   // a música do combate pelo lugar d
 const AU = require("./ausente");   // o tempo da vez (a barra do herói da vez na TV)
 const MUN = require("./mapa-mundo");   // o grupo no mapa do mundo, fora do combate
 const MAS = require("./masmorra");   // salas e corredores do lugar fechado onde o grupo está
+const PAS = require("./passeio");   // onde cada personagem está dentro da cena
 const C3 = require("./cena3d");   // o cenário 3D de onde o grupo está, fora da masmorra e do combate
 const F3 = require("./figura3d");   // mapa 3D: corpo, armas, lugar e hora
 const RG = require("./regras");
@@ -99,7 +100,7 @@ function mapa3dDoApp(mesa) {
 function masmorraDoApp(mesa, fichas, idioma) {
   if (mesa.combate && mesa.combate !== "null") return null;
   const m = MAS.publica(mesa, idioma) || C3.publica(mesa, idioma, { periodo: mesa.periodo, clima: mesa.clima }); if (!m) return null;
-  return { ...m, fichas: fichas.map((f) => { const figura = figuraDaFicha(f); return { uid: f.uid, nome: f.nome, pv: f.pv, pvMax: f.pvMax, figura, ...(figura.raca ? {} : { imagem: f.imagem || "" }) }; }) };
+  return { ...PAS.vestir(m, mesa, fichas.map((f) => f.uid)), fichas: fichas.map((f) => { const figura = figuraDaFicha(f); return { uid: f.uid, nome: f.nome, pv: f.pv, pvMax: f.pvMax, figura, ...(figura.raca ? {} : { imagem: f.imagem || "" }) }; }) };
 }
 /** O corpo de um herói no mapa 3D do app (vai junto da ficha). */
 const figuraDaFicha = (f) => figuraSegura(() => F3.figuraDoHeroi(f, RG.armasPorConjunto(f)));
@@ -265,7 +266,7 @@ function instalar(d) {
     // mesa em inglês: a tela mostra textoEn/resEn (o texto continua em português, que é o que ela lê)
     const EN = require("./ingles");
     if (mesa.idioma === "en") for (const e of log) EN.entradaEmIngles(e);
-    const masmorra = masmorraDe(mesa), luta = json(mesa.combate), combate = comTempoDaVez(combatePublico(luta), luta, mesa);
+    const uids = fichas.map((f) => f.uid), masmorra = PAS.vestir(masmorraDe(mesa), mesa, uids), luta = json(mesa.combate), combate = comTempoDaVez(combatePublico(luta), luta, mesa);
     if (combate && combate.mapa) combate.mapa.cenario = F3.cenario3d(combate.mapa, combate.ambiente, mundo.periodo, mundo.clima);   // mapa 3D: lugar, hora e tempo
     return {
       pareada: true, agora: t,
@@ -280,7 +281,7 @@ function instalar(d) {
         premios: premiosDe(mesa),                         // cartão dos prêmios da última luta
         viagem: viagemDe(mesa),                           // mapa do mundo (fora do combate)
         masmorra,                                         // masmorra em 3D (fora do combate): só o que o grupo já viu
-        cena3d: masmorra || luta ? null : cena3dDe(mesa, mundo),      // fora dela, o lugar onde o grupo está
+        cena3d: masmorra || luta ? null : PAS.vestir(cena3dDe(mesa, mundo), mesa, uids),      // fora dela, o lugar onde o grupo está
         relogios: relogiosDe(mesa),                       // relógios de ameaça (veterano.js): só nome e partes
         nomes: Object.fromEntries(fichas.map((f) => [f.uid, f.nome])),
       },

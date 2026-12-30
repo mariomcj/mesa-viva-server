@@ -106,11 +106,13 @@ export function formasAbertas(k) {
 }
 
 /** O estado da mesa no formato do mapa 3D: o grupo no meio do cenário, sempre nos mesmos lugares. */
+/** Onde o servidor (passeio.js) pôs este personagem: [x, y, olha]; null = a formação de sempre (servidor antigo, cena nova). */
+export function lugarDe(m, uid) { const p = m.posicoes && m.posicoes[uid]; return p && Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.y >= 0 && p.x < m.colunas && p.y < m.linhas ? [p.x, p.y, Array.isArray(p.olha) ? p.olha : null] : null; }
 export function estadoDaCena(m, fichas) {
   const c = m.cenario, C = c.colunas, L = c.linhas, cheia = new Set(), cx = C >> 1, cy = L >> 1; for (const p of c.terreno) if (p.tipo !== 'alto' && p.tipo !== 'dificil') for (let y = p.y; y < p.y + p.a; y++) for (let x = p.x; x < p.x + p.l; x++) cheia.add(x + ',' + y);
   // espaçados, para nenhum nome cobrir o outro
   const casas = [[0, 0], [-2, 2], [2, 2], [-2, -1], [2, -1], [0, 3], [-4, 1], [4, 1], [-4, 3], [4, 3]].map(([a, b]) => [cx + a, cy + b]).filter(([x, y]) => !cheia.has(x + ',' + y));
   return { chave: m.id + '|' + JSON.stringify(c.terreno), base: m.id, passeio: true, clima: c.clima, superficies: [], rodada: 0, vez: '', pausado: false,
     mapa: { colunas: C, linhas: L, descricao: m.nome || '', lugar: c.lugar, terreno: c.terreno, aberta: { era: c.era || 'antiga', trilha: c.trilha || null, texto: (m.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() } },
-    figuras: fichas.map((f, i) => { const p = casas[i % casas.length] || [cx, cy]; return { id: f.uid, lado: 'pj', nome: f.nome, x: p[0], y: p[1], pv: Math.max(1, f.pv), pvMax: f.pvMax, status: [], imagem: f.imagem || '', figura: f.figura || null }; }) };
+    figuras: fichas.map((f, i) => { const p = lugarDe(m, f.uid) || casas[i % casas.length] || [cx, cy]; return { olha: p[2] || null, id: f.uid, lado: 'pj', nome: f.nome, x: p[0], y: p[1], pv: Math.max(1, f.pv), pvMax: f.pvMax, status: [], imagem: f.imagem || '', figura: f.figura || null }; }) };
 }

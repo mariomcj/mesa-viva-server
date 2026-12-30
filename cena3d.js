@@ -163,8 +163,10 @@ function bloco(mesa, { temSalas = false, sala = "" } = {}) {
     + `\nEm TODA resposta acrescente ao JSON "onde": o lugar em que o grupo está no FIM desta narração, mesmo que nada tenha mudado. Só um destes: `
     + `${temSalas ? `"masmorra" (dentro das salas e corredores do mapa MASMORRA) | ` : ""}${Object.entries(LOCAIS).map(([k, v]) => `"${k}" (${v.pt})`).join(" | ")}.`
     + `\nEm TODA resposta mande também "periodo": a hora do dia no FIM desta narração, mesmo que não tenha mudado ("manha" | "tarde" | "noite" | "madrugada"). Se você narra escuridão, lua ou ruas vazias de madrugada, o "periodo" é "noite" ou "madrugada".`
-    + `\nSe a tela não combina com o que a história já contou, vale a história: mande o "onde" e o "periodo" certos agora. Quando o grupo mudar de lugar, mande também "cena" e "elementos" novos.`;
+    + `\nSe a tela não combina com o que a história já contou, vale a história: mande o "onde" e o "periodo" certos agora. Quando o grupo mudar de lugar, mande também "cena" e "elementos" novos.` + ondeCadaUm(mesa);
 }
+/** Onde cada personagem está dentro da cena, e o que há nela (passeio.js, que também usa este arquivo: por isso só entra aqui). */
+const ondeCadaUm = (mesa) => { try { return require("./passeio").bloco(mesa); } catch (e) { console.error("[passeio]", e.message); return ""; } };
 
 // ── o cenário ──
 /** Colunas e linhas; o grupo fica na casa do meio. */
@@ -292,16 +294,21 @@ function publica(mesa, idioma, mundo = {}) {
 /** `d`: { db, salvarMesa }. */
 function instalar({ db, salvarMesa }) {
   try { db.exec("ALTER TABLE mesas ADD COLUMN cena3d TEXT"); } catch (e) {}
-  const buscar = (codigo) => db.prepare("SELECT codigo, tema, fase, cena, idioma, viagem, cena3d, mundo FROM mesas WHERE codigo = ?").get(codigo);
+  const buscar = (codigo) => db.prepare("SELECT * FROM mesas WHERE codigo = ?").get(codigo);
   /** Depois de cada narração fora do combate, já com o grupo no lugar certo do mapa do mundo. `dentro`: está nas salas da masmorra. */
   function aoNarrar(ctx, r, { combate, cenaAntes, dentro = false } = {}) {
     if (combate) return false;
     const mesa = buscar(ctx.codigo); if (!mesa) return false;
     const novo = { onde: aposNarrar(mesa, r, { cenaAntes, dentro }), lugar: lugarDaMesa(mesa)?.id || "" }, g = ler(mesa.cena3d);
-    if (g && ["onde", "lugar", "hora"].every((k) => (g[k] || "") === (novo[k] || ""))) return false;
+    // a cena e os elementos novos ainda não estão no banco (server.js grava no fim): valem os da resposta
+    const cena = typeof r?.cena === "string" && r.cena.trim() ? r.cena.trim().slice(0, 60) : mesa.cena || "", outra = cena !== (cenaAntes ?? mesa.cena ?? "");
+    const elementos = Array.isArray(r?.elementos) ? r.elementos.filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, 8) : outra ? [] : mesa.elementos;
+    let passeio = null; try { passeio = require("./passeio").aposNarrar(db, ctx, { ...mesa, cena, elementos, cena3d: { ...novo, passeio: g?.passeio } }, r); } catch (e) { console.error("[passeio]", e.message); }
+    if (passeio || g?.passeio) novo.passeio = passeio || g.passeio;
+    if (!passeio && g && ["onde", "lugar", "hora"].every((k) => (g[k] || "") === (novo[k] || ""))) return false;
     salvarMesa(ctx.codigo, { cena3d: novo }); ctx.mesa.cena3d = novo; return true;
   }
   return { aoNarrar };
 }
 
-module.exports = { LOCAIS, SUPERFICIE, AMBIENTE, FORA_DO_LUGAR, TAMANHO, tipoDoTexto, horaDaMesa, foraDeCasa, saiuPelaNarracao, chegouPelaNarracao, lugarNarrado, ondeValido, aberto, ondeEsta, aposNarrar, bloco, montar, climaDe, publica, instalar };
+module.exports = { ELEMENTOS, LOCAIS, SUPERFICIE, AMBIENTE, FORA_DO_LUGAR, TAMANHO, tipoDoTexto, horaDaMesa, foraDeCasa, saiuPelaNarracao, chegouPelaNarracao, lugarNarrado, ondeValido, aberto, ondeEsta, aposNarrar, bloco, montar, climaDe, publica, instalar };
