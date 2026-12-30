@@ -41,6 +41,7 @@ export function Nav() {
 
   const links: [string, string][] = [
     ['mestre', t.nav.master],
+    ['em-3d', t.nav.world],
     ['como-funciona', t.nav.how],
     ['amigos', t.nav.friends],
     ['recursos', t.nav.features],
@@ -55,13 +56,13 @@ export function Nav() {
   return (
     <header className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${solid || open ? 'border-b border-ouro/10 bg-noite/80 backdrop-blur-md' : ''}`}>
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 lg:px-8" aria-label="Principal">
-        <a href="#topo" onClick={go('topo')} className="flex items-center gap-2.5 font-titulo text-lg font-bold tracking-wide text-pergaminho">
+        <a href="#topo" onClick={go('topo')} className="flex items-center gap-2.5 font-titulo text-lg font-bold tracking-wide whitespace-nowrap text-pergaminho">
           <img src="/site/icone.svg" alt="" width="30" height="30" className="size-7.5" />
           Mesa Viva
         </a>
-        <ul className="hidden items-center gap-7 text-sm text-cinza lg:flex">
+        <ul className="hidden items-center gap-4 text-sm whitespace-nowrap text-cinza lg:flex xl:gap-7">
           {links.map(([id, label]) => (
-            <li key={id}>
+            <li key={id} className={id === 'trailer' ? 'hidden xl:block' : undefined}>
               <a href={`#${id}`} onClick={go(id)} className="transition-colors hover:text-ouro">
                 {label}
               </a>

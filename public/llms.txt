@@ -11,12 +11,15 @@
 
 ## Português: Mesa Viva — RPG de mesa com IA como mestre, para Android
 
-RPG de mesa para Android em que uma IA é o mestre: narra em voz alta, reage às suas escolhas e conduz os combates. Jogue sozinho ou com os amigos, cada um no próprio celular. 3 créditos grátis para começar.
+RPG de mesa para Android em que uma IA é o mestre: narra em voz alta, reage às suas escolhas e conduz os combates num mapa 3D. Jogue sozinho ou com os amigos, cada um no próprio celular. 3 créditos grátis para começar.
 
 - Narração por voz: O Mestre fala em voz alta e dá vida a cada personagem do mundo.
 - Ficha com IA: Monte o personagem conversando, sem precisar decorar regras.
 - Dados reais ou no app: Role na tela ou use os seus dados e informe o resultado.
-- Mapa de combate: Veja aliados e inimigos no mapa e projete tudo na TV.
+- Mapa de combate: Acompanhe a luta em 3D ou de cima, no celular e na TV.
+- Mapa do mundo: São 20 temas, cada um com o seu mundo. Veja o caminho do grupo e os lugares já visitados.
+- Equipamento e forja: Ache peças raras, engaste joias nas armas e troque itens com o grupo.
+- Vídeo do combate: Transforme a batalha em um vídeo 3D para guardar e mostrar aos amigos.
 - Português e inglês: Jogue no seu idioma. O Mestre narra na mesma língua.
 - Jogue sozinho: Sem grupo hoje? O Mestre conduz uma aventura só para você.
 
@@ -34,18 +37,23 @@ RPG de mesa para Android em que uma IA é o mestre: narra em voz alta, reage às
 
 **Posso usar os meus dados de verdade?** Pode. Role o d20 no app ou jogue os seus dados na mesa e conte o resultado ao Mestre.
 
-**Dá para mostrar o jogo na TV?** Sim. A mesa pode ser projetada na TV, com o mapa de combate, os dados e a narração na tela grande para todo mundo ver.
+**Dá para mostrar o jogo na TV?** Sim. A mesa pode ser projetada na TV, com o mapa de combate em 3D, os dados e a narração na tela grande para todo mundo ver.
+
+**Preciso de um celular potente para o mapa 3D?** Não. O combate em 3D é opcional e liga com um toque no mapa. Se o aparelho for mais simples, use a vista de cima, que tem as mesmas regras e ações.
 
 **Em quais idiomas funciona e em qual celular?** O Mestre narra em português ou em inglês. O app roda no Android 7.0 ou mais novo e precisa de internet, porque a IA trabalha on-line.
 
 ## English: Mesa Viva — tabletop RPG with an AI game master, for Android
 
-A tabletop RPG for Android where an AI is the game master: it narrates out loud, reacts to your choices and runs the fights. Play solo or with friends, each on their own phone. 3 free credits to start.
+A tabletop RPG for Android where an AI is the game master: it narrates out loud, reacts to your choices and runs the fights on a 3D map. Play solo or with friends, each on their own phone. 3 free credits to start.
 
 - Voice narration: The Master speaks out loud and brings every character to life.
 - AI character sheet: Build your character by talking, no rulebook required.
 - Real or in-app dice: Roll on screen or use your own dice and enter the result.
-- Combat map: See allies and enemies on the map and cast it to the TV.
+- Combat map: Follow the fight in 3D or from above, on your phone and on the TV.
+- World map: 20 themes, each with its own world. See the party’s path and the places it has visited.
+- Gear and forge: Find rare pieces, set gems in your weapons and trade items with the party.
+- Combat video: Turn the battle into a 3D video to keep and show your friends.
 - English and Portuguese: Play in your language. The Master narrates in it too.
 - Play solo: No party tonight? The Master runs an adventure just for you.
 
@@ -63,6 +71,8 @@ A tabletop RPG for Android where an AI is the game master: it narrates out loud,
 
 **Can I use my own physical dice?** Sure. Roll the d20 in the app or roll your own dice at the table and tell the Master the result.
 
-**Can I show the game on a TV?** Yes. The table can be cast to a TV, with the combat map, the dice and the narration on the big screen for everyone to see.
+**Can I show the game on a TV?** Yes. The table can be cast to a TV, with the 3D combat map, the dice and the narration on the big screen for everyone to see.
+
+**Do I need a powerful phone for the 3D map?** No. 3D combat is optional and turns on with a tap on the map. On a simpler phone, use the top-down view, which has the same rules and actions.
 
 **Which languages and phones does it support?** The Master narrates in Portuguese or English. The app runs on Android 7.0 or newer and needs an internet connection, since the AI works online.

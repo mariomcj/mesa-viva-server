@@ -38,7 +38,7 @@ function jsonLd(lang: Lang, t: Dict) {
       description: t.meta.description,
       url,
       image: IMG,
-      screenshot: `${SITE_URL}site/trailer-capa-${lang}.webp`,
+      screenshot: t.world.scenes.map((s) => `${SITE_URL}site/3d/${s.id}-${lang}.webp`),
       operatingSystem: 'Android 7.0+',
       gamePlatform: 'Android',
       applicationCategory: 'GameApplication',
@@ -70,6 +70,8 @@ function conteudo(lang: Lang, t: Dict) {
 <p>${esc(t.hero.lead)}</p><p><a class="pre-cta" href="${esc(GOOGLE_PLAY_URL)}">${esc(t.play.cta)}</a></p><p class="pre-note">${esc(t.hero.note)}</p></header>
 <main>
 <section id="mestre"><h2>${esc(t.master.title)}</h2><p>${esc(t.master.text)}</p>${li(t.master.points)}</section>
+<section id="em-3d"><h2>${esc(t.world.title)}</h2><p>${esc(t.world.text)}</p>${t.world.scenes.map((s) => `<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>`).join('')}<h3>${esc(t.world.replay.title)}</h3><p>${esc(t.world.replay.text)}</p></section>
+<section id="herois"><h2>${esc(t.heroes.title)}</h2><p>${esc(t.heroes.text)}</p>${t.heroes.points.map((p) => `<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>`).join('')}</section>
 <section id="como-funciona"><h2>${esc(t.how.title)}</h2><ol>${t.how.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('')}</ol></section>
 <section id="amigos"><h2>${esc(t.friends.title)}</h2><p>${esc(t.friends.text)}</p>${li(t.friends.chips)}<h3>${esc(t.friends.tvTitle)}</h3><p>${esc(t.friends.tvText)}</p></section>
 <section id="recursos"><h2>${esc(t.features.title)}</h2><ul>${t.features.items.map((f) => `<li><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p></li>`).join('')}</ul></section>
