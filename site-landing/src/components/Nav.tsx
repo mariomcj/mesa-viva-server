@@ -60,7 +60,7 @@ export function Nav() {
           <img src="/site/icone.svg" alt="" width="30" height="30" className="size-7.5" />
           Mesa Viva
         </a>
-        <ul className="hidden items-center gap-4 text-sm whitespace-nowrap text-cinza lg:flex xl:gap-7">
+        <ul className="hidden items-center gap-3 text-sm whitespace-nowrap text-cinza lg:flex xl:gap-7">
           {links.map(([id, label]) => (
             <li key={id} className={id === 'trailer' ? 'hidden xl:block' : undefined}>
               <a href={`#${id}`} onClick={go(id)} className="transition-colors hover:text-ouro">
