@@ -140,6 +140,7 @@ function decidir(prompt) {
     if (!emCombate && a.includes("goblin") && a.includes("sem mapa")) return { narracao: "Dois goblins saltam das sombras!", combate: { inimigos: GOBLINS } };
     if (!emCombate && a.includes("goblin") && a.includes("torto")) return { narracao: "Dois goblins saltam do muro!", combate: combateTorto(ids) };
     if (!emCombate && a.includes("goblin")) return { narracao: "Dois goblins saltam das sombras!", combate: combateComMapa(ids) };
+    if (!emCombate && a.includes("vermithrax")) return { narracao: "O dragão pousa entre as pedras!", combate: { ...combateComMapa(ids), inimigos: [{ nome: "Vermithrax", tipo: "dragão", chefe: true, golpes: 9, pv: 90, ca: 15, ataque: 6, dano: "2d8+4", des: 2, alcance: "corpo", x: 5, y: 2 }] } };
     if (emCombate && a.includes("refor")) return { narracao: "Mais goblins chegam!", combate: { inimigos: [...GOBLINS, { nome: "Goblin 3", pv: 7, ca: 13, ataque: 4, dano: "1d6+2", des: 2, alcance: "distancia", x: 9, y: 0 }] } };
     if (a.includes("cumpro o objetivo")) return { narracao: "A história dá uma virada.", ato: atoAtual + 1 };
     if (a.includes("salto para o fim")) return { narracao: "Tudo acontece de uma vez!", ato: 3 };

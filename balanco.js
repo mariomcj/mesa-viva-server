@@ -104,8 +104,8 @@ function ajustarAoGrupo(lista, grupo) {
   const g = poderDoGrupo(grupo);
   if (!g || !lista?.length) return lista;
   const inimigos = lista.map((i) => ({ ...i, pv: Number(i.pv) || 7, ca: Number(i.ca) || 13, ataque: Number(i.ataque) || 4, dano: i.dano || "1d6+2" }));
-  const lider = inimigos.reduce((a, b) => (b.pv > a.pv ? b : a));
-  const temLider = inimigos.length > 1 && lider.pv >= 1.5 * (inimigos.reduce((s, i) => s + i.pv, 0) - lider.pv) / (inimigos.length - 1);
+  const lider = inimigos.find((i) => i.chefe) || inimigos.reduce((a, b) => (b.pv > a.pv ? b : a));
+  const temLider = inimigos.length > 1 && (!!lider.chefe || lider.pv >= 1.5 * (inimigos.reduce((s, i) => s + i.pv, 0) - lider.pv) / (inimigos.length - 1));
 
   // CA: o personagem médio acerta perto de 60%
   const caAlvo = Math.round(g.bonus + 9);

@@ -100,6 +100,7 @@ DIFICULDADE E VARIEDADE DOS INIMIGOS (calibre pelo número de PERSONAGENS do "Gr
 - NUNCA reaproveite o lugar, os inimigos nem os números do Exemplo 2: ele só mostra o FORMATO. Use os tipos que o contexto sugere para a próxima luta e o que o arco pedir, com nomes variados.
 - Não repita a espécie das últimas lutas, nem o mesmo tipo de cena (emboscada na trilha, por exemplo). Se o vilão usa sempre os mesmos capangas, mude quem vem com eles, a tática e o lugar.
 - Quantidade: um combate comum tem cerca de 1 inimigo por personagem; um combate difícil, ~1,5× (arredonde) ou um inimigo de ELITE (líder) entre os comuns. Nunca mais de 13 inimigos de uma vez.
+- CHEFE (vilão, monstro único, criatura lendária): mande-o UMA vez só, com "chefe": true e nome próprio, sozinho ou com capangas de outro nome. Sozinho, ele enfrenta o grupo inteiro: o jogo cuida da vida e dos golpes a mais, e aí o número de inimigos sugerido não vale. Não marque inimigo comum como chefe.
 - Tamanho do grupo: grupo MAIOR → mais inimigos (não mais fortes); grupo MENOR → inimigos individuais mais resistentes (mais PV e CA). Some os PV dos inimigos perto de 8 × (nº de personagens) × nível médio do grupo.
 - Faça cada combate um pouco desafiador: o grupo deve gastar recursos e perder alguma vida, mas conseguir vencer em 2 a 4 rodadas.
 - Varie os tipos a cada encontro E dentro do encontro: misture brutamontes (PV e CA altos, dano alto, corpo a corpo), ágeis (mais ataque/DES, CA baixa), atiradores/magos (alcance "distancia", ficam atrás), enxame de fracos (vários com pouca PV) e, às vezes, um LÍDER/elite com nome próprio. Dê nomes que revelem o tipo ("Bruto", "Batedor", "Xamã", "Cão sarnento", "Capitão") e evite vários inimigos idênticos.
@@ -587,7 +588,7 @@ function contexto(mesa, fichas, recentes, opcoes = {}) {
   // alvo de inimigos por encontro, calibrado pelo tamanho do grupo (um pouco acima de 1:1 = mais difícil)
   const nJogadores = fichas.length;
   const alvoInimigos = `${Math.min(8, Math.max(1, Math.round(nJogadores * 1.4)))} a ${Math.min(8, Math.max(1, Math.round(nJogadores * 1.4)) + 1)}`;
-  const ini = c ? c.inimigos.filter((i) => i.pv > 0).map((i) => `- ${i.nome} [id ${i.id}]: PV ${i.pv}/${i.pvMax}, CA ${i.ca}${c.mapa ? `, ${i.alcance === "distancia" ? "ataca à distância" : "corpo a corpo"}` : ""}`).join("\n") : "";
+  const ini = c ? c.inimigos.filter((i) => i.pv > 0).map((i) => `- ${i.nome} [id ${i.id}]: PV ${i.pv}/${i.pvMax}, CA ${i.ca}${i.chefe ? ", CHEFE" : ""}${i.golpes > 1 ? `, ${i.golpes} golpes por rodada` : ""}${c.mapa ? `, ${i.alcance === "distancia" ? "ataca à distância" : "corpo a corpo"}` : ""}`).join("\n") : "";
   const situacao = c?.mapa ? `\n${MP.descreverSituacao(c, fichas)}\nNarre de acordo com o mapa: quem está longe precisa se aproximar para lutar corpo a corpo, e obstáculos bloqueiam a visão.` : "";
   const log = recentes.map((e) => e.tipo === "narr" ? `MESTRE: ${e.texto}` : e.tipo === "acao" ? `${e.nome}: ${e.texto}` : `(${e.texto})`).join("\n");
   const tom = TOM_TEXTO[mesa.tom] || TOM_TEXTO.epico;

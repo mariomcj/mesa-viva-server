@@ -894,6 +894,7 @@ function criarInimigo(id, dados) {
   // fraquezas, resistências e imunidades só entram quando o Mestre mandou alguma (inimigo comum fica como sempre foi)
   const extras = {};
   for (const k of ["fraquezas", "resistencias", "imunidades"]) { const l = elementosValidos(dados[k]); if (l.length) extras[k] = l; }
+  if (dados.chefe === true) extras.chefe = true;
   return {
     ...extras,
     id, nome: dados.nome, pv: Math.max(1, dados.pv || 7),
@@ -912,7 +913,7 @@ function iniciarCombate(jogadores, inimigosDados) {
     if (!f.pv || f.pv <= 0) continue;
     ordem.push({ id: f.uid, tipo: "pj", nome: f.nome, ini: d(20) + mod(f.atributos.des) + PG.efeitos(f).iniciativa });
   }
-  const inimigos = inimigosDados.map((d, i) => criarInimigo(`ini_${i}`, d));
+  const inimigos = inimigosDados.map((d, i) => ({ ...criarInimigo(`ini_${i}`, d), ...(d.golpes > 1 ? { golpes: Math.min(5, Math.floor(d.golpes)) } : {}) }));   // golpes: só escalarEncontro põe (reforço não ganha)
   for (const i of inimigos) ordem.push({ id: i.id, tipo: "ini", nome: i.nome, ini: d(20) + i.des });
   ordem.sort((a, b) => b.ini - a.ini || Math.random() - 0.5);
   return { rodada: 1, vez: 0, ordem, inimigos, inicioVez: Date.now() };
@@ -946,6 +947,9 @@ function escalarDano(dano, bonusFixo, dadoExtra) {
   return `${n}d${faces}${k > 0 ? "+" + k : k < 0 ? String(k) : ""}`;
 }
 
+/** Golpes por rodada de um chefe que luta sozinho: metade do número de heróis (no nível 1, um a menos), de 1 a 5. Medido no simulador. */
+const golpesDoChefe = (nJogadores, nivel) => Math.max(1, Math.min(5, Math.floor((Number(nJogadores) || 1) / 2) - (nivel < 2 ? 1 : 0)));
+
 /**
  * Calibra a lista de inimigos ao grupo: garante a QUANTIDADE (~1,3× o nº de jogadores) e escala a
  * FORÇA (PV/CA/ataque/dano) pelo NÍVEL MÉDIO do grupo. Rede de segurança determinística: o modelo
@@ -955,18 +959,22 @@ function escalarEncontro(inimigos, nJogadores, nivelMedio = 1, grupo = null) {
   let lista = (inimigos || []).filter((i) => i && typeof i === "object" && !Array.isArray(i)).map((i) => ({ ...i }));
   if (!lista.length || !(nJogadores > 0)) return lista;
   const alvo = Math.min(MAX_INIMIGOS, Math.max(1, Math.round(nJogadores * 1.3)));
+  // o chefe é um só: quem faz número são os outros, e um chefe sozinho luta sozinho (balanco.js o deixa à altura do grupo)
+  const chefes = require("./encontros").chefesDaLuta(lista, nJogadores, nivelMedio);
+  for (const i of lista) { delete i.golpes; if (chefes.has(i)) i.chefe = true; else delete i.chefe; }
+  if (lista.length === 1 && lista[0].chefe && golpesDoChefe(nJogadores, nivelMedio) > 1) lista[0].golpes = golpesDoChefe(nJogadores, nivelMedio);
   if (lista.length > alvo) {
-    const forca = (i) => (Number(i.pv) || 7) + (Number(i.ca) || 13);
+    const forca = (i) => (i.chefe ? 1e6 : 0) + (Number(i.pv) || 7) + (Number(i.ca) || 13);
     lista = [...lista].sort((a, b) => forca(b) - forca(a)).slice(0, alvo);
-  } else if (lista.length < alvo) {
-    const base = [...lista];
+  } else if (lista.length < alvo && chefes.size < lista.length) {
+    const base = lista.filter((i) => !i.chefe), mandados = lista.length;
     const romanos = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII"];
     const limpo = (s) => String(s || "Inimigo").replace(/\s+[IVX]+$/i, "").trim();
     const cont = {};
     for (const i of base) { const k = limpo(i.nome); cont[k] = 1; }
     let guarda = 0;
     while (lista.length < alvo && guarda++ < MAX_INIMIGOS * 2) {
-      const src = base[(lista.length - base.length) % base.length];
+      const src = base[(lista.length - mandados) % base.length];
       const k = limpo(src.nome);
       cont[k] = (cont[k] || 1) + 1;
       lista.push({ ...src, nome: `${k} ${romanos[cont[k] - 2] || cont[k]}` });
@@ -1247,7 +1255,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
   const ocorrido = [];
   let agiu = false;
   const lista = Object.values(fichas);
-  const avancar = () => { c.vez = (Number(c.vez) || 0) + 1; if (c.vez >= c.ordem.length) { c.vez = 0; c.rodada = (c.rodada || 1) + 1; } };
+  const avancar = () => { delete c.golpes; c.vez = (Number(c.vez) || 0) + 1; if (c.vez >= c.ordem.length) { c.vez = 0; c.rodada = (c.rodada || 1) + 1; } };
   const anotar = (linhas) => { for (const l of linhas || []) ocorrido.push({ linha: l, log: { texto: l, ok: null, tipo: "sys" } }); };
   if (!c.ordem?.length) return ocorrido;
   c.vez = (Number(c.vez) || 0) % c.ordem.length;
@@ -1302,7 +1310,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
       avancar();
     } else if (vezAtual(c)?.id === quemAgiu) avancar();
   }
-  for (let seguranca = 0; seguranca < c.ordem.length * 2 + 2; seguranca++) {
+  for (let seguranca = 0; seguranca < c.ordem.length * 2 + 12; seguranca++) {
     if (!c.inimigos?.some((i) => i.pv > 0)) break;
     const atual = vezAtual(c);
     if (!atual) break;
@@ -1317,7 +1325,10 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     if (!inimigo || inimigo.pv <= 0) { avancar(); continue; }
     if (opcoes.umInimigo && agiu) { ocorrido.maisInimigos = true; break; }   // o próximo inimigo age depois da pausa
     agiu = true;
-    if (opcoes.inicioDoTurno) {
+    // o chefe sozinho dá mais de um golpe: do segundo em diante o turno já começou (condições e moral não rodam de novo)
+    const jaDeu = c.golpes?.id === inimigo.id ? Number(c.golpes.feitos) || 0 : 0;
+    if (!jaDeu) delete c.golpes;
+    if (opcoes.inicioDoTurno && !jaDeu) {
       const t = opcoes.inicioDoTurno(inimigo, "ini", c) || {};
       anotar(t.linhas);
       if (inimigo.pv <= 0 || t.pula) { avancar(); continue; }
@@ -1325,7 +1336,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const alvos = lista.filter((f) => f.pv > 0);
     if (!alvos.length) break;
     // foge: true (muito ferido), "foge" (perdeu a coragem) ou "rende" (veterano.js: moral)
-    const fuga = opcoes.foge ? opcoes.foge(inimigo, c, alvos) : false;
+    const fuga = opcoes.foge && !jaDeu ? opcoes.foge(inimigo, c, alvos) : false;
     if (fuga) {
       inimigo.pv = 0;
       inimigo.fugiu = true;
@@ -1389,7 +1400,8 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
     const linha = `${inimigo.nome} ataca ${alvo.nome}: ${nat}${sinal(inimigo.ataque + extraAtq)}${ajusteAtq?.texto ? ` (${ajusteAtq.texto})` : ""} = ${total} vs CA ${caFinal}${textoBonusCA ? ` (${textoBonusCA})` : bonusCA ? ` (cobertura +${bonusCA})` : ""}${textoProtecao ? ` (${textoProtecao})` : ""}${textoReacao ? ` (${textoReacao})` : ""}${fixo ? ` (${alvo.equipados ? "talentos e equipamento" : "talentos"} +${fixo})` : ""} → ${acertou ? `${nat === 20 ? "crítico, " : ""}acertou, ${dano} de dano${notaDano ? ` (${notaDano})` : ""}${alvo.pv <= 0 ? ` — ${alvo.nome} cai` : ""}` : "errou"}`;
     ocorrido.push({ linha, log: { texto: linha, ok: acertou, dados } });
     anotar(extras);
-    avancar();
+    if (jaDeu + 1 < (Number(inimigo.golpes) || 1)) c.golpes = { ...c.golpes, id: inimigo.id, feitos: jaDeu + 1 };   // ainda bate de novo neste turno
+    else avancar();
   }
   c.inicioVez = Date.now();
   return ocorrido;
@@ -1398,7 +1410,7 @@ function passarVez(c, fichas, quemAgiu, opcoes = {}) {
 module.exports = {
   ATRIBUTOS, NOME_ATRIBUTO, PERICIAS, RACAS, CLASSES, SEXOS, DADO_DE_VIDA,
   mod, sinal, d, rolar, resumoDano, bonusSalvaInimigo, bonusPericia, normalizarFicha, inicio: iniciativa,
-  criarInimigo, iniciarCombate, escalarEncontro, fatorNivel, vezAtual, combateAcabou, blocoAtual, membrosDaVez, naVez, chaveDaVez,
+  criarInimigo, iniciarCombate, escalarEncontro, golpesDoChefe, fatorNivel, vezAtual, combateAcabou, blocoAtual, membrosDaVez, naVez, chaveDaVez,
   testesDeMorteValidos, reacoesValidas, REACOES,
   montarRolagem, resolverRolagem, estadoDosAlvos, passarVez, chave, acharAtaque,
   CONJURADORES, NIVEIS_PONTOS, NIVEIS_TECNICA, NIVEL_MAXIMO, TIPOS_ITEM, TIPOS_RAPIDOS, MAX_ITENS, MAX_QTD, POCAO_DE_CURA, MAGIAS_INICIAIS,

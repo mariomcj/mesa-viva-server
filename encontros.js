@@ -111,6 +111,25 @@ function blocoDeInimigos({ tema, nivel, cena, regiao, lutas = [], semente }) {
     + `\nVarie também o jeito da luta em relação à anterior: emboscada, defesa de alguém, perseguição, duelo, invasão, fuga, disputa por um objeto.`;
 }
 
+// ── Chefe da luta ──
+/** Espécies que só aparecem como líder nas listas ("dragão" sim; "cavaleiro", que num tema é soldado comum, não). */
+const SO_LIDER = (() => {
+  const todas = Object.values(CRIATURAS).flat(), comuns = new Set(todas.filter((c) => c.papel !== "l").map((c) => chave(c.tipo)));
+  return new Set(todas.filter((c) => c.papel === "l").map((c) => chave(c.tipo)).filter((t) => !comuns.has(t)));
+})();
+const TITULOS = new Set("chefe lider capitao capita comandante xerife general rei rainha imperador imperatriz principe princesa lorde lord senhor senhora barao baronesa conde condessa patrao patroa jarl boss chief captain leader king queen warlord".split(" "));
+const primeiraPalavra = (s) => chave(s).split(/[^a-z0-9]+/).filter((p) => p && !VAZIAS.has(p))[0] || "";
+/**
+ * Quem é chefe entre os inimigos que o Mestre mandou (Set com os próprios itens): a luta nunca copia um chefe.
+ * Vale quem o Mestre marcou ("chefe": true), quem é de uma espécie que só aparece como líder, quem tem título de chefe
+ * no começo do nome ou do tipo, quem tem de longe mais vida que os outros e quem veio sozinho com a vida de um grupo.
+ */
+function chefesDaLuta(lista, nJogadores = 1, nivel = 1) {
+  const pv = (i) => Number(i.pv) || 7, soma = lista.reduce((s, i) => s + pv(i), 0);
+  return new Set(lista.filter((i) => i.chefe === true || [i.nome, i.tipo].some((x) => SO_LIDER.has(chave(x || "")) || TITULOS.has(primeiraPalavra(x || "")))
+    || (lista.length > 1 ? pv(i) >= 2.5 * (soma - pv(i)) / (lista.length - 1) : nJogadores > 1 && pv(i) >= Math.max(25, 4 * nJogadores * nivel))));
+}
+
 // ── Diário que o Mestre relê ──
 const NARRACOES = 9, OUTRAS = 8;
 /**
@@ -164,4 +183,4 @@ function semRepetir(tamanho, usados = [], rng = Math.random) {
   return { i, usados: [...u, i] };
 }
 
-module.exports = { CRIATURAS, REGIOES, PAPEIS, GANCHOS, regiaoDaCena, sorteioFixo, especie, candidatos, blocoDeInimigos, historico, palavrasGastas, blocoAntiRepeticao, semRepetir, LUTAS_SEM_REPETIR };
+module.exports = { CRIATURAS, REGIOES, PAPEIS, GANCHOS, regiaoDaCena, sorteioFixo, especie, candidatos, chefesDaLuta, blocoDeInimigos, historico, palavrasGastas, blocoAntiRepeticao, semRepetir, LUTAS_SEM_REPETIR };

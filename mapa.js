@@ -596,7 +596,11 @@ function criarTatica(c) {
     const origem = c.posicoes[inimigo.id];
     const alvos = fichasVivas.filter((f) => c.posicoes[f.uid]).map((f) => ({ id: f.uid, nome: f.nome, pv: f.pv, ...c.posicoes[f.uid] }));
     if (!origem || !alvos.length) return { alvo: null, linhas: [], bonusCA: 0 };
-    const plano = turnoInimigo(c.mapa, ocupantes(c), inimigo, origem, alvos, comCondicoes(PASSOS_INIMIGO, inimigo.status));   // preso, lento, veloz
+    // o chefe que bate mais de uma vez divide os passos do turno entre os golpes (c.golpes: regras.passarVez)
+    const outroGolpe = c.golpes?.id === inimigo.id && c.golpes.feitos > 0;
+    const passos = outroGolpe ? Number(c.golpes.passos) || 0 : comCondicoes(PASSOS_INIMIGO, inimigo.status);   // preso, lento, veloz
+    const plano = turnoInimigo(c.mapa, ocupantes(c), inimigo, origem, alvos, passos);
+    if (inimigo.golpes > 1) c.golpes = { ...(outroGolpe ? c.golpes : { id: inimigo.id, feitos: 0 }), passos: Math.max(0, passos - (plano.custo || 0)) };
     const linhas = [];
     const andou = plano.destino.x !== origem.x || plano.destino.y !== origem.y;
     if (andou) {
@@ -606,7 +610,7 @@ function criarTatica(c) {
       linhas.push(`${inimigo.nome} ${verbo} ${rotulo(plano.destino)}${aoLado.length ? `, ao lado de ${aoLado.map((a) => a.nome).join(" e ")}` : ""}.`);
     }
     const alvo = plano.alvoId ? fichasVivas.find((f) => f.uid === plano.alvoId) : null;
-    if (!alvo && !andou) {
+    if (!alvo && !andou && !outroGolpe) {
       const perto = alvos.reduce((m, a) => (!m || distancia(a, origem) < distancia(m, origem) ? a : m), null);
       linhas.push(`${inimigo.nome} não encontra caminho até ${perto.nome} e espera em ${rotulo(origem)}.`);
     }
